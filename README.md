@@ -16,7 +16,7 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 ## Roadmap
 
 - [x] Read UBL invoice, check required fields
-- [ ] Check totals and VAT calculations
+- [x] Check totals (VAT category checks still to do)
 - [ ] Factur-X / ZUGFeRD (PDF with embedded XML)
 - [ ] Polish KSeF FA(3) format
 - [ ] WebAssembly build: validate in the browser, no upload
