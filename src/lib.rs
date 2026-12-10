@@ -21,43 +21,64 @@ fn has_text(root: Node, path: &[&str]) -> bool {
 }
 
 fn parse_cents(s: &str) -> Option<i64> {
-    let (neg, s) = match s.strip_prefix('-') {
+    let (negative, raw) = match s.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, s),
     };
-    let (whole, frac) = match s.split_once('.') {
+
+    let (whole, frac) = match raw.split_once('.') {
         Some((w, f)) => (w, f),
-        None => (s, ""),
+        None => (raw, ""),
     };
+
     if whole.is_empty() || frac.len() > 2 {
         return None;
     }
-    if !whole.chars().all(|c| c.is_ascii_digit()) || !frac.chars().all(|c| c.is_ascii_digit()) {
+
+    if !whole.bytes().all(|b| b.is_ascii_digit()) || !frac.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let w: i64 = whole.parse().ok()?;
-    let f: i64 = if frac.is_empty() {
-        0
-    } else {
-        let v: i64 = frac.parse().ok()?;
-        if frac.len() == 1 { v * 10 } else { v }
+
+    let whole: u64 = whole.parse().ok()?;
+
+    let fraction: u64 = match frac.len() {
+        0 => 0,
+        1 => frac.parse::<u64>().ok()?.checked_mul(10)?,
+        2 => frac.parse().ok()?,
+        _ => return None,
     };
-    let total = w * 100 + f;
-    Some(if neg { -total } else { total })
+
+    let magnitude = whole.checked_mul(100)?.checked_add(fraction)?;
+
+    if negative {
+        let min_magnitude = (i64::MAX as u64) + 1;
+
+        if magnitude == min_magnitude {
+            Some(i64::MIN)
+        } else if magnitude <= i64::MAX as u64 {
+            Some(-(magnitude as i64))
+        } else {
+            None
+        }
+    } else {
+        i64::try_from(magnitude).ok()
+    }
+}
+
+fn fmt(cents: i64) -> String {
+    let magnitude = cents.unsigned_abs();
+
+    format!(
+        "{}{}.{:02}",
+        if cents < 0 { "-" } else { "" },
+        magnitude / 100,
+        magnitude % 100
+    )
 }
 
 fn cents(root: Node, path: &[&str]) -> Option<i64> {
     let text = find_path(root, path)?.text()?.trim();
     parse_cents(text)
-}
-
-fn fmt(c: i64) -> String {
-    format!(
-        "{}{}.{:02}",
-        if c < 0 { "-" } else { "" },
-        c.abs() / 100,
-        c.abs() % 100
-    )
 }
 
 fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
@@ -291,4 +312,31 @@ mod tests {
             .replace("\">119.00</cbc:PayableAmount>", "\">129.00</cbc:PayableAmount>");
         assert!(validate(&xml).unwrap().is_empty());
     }
+}
+#[test]
+fn parse_cents_decimal_cases() {
+    assert_eq!(parse_cents("5.9"), Some(590));
+    assert_eq!(parse_cents("5.09"), Some(509));
+    assert_eq!(parse_cents("-5.9"), Some(-590));
+    assert_eq!(parse_cents("5"), Some(500));
+}
+
+#[test]
+fn parse_cents_i64_boundaries() {
+    assert_eq!(parse_cents("92233720368547758.07"), Some(i64::MAX));
+
+    assert_eq!(parse_cents("-92233720368547758.08"), Some(i64::MIN));
+}
+
+#[test]
+fn parse_cents_overflow_is_rejected() {
+    assert_eq!(parse_cents("92233720368547758.08"), None);
+    assert_eq!(parse_cents("-92233720368547758.09"), None);
+    assert_eq!(parse_cents("999999999999999999999.00"), None);
+}
+
+#[test]
+fn fmt_i64_boundaries() {
+    assert_eq!(fmt(i64::MAX), "92233720368547758.07");
+    assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
 }
