@@ -174,13 +174,20 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         .map(|t| t.contains("extension"))
         .unwrap_or(false);
     let mut third_party: i64 = 0;
+    let mut third_party_ok = true;
     if is_extension {
         for p in root
             .children()
             .filter(|n| n.is_element() && n.tag_name().name() == "PrepaidPayment")
         {
             if let Some(v) = cents(p, &["PaidAmount"]) {
-                third_party += v;
+                match third_party.checked_add(v) {
+                    Some(sum) => third_party = sum,
+                    None => {
+                        errors.push("Переполнение при суммировании сторонних платежей".to_string());
+                        third_party_ok = false;
+                    }
+                }
             }
         }
     }
@@ -219,32 +226,56 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         }
     }
     if let (Some(a), Some(b)) = (line_total, net) {
-        let expected = a - allowance + charge;
-        if b != expected {
-            errors.push(format!(
-                "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
-                fmt(b),
-                fmt(expected)
-            ));
+        match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
+            Some(expected) => {
+                if b != expected {
+                    errors.push(format!(
+                        "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
+                        fmt(b),
+                        fmt(expected)
+                    ));
+                }
+            }
+            None => errors.push(
+                "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
+            ),
         }
     }
     if let (Some(n), Some(t), Some(g)) = (net, tax, gross) {
-        if g != n + t {
-            errors.push(format!(
-                "TaxInclusiveAmount ({}) не равна сумме без налога + налог ({})",
-                fmt(g),
-                fmt(n + t)
-            ));
+        match n.checked_add(t) {
+            Some(expected) => {
+                if g != expected {
+                    errors.push(format!(
+                        "TaxInclusiveAmount ({}) не равна сумме без налога + налог ({})",
+                        fmt(g),
+                        fmt(expected)
+                    ));
+                }
+            }
+            None => errors.push(
+                "Переполнение при расчёте TaxInclusiveAmount (TaxExclusiveAmount + TaxAmount)".to_string(),
+            ),
         }
     }
     if let (Some(g), Some(p)) = (gross, payable) {
-        let expected = g - prepaid + rounding + third_party;
-        if p != expected {
-            errors.push(format!(
-                "Сумма к оплате ({}) не сходится: ожидалось {}",
-                fmt(p),
-                fmt(expected)
-            ));
+        if third_party_ok {
+            match g.checked_sub(prepaid)
+                .and_then(|v| v.checked_add(rounding))
+                .and_then(|v| v.checked_add(third_party))
+            {
+                Some(expected) => {
+                    if p != expected {
+                        errors.push(format!(
+                            "Сумма к оплате ({}) не сходится: ожидалось {}",
+                            fmt(p),
+                            fmt(expected)
+                        ));
+                    }
+                }
+                None => errors.push(
+                    "Переполнение при расчёте PayableAmount (TaxInclusiveAmount - PrepaidAmount + PayableRoundingAmount + сторонние платежи)".to_string(),
+                ),
+            }
         }
     }
 
@@ -307,6 +338,71 @@ mod tests {
     }
 
     #[test]
+    fn third_party_payment_sum_overflow_is_reported() {
+        let payment = "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">92233720368547758.07</cbc:PaidAmount></cac:PrepaidPayment>";
+        let xml = VALID
+            .replace(
+                "<cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+            )
+            .replace("<cac:TaxTotal>", &format!("{payment}{payment}<cac:TaxTotal>"));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("Переполнение при суммировании сторонних платежей")));
+    }
+
+    #[test]
+    fn tax_exclusive_calculation_overflow_is_reported() {
+        let xml = VALID
+            .replace(
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>",
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">92233720368547758.07</cbc:LineExtensionAmount>",
+            )
+            .replace(
+                "<cbc:AllowanceTotalAmount",
+                "<cbc:AllowanceTotalAmount",
+            );
+        let xml = xml.replace(
+            "</cac:LegalMonetaryTotal>",
+            "<cbc:AllowanceTotalAmount currencyID=\"EUR\">-0.01</cbc:AllowanceTotalAmount></cac:LegalMonetaryTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("Переполнение при расчёте TaxExclusiveAmount")));
+    }
+
+    #[test]
+    fn tax_inclusive_calculation_overflow_is_reported() {
+        let xml = VALID
+            .replace(
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">100.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">92233720368547758.07</cbc:TaxExclusiveAmount>",
+            )
+            .replace(
+                "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\"EUR\">0.01</cbc:TaxAmount>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("Переполнение при расчёте TaxInclusiveAmount")));
+    }
+
+    #[test]
+    fn payable_calculation_overflow_is_reported() {
+        let xml = VALID
+            .replace(
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">119.00</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">92233720368547758.07</cbc:TaxInclusiveAmount>",
+            )
+            .replace(
+                "</cac:LegalMonetaryTotal>",
+                "<cbc:PrepaidAmount currencyID=\"EUR\">-0.01</cbc:PrepaidAmount></cac:LegalMonetaryTotal>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("Переполнение при расчёте PayableAmount")));
+    }
+
+    #[test]
+    fn broken_xml_is_error() {
+        assert!(validate("<Invoice>").is_err());
+    }    #[test]
     fn broken_xml_is_error() {
         assert!(validate("<Invoice>").is_err());
     }
