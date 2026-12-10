@@ -1,8 +1,30 @@
 use roxmltree::{Document, Node};
 
+const INVOICE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
+const CBC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
+const CAC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
+
+fn expected_namespace(name: &str) -> &'static str {
+    match name {
+        "AccountingSupplierParty"
+        | "AccountingCustomerParty"
+        | "Party"
+        | "PartyLegalEntity"
+        | "TaxTotal"
+        | "LegalMonetaryTotal"
+        | "InvoiceLine"
+        | "PrepaidPayment" => CAC_NS,
+        _ => CBC_NS,
+    }
+}
+
 fn child<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
-    node.children()
-        .find(|n| n.is_element() && n.tag_name().name() == name)
+    let namespace = expected_namespace(name);
+    node.children().find(|n| {
+        n.is_element()
+            && n.tag_name().name() == name
+            && n.tag_name().namespace() == Some(namespace)
+    })
 }
 
 fn find_path<'a, 'i>(root: Node<'a, 'i>, path: &[&str]) -> Option<Node<'a, 'i>> {
@@ -90,9 +112,11 @@ fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
 pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let doc = Document::parse(text).map_err(|e| format!("Это не корректный XML: {e}"))?;
     let root = doc.root_element();
-    if root.tag_name().name() != "Invoice" {
+    if root.tag_name().name() != "Invoice"
+        || root.tag_name().namespace() != Some(INVOICE_NS)
+    {
         return Ok(vec![
-            "Корневой элемент должен быть Invoice (UBL)".to_string(),
+            "Корневой элемент должен быть Invoice в пространстве имён UBL Invoice-2".to_string(),
         ]);
     }
 
@@ -133,7 +157,11 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     // 2. Строки счёта
     let lines: Vec<Node> = root
         .children()
-        .filter(|n| n.is_element() && n.tag_name().name() == "InvoiceLine")
+        .filter(|n| {
+            n.is_element()
+                && n.tag_name().name() == "InvoiceLine"
+                && n.tag_name().namespace() == Some(CAC_NS)
+        })
         .collect();
     if lines.is_empty() {
         errors.push("Не хватает: хотя бы одной строки счёта (InvoiceLine)".to_string());
@@ -176,10 +204,11 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let mut third_party: i64 = 0;
     let mut third_party_ok = true;
     if is_extension {
-        for p in root
-            .children()
-            .filter(|n| n.is_element() && n.tag_name().name() == "PrepaidPayment")
-        {
+        for p in root.children().filter(|n| {
+            n.is_element()
+                && n.tag_name().name() == "PrepaidPayment"
+                && n.tag_name().namespace() == Some(CAC_NS)
+        }) {
             if let Some(v) = cents(p, &["PaidAmount"]) {
                 match third_party.checked_add(v) {
                     Some(sum) => third_party = sum,
@@ -394,6 +423,39 @@ mod tests {
             );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.contains("Переполнение при расчёте PayableAmount")));
+    }
+
+    #[test]
+    fn wrong_invoice_namespace_is_rejected() {
+        let xml = VALID.replace(
+            "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2",
+            "urn:example:wrong-invoice",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("пространстве имён UBL Invoice-2")));
+    }
+
+    #[test]
+    fn wrong_cbc_namespace_is_not_accepted() {
+        let xml = VALID
+            .replace(
+                "xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"",
+                "xmlns:cbc=\"urn:example:wrong-cbc\"",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("Валюта")));
+        assert!(errors.iter().any(|e| e.contains("Номер счёта")));
+    }
+
+    #[test]
+    fn wrong_cac_namespace_does_not_create_invoice_lines() {
+        let xml = VALID
+            .replace(
+                "xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"",
+                "xmlns:cac=\"urn:example:wrong-cac\"",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("хотя бы одной строки счёта")));
     }
 
     #[test]
