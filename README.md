@@ -1,11 +1,15 @@
 # einvoice-tool
 
+![CI](https://github.com/PetrImam/einvoice-tool/actions/workflows/ci.yml/badge.svg)
+
 Fast, offline validator for European e-invoices, written in Rust.
 
 ## Status
 
-Early prototype. Currently checks required fields of UBL invoices
-(XRechnung-style). Not a full standard validator yet.
+Early prototype. Checks required fields and totals of UBL invoices
+(XRechnung-style) and has been tried on a handful of invoices from the
+official XRechnung test suite. It is **not** a full standard validator yet:
+VAT categories, rates and code lists are not checked.
 
 ## Usage
 
@@ -13,13 +17,26 @@ Early prototype. Currently checks required fields of UBL invoices
 
 Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 
+## What is checked
+
+- Required fields (invoice number, date, type code, currency, buyer
+  reference, seller and buyer names, invoice lines)
+- Totals: sum of lines, amount without tax, tax, amount with tax, amount
+  payable (including prepaid amounts and rounding)
+- Third-party payments in the XRechnung `extension` profile
+
 ## Roadmap
 
 - [x] Read UBL invoice, check required fields
 - [x] Check totals (VAT category checks still to do)
-- [ ] Factur-X / ZUGFeRD (PDF with embedded XML)
+- [ ] VAT categories, rates and code lists
+- [ ] Factur-X / ZUGFeRD (CII format)
 - [ ] Polish KSeF FA(3) format
 - [ ] WebAssembly build: validate in the browser, no upload
+
+## Development
+
+    cargo test
 
 ## License
 

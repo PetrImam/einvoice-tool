@@ -55,7 +55,12 @@ fn cents(root: Node, path: &[&str]) -> Option<i64> {
 }
 
 fn fmt(c: i64) -> String {
-    format!("{}{}.{:02}", if c < 0 { "-" } else { "" }, c.abs() / 100, c.abs() % 100)
+    format!(
+        "{}{}.{:02}",
+        if c < 0 { "-" } else { "" },
+        c.abs() / 100,
+        c.abs() % 100
+    )
 }
 
 fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
@@ -68,7 +73,9 @@ fn validate(text: &str) -> Result<Vec<String>, String> {
     let doc = Document::parse(text).map_err(|e| format!("Это не корректный XML: {e}"))?;
     let root = doc.root_element();
     if root.tag_name().name() != "Invoice" {
-        return Ok(vec!["Корневой элемент должен быть Invoice (UBL)".to_string()]);
+        return Ok(vec![
+            "Корневой элемент должен быть Invoice (UBL)".to_string(),
+        ]);
     }
 
     let mut errors: Vec<String> = Vec::new();
@@ -80,8 +87,24 @@ fn validate(text: &str) -> Result<Vec<String>, String> {
         ("Код типа счёта (BT-3)", vec!["InvoiceTypeCode"]),
         ("Валюта (BT-5)", vec!["DocumentCurrencyCode"]),
         ("Ссылка покупателя (BT-10)", vec!["BuyerReference"]),
-        ("Название продавца (BT-27)", vec!["AccountingSupplierParty", "Party", "PartyLegalEntity", "RegistrationName"]),
-        ("Название покупателя (BT-44)", vec!["AccountingCustomerParty", "Party", "PartyLegalEntity", "RegistrationName"]),
+        (
+            "Название продавца (BT-27)",
+            vec![
+                "AccountingSupplierParty",
+                "Party",
+                "PartyLegalEntity",
+                "RegistrationName",
+            ],
+        ),
+        (
+            "Название покупателя (BT-44)",
+            vec![
+                "AccountingCustomerParty",
+                "Party",
+                "PartyLegalEntity",
+                "RegistrationName",
+            ],
+        ),
     ];
     for (label, p) in &checks {
         if !has_text(root, p) {
@@ -103,7 +126,10 @@ fn validate(text: &str) -> Result<Vec<String>, String> {
         match cents(*line, &["LineExtensionAmount"]) {
             Some(v) => lines_sum += v,
             None => {
-                errors.push(format!("Строка {}: нет корректной суммы LineExtensionAmount", i + 1));
+                errors.push(format!(
+                    "Строка {}: нет корректной суммы LineExtensionAmount",
+                    i + 1
+                ));
                 lines_ok = false;
             }
         }
@@ -119,11 +145,42 @@ fn validate(text: &str) -> Result<Vec<String>, String> {
     let charge = cents(root, &["LegalMonetaryTotal", "ChargeTotalAmount"]).unwrap_or(0);
     let prepaid = cents(root, &["LegalMonetaryTotal", "PrepaidAmount"]).unwrap_or(0);
     let rounding = cents(root, &["LegalMonetaryTotal", "PayableRoundingAmount"]).unwrap_or(0);
+    let is_extension = find_path(root, &["CustomizationID"])
+        .and_then(|n| n.text())
+        .map(|t| t.contains("extension"))
+        .unwrap_or(false);
+    let mut third_party: i64 = 0;
+    if is_extension {
+        for p in root
+            .children()
+            .filter(|n| n.is_element() && n.tag_name().name() == "PrepaidPayment")
+        {
+            if let Some(v) = cents(p, &["PaidAmount"]) {
+                third_party += v;
+            }
+        }
+    }
 
-    require(line_total, "Сумма строк LineExtensionAmount (BT-106)", &mut errors);
-    require(net, "Сумма без налога TaxExclusiveAmount (BT-109)", &mut errors);
-    require(gross, "Сумма с налогом TaxInclusiveAmount (BT-112)", &mut errors);
-    require(payable, "Сумма к оплате PayableAmount (BT-115)", &mut errors);
+    require(
+        line_total,
+        "Сумма строк LineExtensionAmount (BT-106)",
+        &mut errors,
+    );
+    require(
+        net,
+        "Сумма без налога TaxExclusiveAmount (BT-109)",
+        &mut errors,
+    );
+    require(
+        gross,
+        "Сумма с налогом TaxInclusiveAmount (BT-112)",
+        &mut errors,
+    );
+    require(
+        payable,
+        "Сумма к оплате PayableAmount (BT-115)",
+        &mut errors,
+    );
     require(tax, "Сумма налога TaxTotal/TaxAmount (BT-110)", &mut errors);
 
     if lines_ok {
@@ -157,7 +214,7 @@ fn validate(text: &str) -> Result<Vec<String>, String> {
         }
     }
     if let (Some(g), Some(p)) = (gross, payable) {
-        let expected = g - prepaid + rounding;
+        let expected = g - prepaid + rounding + third_party;
         if p != expected {
             errors.push(format!(
                 "Сумма к оплате ({}) не сходится: ожидалось {}",
@@ -247,5 +304,20 @@ mod tests {
         assert_eq!(parse_cents("0.5"), Some(50));
         assert_eq!(parse_cents("-3.25"), Some(-325));
         assert_eq!(parse_cents("abc"), None);
+    }
+
+    #[test]
+    fn extension_profile_adds_third_party_payments() {
+        let xml = VALID
+            .replace(
+                "<cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+            )
+            .replace(
+                "<cac:TaxTotal>",
+                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount></cac:PrepaidPayment><cac:TaxTotal>",
+            )
+            .replace("\">119.00</cbc:PayableAmount>", "\">129.00</cbc:PayableAmount>");
+        assert!(validate(&xml).unwrap().is_empty());
     }
 }
