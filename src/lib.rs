@@ -357,10 +357,7 @@ mod tests {
                 "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>",
                 "<cbc:LineExtensionAmount currencyID=\"EUR\">92233720368547758.07</cbc:LineExtensionAmount>",
             )
-            .replace(
-                "<cbc:AllowanceTotalAmount",
-                "<cbc:AllowanceTotalAmount",
-            );
+;
         let xml = xml.replace(
             "</cac:LegalMonetaryTotal>",
             "<cbc:AllowanceTotalAmount currencyID=\"EUR\">-0.01</cbc:AllowanceTotalAmount></cac:LegalMonetaryTotal>",
@@ -400,9 +397,6 @@ mod tests {
     }
 
     #[test]
-    fn broken_xml_is_error() {
-        assert!(validate("<Invoice>").is_err());
-    }    #[test]
     fn broken_xml_is_error() {
         assert!(validate("<Invoice>").is_err());
     }
