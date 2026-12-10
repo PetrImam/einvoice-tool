@@ -142,7 +142,13 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let mut lines_ok = !lines.is_empty();
     for (i, line) in lines.iter().enumerate() {
         match cents(*line, &["LineExtensionAmount"]) {
-            Some(v) => lines_sum += v,
+            Some(v) => match lines_sum.checked_add(v) {
+                Some(sum) => lines_sum = sum,
+                None => {
+                    errors.push("Переполнение при суммировании LineExtensionAmount строк счёта".to_string());
+                    lines_ok = false;
+                }
+            },
             None => {
                 errors.push(format!(
                     "Строка {}: нет корректной суммы LineExtensionAmount",
@@ -283,6 +289,21 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.contains("Сумма к оплате")));
+    }
+
+    #[test]
+    fn line_amount_sum_overflow_is_reported() {
+        let xml = VALID
+            .replace(
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>",
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">92233720368547758.07</cbc:LineExtensionAmount>",
+            )
+            .replace(
+                "</Invoice>",
+                "<cac:InvoiceLine><cbc:ID>2</cbc:ID><cbc:LineExtensionAmount currencyID=\"EUR\">92233720368547758.07</cbc:LineExtensionAmount></cac:InvoiceLine></Invoice>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("Переполнение при суммировании")));
     }
 
     #[test]
