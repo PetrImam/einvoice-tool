@@ -1,6 +1,7 @@
 # einvoice-tool
 
 ![CI](https://github.com/PetrImam/einvoice-tool/actions/workflows/ci.yml/badge.svg)
+**Try it online (nothing is uploaded):** https://petrimam.github.io/einvoice-tool/
 
 Fast, offline validator for European e-invoices, written in Rust.
 
