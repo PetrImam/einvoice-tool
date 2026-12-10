@@ -5,5 +5,9 @@ edition = "2024"
 description = "Offline validator for European e-invoices (UBL / XRechnung)"
 license = "MIT"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 roxmltree = "0.21.2"
+wasm-bindgen = "0.2.130"

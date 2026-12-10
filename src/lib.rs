@@ -224,6 +224,15 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     Ok(errors)
 }
 
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn validate_js(text: &str) -> String {
+    match validate(text) {
+        Err(e) => format!("Ошибка: {e}"),
+        Ok(errors) if errors.is_empty() => "OK: поля и суммы в порядке".to_string(),
+        Ok(errors) => format!("{}\nОшибок: {}", errors.join("\n"), errors.len()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

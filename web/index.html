@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>einvoice-tool</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  textarea { width: 100%; height: 240px; font-family: monospace; }
+  pre { background: #f3f3f3; padding: 1rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>E-invoice validator</h1>
+<p>Checks UBL / XRechnung invoices in your browser. Nothing is uploaded.</p>
+<input type="file" id="file" accept=".xml">
+<textarea id="xml" placeholder="Or paste invoice XML here"></textarea>
+<button id="check">Check</button>
+<pre id="out"></pre>
+<script type="module">
+  import init, { validate_js } from "./pkg/einvoice_tool.js";
+  await init();
+  const xml = document.getElementById("xml");
+  const out = document.getElementById("out");
+  document.getElementById("file").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    if (f) xml.value = await f.text();
+  });
+  document.getElementById("check").addEventListener("click", () => {
+    out.textContent = validate_js(xml.value);
+  });
+</script>
+</body>
+</html>
