@@ -2,6 +2,8 @@
 name = "einvoice-tool"
 version = "0.1.0"
 edition = "2024"
+description = "Offline validator for European e-invoices (UBL / XRechnung)"
+license = "MIT"
 
 [dependencies]
 roxmltree = "0.21.2"
