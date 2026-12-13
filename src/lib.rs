@@ -3460,9 +3460,14 @@ fn validate_peppol_danish_rules(
     // DKCustomerCountry directly from the respective postal-address country
     // codes. Unlike the general supplierCountry/customerCountry variables,
     // these national variables do not use VAT-prefix fallbacks.
-    let danish_supplier = party_postal_country(supplier).as_deref() == Some("DK");
-    let danish_domestic = danish_supplier
-        && party_postal_country(customer).as_deref() == Some("DK");
+    let supplier_postal_country = find_path(supplier, &["PostalAddress", "Country", "IdentificationCode"])
+        .and_then(|node| node.text())
+        .unwrap_or("");
+    let customer_postal_country = find_path(customer, &["PostalAddress", "Country", "IdentificationCode"])
+        .and_then(|node| node.text())
+        .unwrap_or("");
+    let danish_supplier = supplier_postal_country == "DK";
+    let danish_domestic = danish_supplier && customer_postal_country == "DK";
 
     // DK-R-002: seller legal registration identifier is required whenever
     // the Danish supplier country variable is DK, even for cross-border buyers.
@@ -9807,8 +9812,15 @@ mod peppol_danish_rules_tests {
         let report = validate_detailed(&credit_note).unwrap();
         assert!(has_error(&report, "DK-R-002"));
 
-        let cross_border_buyer = danish_peppol_invoice().replace(
-            "<cbc:IdentificationCode>DK</cbc:IdentificationCode>",
+        let mut cross_border_buyer = danish_peppol_invoice();
+        let country_tag = "<cbc:IdentificationCode>DK</cbc:IdentificationCode>";
+        let first_country = cross_border_buyer.find(country_tag).unwrap();
+        let second_country = cross_border_buyer[first_country + country_tag.len()..]
+            .find(country_tag)
+            .map(|offset| first_country + country_tag.len() + offset)
+            .unwrap();
+        cross_border_buyer.replace_range(
+            second_country..second_country + country_tag.len(),
             "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
         );
         let report = validate_detailed(&cross_border_buyer).unwrap();
