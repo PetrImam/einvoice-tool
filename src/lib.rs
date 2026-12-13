@@ -1452,6 +1452,9 @@ fn validate_peppol_vat_exemption_reasons(
         return;
     }
 
+    // BR-CL-22: the exact November 2026 Peppol CEF VATEX list.
+    // Keep this in sync with the published 2026-Q4 rule expression.
+    const ALLOWED_VATEX_CODES: &str = "VATEX-EU-79-C VATEX-EU-132 VATEX-EU-132-1A VATEX-EU-132-1B VATEX-EU-132-1C VATEX-EU-132-1D VATEX-EU-132-1E VATEX-EU-132-1F VATEX-EU-132-1G VATEX-EU-132-1H VATEX-EU-132-1I VATEX-EU-132-1J VATEX-EU-132-1K VATEX-EU-132-1L VATEX-EU-132-1M VATEX-EU-132-1N VATEX-EU-132-1O VATEX-EU-132-1P VATEX-EU-132-1Q VATEX-EU-135-1 VATEX-EU-143 VATEX-EU-143-1A VATEX-EU-143-1B VATEX-EU-143-1C VATEX-EU-143-1D VATEX-EU-143-1E VATEX-EU-143-1F VATEX-EU-143-1FA VATEX-EU-143-1G VATEX-EU-143-1H VATEX-EU-143-1I VATEX-EU-143-1J VATEX-EU-143-1K VATEX-EU-143-1L VATEX-EU-144 VATEX-EU-146-1E VATEX-EU-159 VATEX-EU-309 VATEX-EU-148 VATEX-EU-148-A VATEX-EU-148-B VATEX-EU-148-C VATEX-EU-148-D VATEX-EU-148-E VATEX-EU-148-F VATEX-EU-148-G VATEX-EU-151 VATEX-EU-151-1A VATEX-EU-151-1AA VATEX-EU-151-1B VATEX-EU-151-1C VATEX-EU-151-1D VATEX-EU-151-1E VATEX-EU-G VATEX-EU-O VATEX-EU-IC VATEX-EU-AE VATEX-EU-D VATEX-EU-F VATEX-EU-I VATEX-EU-J VATEX-FR-FRANCHISE VATEX-FR-CNWVAT VATEX-EU-153 VATEX-FR-CGI261-1 VATEX-FR-CGI261-2 VATEX-FR-CGI261-3 VATEX-FR-CGI261-4 VATEX-FR-CGI261-5 VATEX-FR-CGI261-7 VATEX-FR-CGI261-8 VATEX-FR-CGI261A VATEX-FR-CGI261B VATEX-FR-CGI261C-1 VATEX-FR-CGI261C-2 VATEX-FR-CGI261C-3 VATEX-FR-CGI261D-1 VATEX-FR-CGI261D-1BIS VATEX-FR-CGI261D-2 VATEX-FR-CGI261D-3 VATEX-FR-CGI261D-4 VATEX-FR-CGI261E-1 VATEX-FR-CGI261E-2 VATEX-FR-CGI277A VATEX-FR-CGI275 VATEX-FR-298SEXDECIESA VATEX-FR-CGI295 VATEX-FR-AE VATEX-ES-N1 VATEX-ES-N2 VATEX-ES-IVA20 VATEX-ES-IVA21 VATEX-ES-IVA22 VATEX-ES-IVA23/24 VATEX-ES-IVA25 VATEX-ES-IVA140BIS VATEX-ES-OTROS VATEX-ES-IGIC1TR VATEX-ES-IGIC11 VATEX-ES-IGIC12 VATEX-ES-IGIC13 VATEX-ES-IGIC25 VATEX-ES-IGIC47 VATEX-ES-IGIC90 VATEX-ES-IPSI7 VATEX-ES-IPSI8";
     // EN 16931 BR-*‑10 rules apply to VAT breakdowns (BG-23), not to
     // invoice-line or allowance/charge TaxCategory elements.
     // Peppol P0104-P0111 bind selected VATEX codes to one VAT category.
@@ -1525,6 +1528,18 @@ fn validate_peppol_vat_exemption_reasons(
                 .unwrap_or_default()
                 .trim()
                 .to_ascii_uppercase();
+
+            // Match the official BR-CL-22 XPath semantics: normalize case and
+            // surrounding whitespace, reject internal whitespace, then test
+            // exact token membership in the release-pinned CEF VATEX list.
+            if code.chars().any(char::is_whitespace)
+                || !ALLOWED_VATEX_CODES.split_whitespace().any(|allowed| allowed == code)
+            {
+                errors.push(format!(
+                    "BR-CL-22: VAT exemption reason code is not in the November 2026 CEF VATEX code list: {code}"
+                ));
+            }
+
             if let Some((_, required_category, rule)) = VATEX_CATEGORY_RULES
                 .iter()
                 .find(|(vat_exemption_code, _, _)| *vat_exemption_code == code)
@@ -5194,6 +5209,62 @@ mod tests {
         assert!(
             errors.iter().any(|error| error.contains("P0106")),
             "CreditNote VATEX-EU-IC must require category K: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_br_cl_22_accepts_codes_from_the_full_november_2026_vatex_list() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        for code in [
+            "VATEX-EU-132-1A",
+            "VATEX-FR-CGI261D-1BIS",
+            "VATEX-ES-IVA23/24",
+            "vatex-eu-132-1a",
+        ] {
+            let xml = base.replace(
+                "<cbc:ID>S</cbc:ID>\\n        <cbc:Percent>19</cbc:Percent>",
+                &format!(
+                    "<cbc:ID>E</cbc:ID>\\n        <cbc:Percent>0</cbc:Percent>\\n        <cbc:TaxExemptionReasonCode>{code}</cbc:TaxExemptionReasonCode>"
+                ),
+            );
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.starts_with("BR-CL-22:")),
+                "CEF VATEX code {code} should be accepted by BR-CL-22: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_br_cl_22_rejects_unknown_or_whitespace_containing_codes() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        for code in ["VATEX-EU-NOT-A-CODE", "VATEX-EU-132 1A", "VATEX-EU-132-1A VATEX-EU-G"] {
+            let xml = base.replace(
+                "<cbc:ID>S</cbc:ID>\\n        <cbc:Percent>19</cbc:Percent>",
+                &format!(
+                    "<cbc:ID>E</cbc:ID>\\n        <cbc:Percent>0</cbc:Percent>\\n        <cbc:TaxExemptionReasonCode>{code}</cbc:TaxExemptionReasonCode>"
+                ),
+            );
+            let errors = validate(&xml).unwrap();
+            assert!(
+                errors.iter().any(|error| error.starts_with("BR-CL-22:")),
+                "invalid VATEX code {code} must fail BR-CL-22: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_br_cl_22_applies_to_credit_notes() {
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE.replace(
+                "<cbc:ID>S</cbc:ID>",
+                "<cbc:ID>E</cbc:ID><cbc:TaxExemptionReasonCode>VATEX-EU-NOT-A-CODE</cbc:TaxExemptionReasonCode>",
+            ),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-CL-22:")),
+            "CreditNote VATEX code outside the CEF list must fail BR-CL-22: {errors:?}"
         );
     }
 
