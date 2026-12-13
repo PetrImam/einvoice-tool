@@ -1397,7 +1397,10 @@ mod tests {
 
     #[test]
     fn standard_vat_category_requires_positive_rate() {
-        let xml = VALID.replace("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent>0</cbc:Percent>");
+        let xml = VALID.replace(
+            "<cbc:Percent>19</cbc:Percent>",
+            "<cbc:Percent>0</cbc:Percent>",
+        );
         let errors = validate(&xml).unwrap();
         assert!(
             errors
@@ -1410,7 +1413,10 @@ mod tests {
     fn zero_rate_vat_category_rejects_positive_rate() {
         let xml = VALID
             .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>Z</cbc:ID>")
-            .replace("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent>5</cbc:Percent>");
+            .replace(
+                "<cbc:Percent>19</cbc:Percent>",
+                "<cbc:Percent>5</cbc:Percent>",
+            );
         let errors = validate(&xml).unwrap();
         assert!(
             errors
@@ -1487,11 +1493,9 @@ mod tests {
             "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge></cac:InvoiceLine>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("InvoiceLine 1 AllowanceCharge 1: отсутствует TaxCategory"))
-        );
+        assert!(errors.iter().any(|error| {
+            error.contains("InvoiceLine 1 AllowanceCharge 1: отсутствует TaxCategory")
+        }));
     }
 
     #[test]
