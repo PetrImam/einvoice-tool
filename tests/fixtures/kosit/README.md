@@ -202,3 +202,27 @@ upstream KoSIT test-suite samples. KoSIT accepts the positive reference fixture.
 The negative fixture is rejected by the UBL schema because its BT-25 identifier
 is empty; the Rust unit test separately checks that an empty BT-25 produces the
 validator's BG-3 error.
+
+
+### Stage 5.6.6 — final CreditNote/profile audit
+
+The final audit added two profile-sensitive checks:
+
+- Peppol BIS Billing 3.0 CreditNote type codes are restricted by
+  PEPPOL-EN16931-P0101 to `381`, `396`, `81`, `83`, and `532`.
+  The broader EN 16931 CreditNote code list remains accepted for the
+  XRechnung Standard profile.
+- Buyer reference requirements are profile-specific: XRechnung requires
+  BT-10 under BR-DE-15; Peppol R003 accepts either BT-10 (BuyerReference) or
+  BT-13 (OrderReference/ID). Generic EN 16931 does not inherit either
+  profile-specific requirement.
+
+Regression tests cover the Peppol type-code subset, all five accepted Peppol
+codes, and purchase-order-reference-only CreditNotes. The KoSIT differential
+workflow continues to cover XRechnung Standard CreditNotes and all earlier
+Invoice fixtures.
+
+Official references:
+- Peppol P0101: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/PEPPOL-EN16931-P0101/
+- Peppol R003: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/PEPPOL-EN16931-R003/
+- XRechnung BR-DE-15: https://xeinkauf.de/app/uploads/2024/07/XRechnung-v3.0.2.pdf
