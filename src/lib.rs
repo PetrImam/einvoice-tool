@@ -10167,6 +10167,7 @@ mod peppol_danish_rules_tests {
             ("00#1234567890123456", "1234567"),
             ("01#", "123456"),
             ("01#", "123456A"),
+            ("01#", " 1234567 "),
         ] {
             let xml = with_payment_code_id_and_account(
                 danish_peppol_invoice(),
@@ -10219,6 +10220,15 @@ mod peppol_danish_rules_tests {
             let report = validate_detailed(&xml).unwrap();
             assert!(!has_error(&report, "DK-R-010"), "{payment_id}");
         }
+
+        let non_numeric_eight_character_account = with_payment_code_id_and_account(
+            danish_peppol_invoice(),
+            "93",
+            "73#",
+            "ABCDEFGH",
+        );
+        let report = validate_detailed(&non_numeric_eight_character_account).unwrap();
+        assert!(!has_error(&report, "DK-R-010"));
 
         for (payment_id, account_id) in [
             ("70#123456789012345", "12345678"),
