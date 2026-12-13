@@ -2473,7 +2473,7 @@ mod tests {
             )
             .replace(
                 "<cac:TaxTotal>",
-                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount></cac:PrepaidPayment><cac:TaxTotal>",
+                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment><cac:TaxTotal>",
             )
             .replace("\">119.00</cbc:PayableAmount>", "\">129.00</cbc:PayableAmount>");
         assert!(validate(&xml).unwrap().is_empty());
