@@ -282,3 +282,16 @@ The checks apply to UBL Invoice and UBL CreditNote. They are not applied to
 XRechnung or generic EN 16931 profiles. Missing PostalAddress groups are
 handled by the separate Peppol party postal-address cardinality rules. This
 is a selected national-rule subset, not complete German CIUS conformance.
+
+
+The optional delivery-address rules are also implemented:
+
+- DE-R-010 requires non-empty Delivery/DeliveryLocation/Address/CityName
+  (BT-77) when the Deliver-to Address group (BG-15) exists.
+- DE-R-011 requires non-empty Delivery/DeliveryLocation/Address/PostalZone
+  (BT-78) under the same context.
+
+Both rules apply to Invoice and CreditNote only when the seller and buyer
+postal-address country codes are DE. A missing Delivery, DeliveryLocation, or
+Address group does not itself trigger DE-R-010/011; the rules validate fields
+inside an existing Address context.
