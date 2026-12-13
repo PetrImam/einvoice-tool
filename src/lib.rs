@@ -1597,7 +1597,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("код TaxCategory/ID"))
+                .any(|error| error.contains("отсутствует код VAT TaxCategory/ID"))
         );
         assert!(errors.iter().any(|error| error.contains("TaxScheme/ID")));
         assert!(
