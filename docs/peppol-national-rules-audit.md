@@ -129,9 +129,10 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | GR-R-006 | Fatal | Implemented: when both country variables resolve to Greece, buyer must have exactly one VAT PartyTaxScheme CompanyID, prefixed EL and passing the published Greek TIN checksum. |
 | GR-R-008-2 | Fatal | Implemented: no more than one root invoice URL AdditionalDocumentReference; applies to Greek sender plus seller postal country exactly GR. |
 | GR-R-008-3 | Fatal | Implemented: each invoice URL AdditionalDocumentReference for a Greek sender requires non-empty normalized Attachment/ExternalReference/URI; this rule does not additionally require seller postal GR. |
-| GR-R-009–GR-R-010 | Fatal | Not implemented: Greek electronic-address TIN checks. |
+| GR-R-009 | Fatal | Implemented: when supplier country variable is GR/EL and supplier EndpointID exists, schemeID must equal 9933 and the raw EndpointID string must pass the published Greek TIN verification. |
+| GR-R-010 | Fatal | Implemented: when both supplier and customer country variables resolve GR/EL, an existing buyer EndpointID must have schemeID 9933 and pass the same TIN verification. |
 | GR-S-008-1 | Warning | Implemented: recommends exactly one invoice URL reference for a Greek sender with seller postal country exactly GR. |
-| GR-S-011 | Warning | Not implemented: recommended seller tax registration number. |
+| GR-S-011 | Warning | Implemented: warns unless exactly one seller VAT CompanyID exists under a normalized VAT TaxScheme and it has EL prefix plus a valid Greek TIN. |
 
 ## Iceland (IS)
 
