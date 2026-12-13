@@ -3594,10 +3594,10 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                     ));
                 }
 
-                let account_id = find_path(payment_means, &["PayeeFinancialAccount", "ID"])
+                let payee_account_id = find_path(payment_means, &["PayeeFinancialAccount", "ID"])
                     .and_then(|node| node.text())
-                    .map(normalize_xml_space)
-                    .unwrap_or_default();
+                    .unwrap_or("");
+                let account_id = normalize_xml_space(payee_account_id);
                 let registration_id = find_path(
                     payment_means,
                     &["PayeeFinancialAccount", "FinancialInstitutionBranch", "ID"],
@@ -3643,10 +3643,11 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 // DK-R-008: Danish Giro (code 50) requires one of the
                 // specified card-type prefixes and a 7- or 8-digit account.
                 if code == "50" {
-                    let valid_giro_prefix =
-                        ["01#", "04#", "15#"].iter().any(|prefix| payment_id.starts_with(prefix));
-                    let valid_giro_account = (7..=8).contains(&account_id.chars().count())
-                        && account_id.bytes().all(|byte| byte.is_ascii_digit());
+                    let valid_giro_prefix = ["01#", "04#", "15#"]
+                        .iter()
+                        .any(|prefix| payment_id.starts_with(prefix));
+                    let valid_giro_account = (7..=8).contains(&payee_account_id.chars().count())
+                        && payee_account_id.bytes().all(|byte| byte.is_ascii_digit());
                     if !valid_giro_prefix || !valid_giro_account {
                         errors.push(
                             "DK-R-008: при PaymentMeansCode 50 требуется PaymentID с префиксом 01#, 04# или 15# и 7–8-значный Giro-счёт"
@@ -3669,9 +3670,10 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 // DK-R-010: Danish FIK (code 93) requires a recognized
                 // card-type prefix and an exactly eight-character account.
                 if code == "93" {
-                    let valid_fik_prefix =
-                        ["71#", "73#", "75#"].iter().any(|prefix| payment_id.starts_with(prefix));
-                    if !valid_fik_prefix || account_id.chars().count() != 8 {
+                    let valid_fik_prefix = ["71#", "73#", "75#"]
+                        .iter()
+                        .any(|prefix| payment_id.starts_with(prefix));
+                    if !valid_fik_prefix || payee_account_id.chars().count() != 8 {
                         errors.push(
                             "DK-R-010: при PaymentMeansCode 93 требуется PaymentID с префиксом 71#, 73# или 75# и восьмисимвольный счёт"
                                 .to_string(),
@@ -10122,10 +10124,7 @@ mod peppol_danish_rules_tests {
 
     #[test]
     fn dk_r_007_requires_mandate_and_payer_account_for_code_49() {
-        let missing = with_payment_means(
-            danish_peppol_invoice(),
-            &payment_means_49(None, None),
-        );
+        let missing = with_payment_means(danish_peppol_invoice(), &payment_means_49(None, None));
         let report = validate_detailed(&missing).unwrap();
         assert!(has_error(&report, "DK-R-007"));
 
@@ -10158,7 +10157,10 @@ mod peppol_danish_rules_tests {
                 account_id,
             );
             let report = validate_detailed(&xml).unwrap();
-            assert!(!has_error(&report, "DK-R-008"), "{payment_id} / {account_id}");
+            assert!(
+                !has_error(&report, "DK-R-008"),
+                "{payment_id} / {account_id}"
+            );
         }
 
         for (payment_id, account_id) in [
@@ -10173,16 +10175,16 @@ mod peppol_danish_rules_tests {
                 account_id,
             );
             let report = validate_detailed(&xml).unwrap();
-            assert!(has_error(&report, "DK-R-008"), "{payment_id} / {account_id}");
+            assert!(
+                has_error(&report, "DK-R-008"),
+                "{payment_id} / {account_id}"
+            );
         }
     }
 
     #[test]
     fn dk_r_009_requires_sixteen_character_instruction_id_for_giro_04_and_15_prefixes() {
-        for payment_id in [
-            "04#1234567890123456",
-            "15#1234567890123456",
-        ] {
+        for payment_id in ["04#1234567890123456", "15#1234567890123456"] {
             let xml = with_payment_code_id_and_account(
                 danish_peppol_invoice(),
                 "50",
@@ -10193,10 +10195,7 @@ mod peppol_danish_rules_tests {
             assert!(!has_error(&report, "DK-R-009"), "{payment_id}");
         }
 
-        for payment_id in [
-            "04#123456789012345",
-            "15#12345678901234567",
-        ] {
+        for payment_id in ["04#123456789012345", "15#12345678901234567"] {
             let xml = with_payment_code_id_and_account(
                 danish_peppol_invoice(),
                 "50",
@@ -10210,11 +10209,7 @@ mod peppol_danish_rules_tests {
 
     #[test]
     fn dk_r_010_validates_fik_prefix_and_eight_character_account() {
-        for payment_id in [
-            "71#123456789012345",
-            "73#",
-            "75#1234567890123456",
-        ] {
+        for payment_id in ["71#123456789012345", "73#", "75#1234567890123456"] {
             let xml = with_payment_code_id_and_account(
                 danish_peppol_invoice(),
                 "93",
@@ -10237,7 +10232,10 @@ mod peppol_danish_rules_tests {
                 account_id,
             );
             let report = validate_detailed(&xml).unwrap();
-            assert!(has_error(&report, "DK-R-010"), "{payment_id} / {account_id}");
+            assert!(
+                has_error(&report, "DK-R-010"),
+                "{payment_id} / {account_id}"
+            );
         }
     }
 
@@ -10259,10 +10257,7 @@ mod peppol_danish_rules_tests {
             assert!(!has_error(&report, "DK-R-011"), "{payment_id}");
         }
 
-        for payment_id in [
-            "71#12345678901234",
-            "75#12345678901234567",
-        ] {
+        for payment_id in ["71#12345678901234", "75#12345678901234567"] {
             let xml = with_payment_code_id_and_account(
                 danish_peppol_invoice(),
                 "93",
@@ -10273,35 +10268,23 @@ mod peppol_danish_rules_tests {
             assert!(has_error(&report, "DK-R-011"), "{payment_id}");
         }
 
-        let three_digit_prefix = with_payment_code_id_and_account(
-            danish_peppol_invoice(),
-            "93",
-            "73#",
-            "12345678",
-        );
+        let three_digit_prefix =
+            with_payment_code_id_and_account(danish_peppol_invoice(), "93", "73#", "12345678");
         let report = validate_detailed(&three_digit_prefix).unwrap();
         assert!(!has_error(&report, "DK-R-011"));
     }
 
     #[test]
     fn dk_r_007_to_r_011_are_invoice_only_and_domestic_only() {
-        let credit_note = with_payment_code_id_and_account(
-            danish_peppol_credit_note(),
-            "50",
-            "invalid",
-            "123",
-        );
+        let credit_note =
+            with_payment_code_id_and_account(danish_peppol_credit_note(), "50", "invalid", "123");
         let report = validate_detailed(&credit_note).unwrap();
         for code in ["DK-R-007", "DK-R-008", "DK-R-009", "DK-R-010", "DK-R-011"] {
             assert!(!has_error(&report, code), "{code}");
         }
 
-        let mut cross_border = with_payment_code_id_and_account(
-            danish_peppol_invoice(),
-            "50",
-            "invalid",
-            "123",
-        );
+        let mut cross_border =
+            with_payment_code_id_and_account(danish_peppol_invoice(), "50", "invalid", "123");
         let country_tag = "<cbc:IdentificationCode>DK</cbc:IdentificationCode>";
         let first_country = cross_border.find(country_tag).unwrap();
         let second_country = cross_border[first_country + country_tag.len()..]
