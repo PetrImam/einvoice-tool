@@ -834,7 +834,7 @@ fn validate_xrechnung_conditional_fields(
                         })
                     });
                     let payee_has_creditor_id =
-                        find_path(root, &["PayeeParty", "Party", "PartyIdentification"])
+                        find_path(root, &["PayeeParty", "PartyIdentification"])
                             .is_some_and(|party_id| {
                                 child(party_id, "ID").is_some_and(|id| {
                                     id.attribute("schemeID") == Some("SEPA")
@@ -2540,6 +2540,21 @@ mod xrechnung_conditional_fields_tests {
         assert!(!errors.iter().any(|e| e.starts_with("BR-DE-25-")));
         assert!(!errors.iter().any(|e| e.starts_with("BR-DE-30:")));
         assert!(!errors.iter().any(|e| e.starts_with("BR-DE-31:")));
+    }
+
+    #[test]
+    fn payee_party_sepa_identifier_satisfies_br_de_30() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+                "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>",
+            )
+            .replace(
+                "  <cac:TaxTotal>",
+                "  <cac:PayeeParty><cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification></cac:PayeeParty>\n  <cac:TaxTotal>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-30:")));
     }
 
     #[test]
