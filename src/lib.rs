@@ -12451,6 +12451,51 @@ mod peppol_greek_supplier_rule_tests {
     }
 
     #[test]
+    fn gr_s_011_warns_on_credit_notes_and_preserves_raw_company_id_xpath_semantics() {
+        let valid = validate_detailed(&greek_peppol_credit_note()).unwrap();
+        assert!(!has_warning(&valid, "GR-S-011"));
+
+        for company_id in [
+            "el123456783",
+            " EL123456783",
+            "EL123456784",
+        ] {
+            let xml = greek_peppol_credit_note().replace(
+                "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+                &format!("<cbc:CompanyID>{company_id}</cbc:CompanyID>"),
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_warning(&report, "GR-S-011"), "{company_id}");
+            assert!(!has_error(&report, "GR-S-011"));
+        }
+    }
+
+    #[test]
+    fn gr_s_008_1_warns_for_zero_or_multiple_invoice_urls_on_credit_notes() {
+        let missing = validate_detailed(&greek_peppol_credit_note()).unwrap();
+        assert!(has_warning(&missing, "GR-S-008-1"));
+        assert!(!has_error(&missing, "GR-S-008-1"));
+
+        let one = with_invoice_url_reference(
+            greek_peppol_credit_note(),
+            Some("https://example.gr/credit-note/1"),
+        );
+        let report = validate_detailed(&one).unwrap();
+        assert!(!has_warning(&report, "GR-S-008-1"));
+
+        let two = with_invoice_url_reference(
+            with_invoice_url_reference(
+                greek_peppol_credit_note(),
+                Some("https://example.gr/credit-note/1"),
+            ),
+            Some("https://example.gr/credit-note/2"),
+        );
+        let report = validate_detailed(&two).unwrap();
+        assert!(has_warning(&report, "GR-S-008-1"));
+        assert!(!has_error(&report, "GR-S-008-1"));
+    }
+
+    #[test]
     fn gr_r_008_2_allows_zero_or_one_invoice_url_and_rejects_duplicates() {
         let zero = validate_detailed(&greek_peppol_invoice()).unwrap();
         assert!(!has_error(&zero, "GR-R-008-2"));
