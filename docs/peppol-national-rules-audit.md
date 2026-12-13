@@ -127,9 +127,11 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | GR-R-004-2 | Fatal | Implemented: for each matching MARK reference that has an ID, the ID must match the published non-end-anchored regex `^[1-9]([0-9]*)`; thus the implementation intentionally mirrors the XPath prefix-match behavior. |
 | GR-R-005 | Fatal | Implemented: Greek sender requires buyer PartyName/Name with non-zero raw string length; whitespace-only values pass, matching the published XPath. |
 | GR-R-006 | Fatal | Implemented: when both country variables resolve to Greece, buyer must have exactly one VAT PartyTaxScheme CompanyID, prefixed EL and passing the published Greek TIN checksum. |
-| GR-R-008-2–GR-R-008-3 | Fatal | Not implemented: invoice URL cardinality and URI presence. |
+| GR-R-008-2 | Fatal | Implemented: no more than one root invoice URL AdditionalDocumentReference; applies to Greek sender plus seller postal country exactly GR. |
+| GR-R-008-3 | Fatal | Implemented: each invoice URL AdditionalDocumentReference for a Greek sender requires non-empty normalized Attachment/ExternalReference/URI; this rule does not additionally require seller postal GR. |
 | GR-R-009–GR-R-010 | Fatal | Not implemented: Greek electronic-address TIN checks. |
-| GR-S-008-1, GR-S-011 | Warning | Not implemented: recommended invoice URL and seller tax registration number. |
+| GR-S-008-1 | Warning | Implemented: recommends exactly one invoice URL reference for a Greek sender with seller postal country exactly GR. |
+| GR-S-011 | Warning | Not implemented: recommended seller tax registration number. |
 
 ## Iceland (IS)
 
