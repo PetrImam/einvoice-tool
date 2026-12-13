@@ -6,8 +6,10 @@ The XML files in this directory are copied from the official KoSIT
 https://github.com/itplr-kosit/xrechnung-testsuite
 
 Upstream revision: `1ce1dafffd035e5ce59a7ab0d3bf44ac14af16c9`
-Upstream license: Apache License 2.0 (see
-https://github.com/itplr-kosit/xrechnung-testsuite/blob/1ce1dafffd035e5ce59a7ab0d3bf44ac14af16c9/LICENSE).
+Upstream license: Apache License 2.0. A copy of the license is included in
+the repository root as `LICENSE-APACHE`. The upstream license and copyright
+notices apply to the copied fixture files; the validator source code remains
+MIT-licensed.
 
 Included positive UBL business cases:
 - `01.01a-INVOICE_ubl.xml`: XRechnung Standard, two lines, one VAT category,
