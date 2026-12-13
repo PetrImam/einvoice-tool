@@ -143,7 +143,11 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | IS-R-003 | Fatal | Implemented: Icelandic seller PostalAddress must contain StreetName and PostalZone elements; element presence only, empty content still counts. |
 | IS-R-004 | Fatal | Implemented: for IS/IS transactions, buyer PartyLegalEntity/CompanyID with schemeID exactly 0196 is required. |
 | IS-R-005 | Fatal | Implemented: for IS/IS transactions, buyer PostalAddress must contain StreetName and PostalZone elements. |
-| IS-R-006–IS-R-010 | Fatal | Not implemented yet: Icelandic payment account formats and EINDAGI supporting-document rules. |
+| IS-R-006 | Fatal | Implemented: for PaymentMeansCode 9, PayeeFinancialAccount/ID must exist and have XML-normalized string length 12; no numeric-only constraint. |
+| IS-R-007 | Fatal | Implemented: same 12-character PayeeFinancialAccount/ID rule for PaymentMeansCode 42. |
+| IS-R-008 | Fatal | Implemented: each EINDAGI AdditionalDocumentReference ID must be a valid XML Schema date with 10-character YYYY-MM-DD lexical form. |
+| IS-R-009 | Fatal | Implemented: if an EINDAGI reference exists, root DueDate must exist. |
+| IS-R-010 | Fatal | Implemented: each EINDAGI date must be equal to or later than DueDate; comparison uses valid YYYY-MM-DD calendar dates. |
 
 ## Italy (IT)
 
