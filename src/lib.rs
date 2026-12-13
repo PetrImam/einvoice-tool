@@ -475,6 +475,14 @@ fn validate_peppol_tax_currency_rules(
     }
 }
 
+fn normalize_xml_space(value: &str) -> String {
+    value
+        .split(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn optional_text(node: Node, path: &[&str]) -> Option<String> {
     find_path(node, path)
         .and_then(|value| value.text())
@@ -3471,7 +3479,14 @@ fn validate_peppol_danish_rules(
 
     // DK-R-002: seller legal registration identifier is required whenever
     // the Danish supplier country variable is DK, even for cross-border buyers.
-    if danish_supplier && !has_text(root, &["AccountingSupplierParty", "Party", "PartyLegalEntity", "CompanyID"]) {
+    let seller_cvr = find_path(
+        root,
+        &["AccountingSupplierParty", "Party", "PartyLegalEntity", "CompanyID"],
+    )
+    .and_then(|node| node.text())
+    .map(normalize_xml_space)
+    .unwrap_or_default();
+    if danish_supplier && seller_cvr.is_empty() {
         errors.push(
             "DK-R-002: для датского поставщика требуется CVR в PartyLegalEntity/CompanyID"
                 .to_string(),
@@ -3533,13 +3548,11 @@ fn validate_peppol_danish_rules(
             let reason = child(allowance, "AllowanceChargeReason")
                 .and_then(|node| node.text())
                 .unwrap_or("");
-            let normalized_reason = reason
-                .split(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
+            let normalized_reason = normalize_xml_space(reason);
             let four_digit_tax_category = normalized_reason.len() == 4
-                && normalized_reason.bytes().all(|byte| byte.is_ascii_digit());
+                && normalized_reason
+                    .parse::<f64>()
+                    .is_ok_and(|value| (0.0..=9999.0).contains(&value));
             let delimited_reason = reason.contains('#')
                 && !reason.starts_with('#')
                 && !reason.ends_with('#');
@@ -3571,12 +3584,19 @@ fn validate_peppol_danish_rules(
                     ));
                 }
 
+                let account_id = find_path(payment_means, &["PayeeFinancialAccount", "ID"])
+                    .and_then(|node| node.text())
+                    .map(normalize_xml_space)
+                    .unwrap_or_default();
+                let registration_id = find_path(
+                    payment_means,
+                    &["PayeeFinancialAccount", "FinancialInstitutionBranch", "ID"],
+                )
+                .and_then(|node| node.text())
+                .map(normalize_xml_space)
+                .unwrap_or_default();
                 if matches!(code, "31" | "42")
-                    && (!has_text(payment_means, &["PayeeFinancialAccount", "ID"])
-                        || !has_text(
-                            payment_means,
-                            &["PayeeFinancialAccount", "FinancialInstitutionBranch", "ID"],
-                        ))
+                    && (account_id.is_empty() || registration_id.is_empty())
                 {
                     errors.push(
                         "DK-R-006: для PaymentMeansCode 31 или 42 требуются банковский счёт и регистрационный номер банка"
@@ -9859,7 +9879,7 @@ mod peppol_danish_rules_tests {
             assert!(has_error(&report, "DK-R-004"), "{reason:?}");
         }
 
-        for reason in ["1234", "0000", "9999", "tax#reason", "VAT#non-deductible"] {
+        for reason in ["1234", "0000", "9999", "+001", "tax#reason", "VAT#non-deductible"] {
             let xml = with_allowance_charge(danish_peppol_invoice(), "ZZZ", Some(reason));
             let report = validate_detailed(&xml).unwrap();
             assert!(!has_error(&report, "DK-R-004"), "{reason}");
