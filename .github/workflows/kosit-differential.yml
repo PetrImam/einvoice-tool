@@ -90,7 +90,7 @@ jobs:
             "negative-01-missing-buyer-reference.xml" \
             "negative-02-missing-payment-means.xml" \
             "negative-03-missing-seller-contact.xml" \
-            "negative-04-credit-note-missing-type-code.xml"; do
+            "negative-04-credit-note-missing-type-code"; do
             if ! grep -Fq "$filename" "$output_file"; then
               echo "::error::KoSIT output is missing $filename"
               exit 1
