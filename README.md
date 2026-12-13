@@ -90,7 +90,7 @@ not every validation finding maps to a single EN 16931 / XRechnung rule ID.
   buyer and seller EndpointID presence on both document types
 - Peppol PEPPOL-EN16931-R007 rejects unapproved ProfileID business-process
   identifiers on UBL Invoice and UBL CreditNote (Billing 01 and Billing with
-  Response are the two recognized process identifiers)
+  Response are the two recognized process identifiers, plus the two temporary French national process identifiers introduced in November 2026)
 - InvoiceTypeCode is checked for exact cardinality and against the Peppol BIS
   Billing 3.0 P0100 code subset (profiles 01 and 02); P0112 uses postal-address
   countries for the DE/DE condition and VAT-country fallbacks (seller VAT, tax
