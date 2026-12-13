@@ -29,6 +29,8 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
   CreditNoteLine; shared VAT and monetary-total checks are reused
 - CreditNoteTypeCode is checked against the EN 16931 list and the narrower
   Peppol BIS Billing profile subset (381, 396, 81, 83, 532)
+- InvoiceTypeCode is checked for exact cardinality and against the Peppol BIS
+  Billing 3.0 P0100 code subset (profiles 01 and 02)
 - XRechnung Extension rules are restricted to UBL Invoice; CreditNote is
   validated with the supported Standard / EN 16931 profiles
 - XRechnung Standard/Extension mandatory fields: seller and buyer city/post code,
