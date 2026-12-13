@@ -598,7 +598,7 @@ fn validate_vat_breakdowns(
             );
             let Some(key) = vat_key(
                 subtotal.category_code.as_deref(),
-                subtotal.percent.as_deref()
+                subtotal.percent.as_deref(),
             ) else {
                 continue;
             };
