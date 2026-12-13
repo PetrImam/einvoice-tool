@@ -176,19 +176,18 @@ fn extract_tax_totals(root: Node) -> Vec<TaxTotalData> {
 }
 
 fn valid_decimal(value: &str) -> bool {
-    let raw = value.strip_prefix('-').or_else(|| value.strip_prefix('+')).unwrap_or(value);
-    if raw.is_empty() {
-        return false;
-    }
+    let raw = value
+        .strip_prefix('-')
+        .or_else(|| value.strip_prefix('+'))
+        .unwrap_or(value);
     let mut parts = raw.split('.');
     let whole = parts.next().unwrap_or_default();
     let fraction = parts.next();
     parts.next().is_none()
         && (whole.is_empty() || whole.bytes().all(|byte| byte.is_ascii_digit()))
-        && fraction.is_none_or(|digits| {
-            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
-        })
-        && (!whole.is_empty() || fraction.is_some())
+        && fraction.is_none_or(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
+        && (!whole.is_empty() || fraction.is_some_and(|digits| !digits.is_empty()))
+        && (!raw.is_empty())
 }
 
 fn document_tax_amount(
@@ -371,7 +370,21 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             }
         }
 
-        if subtotal_amounts_valid {
+        // Не сравниваем суммы, пока валюты не совпадают. Полная диагностика
+        // currencyID выполняется отдельно на подэтапе 4.3.
+        let subtotal_currencies_match = total
+            .tax_amount
+            .as_ref()
+            .map(|total_amount| {
+                total.subtotals.iter().all(|subtotal| {
+                    subtotal.tax_amount.as_ref().is_some_and(|amount| {
+                        amount.currency == total_amount.currency
+                    })
+                })
+            })
+            .unwrap_or(false);
+
+        if subtotal_amounts_valid && subtotal_currencies_match {
             if let Some(total_amount) = total.tax_amount.as_ref() {
                 if subtotal_tax_sum != total_amount.amount_cents {
                     errors.push(format!(
@@ -680,6 +693,29 @@ mod tests {
         assert_eq!(document_tax_amount(&totals, Some("EUR")), Ok(Some(1900)));
         assert_eq!(document_tax_amount(&totals, Some("USD")), Ok(Some(2050)));
         assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn tax_percent_decimal_lexical_forms_are_handled() {
+        assert!(valid_decimal("19"));
+        assert!(valid_decimal("19.5"));
+        assert!(valid_decimal(".5"));
+        assert!(valid_decimal("19."));
+        assert!(valid_decimal("-0.25"));
+        assert!(valid_decimal("+1.0"));
+        assert!(!valid_decimal("."));
+        assert!(!valid_decimal("1.2.3"));
+        assert!(!valid_decimal("NaN"));
+    }
+
+    #[test]
+    fn tax_subtotal_reconciliation_skips_mixed_currencies() {
+        let xml = VALID.replace(
+            "</cac:TaxTotal>",
+            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"USD\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"USD\">18.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|error| error.contains("сумма TaxSubtotal TaxAmount")));
     }
 
     #[test]
