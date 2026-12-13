@@ -3924,27 +3924,14 @@ mod tests {
             "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
             "<cbc:IdentificationCode>SK</cbc:IdentificationCode>",
         );
-        for element in ["StreetName", "CityName", "PostalZone"] {
-            xml = xml.replace(
-                &format!("<cbc:{element}>[Seller address line 1]</cbc:{element}>"),
-                "",
-            );
-            xml = xml.replace(
-                &format!("<cbc:{element}>[Seller city]</cbc:{element}>"),
-                "",
-            );
-            xml = xml.replace(
-                &format!("<cbc:{element}>12345</cbc:{element}>"),
-                "",
-            );
-            xml = xml.replace(
-                &format!("<cbc:{element}>[Buyer address line 1]</cbc:{element}>"),
-                "",
-            );
-            xml = xml.replace(
-                &format!("<cbc:{element}>[Buyer city]</cbc:{element}>"),
-                "",
-            );
+        for element in [
+            "<cbc:StreetName>[Seller address line 1]</cbc:StreetName>",
+            "<cbc:StreetName>[Buyer address line 1]</cbc:StreetName>",
+            "<cbc:CityName>[Seller city]</cbc:CityName>",
+            "<cbc:CityName>[Buyer city]</cbc:CityName>",
+            "<cbc:PostalZone>12345</cbc:PostalZone>",
+        ] {
+            xml = xml.replace(element, "");
         }
         let report = validate_detailed(&xml).unwrap();
         for code in [
