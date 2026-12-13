@@ -1384,6 +1384,62 @@ fn add_vat_group(groups: &mut Vec<(VatKey, i64)>, key: VatKey, amount: i64) -> b
     }
 }
 
+fn validate_peppol_not_subject_vat_breakdown_exclusivity(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let mut has_not_subject = false;
+    let mut has_other_vat_category = false;
+
+    for subtotal in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "TaxTotal"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .flat_map(|total| {
+            total.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "TaxSubtotal"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+        })
+    {
+        let Some(category) = child(subtotal, "TaxCategory") else {
+            continue;
+        };
+        let tax_scheme = optional_text(category, &["TaxScheme", "ID"]);
+        if !tax_scheme
+            .as_deref()
+            .is_some_and(|value| value.eq_ignore_ascii_case("VAT"))
+        {
+            continue;
+        }
+
+        match optional_text(category, &["ID"]).as_deref() {
+            Some("O") => has_not_subject = true,
+            Some(_) => has_other_vat_category = true,
+            None => {}
+        }
+    }
+
+    if has_not_subject && has_other_vat_category {
+        errors.push(
+            "BR-O-11: VAT breakdown с категорией O не может содержать другие VAT-категории"
+                .to_string(),
+        );
+    }
+}
+
 fn validate_vat_breakdowns(
     root: Node,
     lines: &[Node],
@@ -2858,6 +2914,7 @@ fn validate_document(root: Node) -> Vec<String> {
         &mut errors,
     );
     validate_vat_breakdowns(root, &lines, &tax_totals, document_currency, &mut errors);
+    validate_peppol_not_subject_vat_breakdown_exclusivity(root, &profile, &mut errors);
     let tax = match document_tax_amount(&tax_totals, document_currency) {
         Ok(amount) => amount,
         Err(message) => {
@@ -4855,6 +4912,28 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("повторяется VAT breakdown"))
         );
+    }
+
+    #[test]
+    fn peppol_br_o_11_rejects_not_subject_vat_breakdown_mixed_with_other_categories() {
+        let mixed_subtotal = "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>";
+        let xml = as_peppol_credit_note(&VALID.replace(
+            "</cac:TaxTotal>",
+            &format!("{mixed_subtotal}</cac:TaxTotal>"),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.starts_with("BR-O-11:")));
+    }
+
+    #[test]
+    fn peppol_br_o_11_allows_only_not_subject_vat_breakdown() {
+        let xml = as_peppol_credit_note(
+            &VALID
+                .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>")
+                .replace("<cbc:Percent>19</cbc:Percent>", ""),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|error| error.starts_with("BR-O-11:")));
     }
 
     #[test]
