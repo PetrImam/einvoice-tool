@@ -732,13 +732,23 @@ fn validate_xrechnung_mandatory_fields(
     // BR-DE-3 / BR-DE-4: seller postal address.
     if !has_text(
         root,
-        &["AccountingSupplierParty", "Party", "PostalAddress", "CityName"],
+        &[
+            "AccountingSupplierParty",
+            "Party",
+            "PostalAddress",
+            "CityName",
+        ],
     ) {
         errors.push("BR-DE-3: fehlt Seller city (BT-37)".to_string());
     }
     if !has_text(
         root,
-        &["AccountingSupplierParty", "Party", "PostalAddress", "PostalZone"],
+        &[
+            "AccountingSupplierParty",
+            "Party",
+            "PostalAddress",
+            "PostalZone",
+        ],
     ) {
         errors.push("BR-DE-4: fehlt Seller post code (BT-38)".to_string());
     }
@@ -761,13 +771,23 @@ fn validate_xrechnung_mandatory_fields(
     // BR-DE-8 / BR-DE-9: buyer postal address.
     if !has_text(
         root,
-        &["AccountingCustomerParty", "Party", "PostalAddress", "CityName"],
+        &[
+            "AccountingCustomerParty",
+            "Party",
+            "PostalAddress",
+            "CityName",
+        ],
     ) {
         errors.push("BR-DE-8: fehlt Buyer city (BT-52)".to_string());
     }
     if !has_text(
         root,
-        &["AccountingCustomerParty", "Party", "PostalAddress", "PostalZone"],
+        &[
+            "AccountingCustomerParty",
+            "Party",
+            "PostalAddress",
+            "PostalZone",
+        ],
     ) {
         errors.push("BR-DE-9: fehlt Buyer post code (BT-53)".to_string());
     }
@@ -775,7 +795,9 @@ fn validate_xrechnung_mandatory_fields(
     // BR-DE-1: the payment instructions group must be present and identify a means.
     let payment_means = child(root, "PaymentMeans");
     if !payment_means.is_some_and(|means| has_text(means, &["PaymentMeansCode"])) {
-        errors.push("BR-DE-1: fehlt Payment Instructions (BG-16) / PaymentMeansCode (BT-81)".to_string());
+        errors.push(
+            "BR-DE-1: fehlt Payment Instructions (BG-16) / PaymentMeansCode (BT-81)".to_string(),
+        );
     }
 
     // BR-DE-16: a seller tax identifier or a tax representative is required
@@ -799,7 +821,12 @@ fn validate_xrechnung_mandatory_fields(
     if line_uses_category || document_allowance_uses_category {
         let seller_has_tax_id = find_path(
             root,
-            &["AccountingSupplierParty", "Party", "PartyTaxScheme", "CompanyID"],
+            &[
+                "AccountingSupplierParty",
+                "Party",
+                "PartyTaxScheme",
+                "CompanyID",
+            ],
         )
         .and_then(|node| node.text())
         .is_some_and(|value| !value.trim().is_empty());
@@ -2281,7 +2308,10 @@ mod xrechnung_mandatory_fields_tests {
         let xml = VALID_XRECHNUNG
             .replace("<cbc:Name>Accounts</cbc:Name>", "")
             .replace("<cbc:Telephone>+49 30 123456</cbc:Telephone>", "")
-            .replace("<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>", "");
+            .replace(
+                "<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>",
+                "",
+            );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.starts_with("BR-DE-5:")));
         assert!(errors.iter().any(|e| e.starts_with("BR-DE-6:")));
@@ -2321,10 +2351,7 @@ mod xrechnung_mandatory_fields_tests {
 
     #[test]
     fn payment_instructions_without_payment_means_code_are_reported() {
-        let xml = VALID_XRECHNUNG.replace(
-            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
-            "",
-        );
+        let xml = VALID_XRECHNUNG.replace("<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>", "");
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.starts_with("BR-DE-1:")));
     }
