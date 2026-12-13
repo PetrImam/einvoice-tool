@@ -7,6 +7,7 @@ changes are grouped under `Unreleased`. The project is currently version
 ## [Unreleased]
 
 ### Added
+- Peppol November 2026 DE-R-026 and SK-R-001 non-blocking warnings for corrected UBL Invoice and CreditNote documents (type code 384) without a preceding invoice reference when both parties have German or Slovak postal countries, respectively.
 - UBL Invoice and UBL CreditNote validation with profile-aware checks.
 - Exact profile detection for generic EN 16931 UBL, XRechnung 3.0 Standard,
   XRechnung 3.0 Extension, and Peppol BIS Billing 3.0.
