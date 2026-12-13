@@ -2524,8 +2524,8 @@ mod tests {
             let errors = validate(&xml).unwrap();
             assert!(
                 errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R008")),
+                    .iter()
+                    .any(|error| error.contains("PEPPOL-EN16931-R008")),
                 "R008 must reject empty leaf elements: {errors:?}"
             );
         }
