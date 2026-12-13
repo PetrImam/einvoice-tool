@@ -13,6 +13,11 @@ fn expected_namespace(name: &str) -> &'static str {
         | "AccountingCustomerParty"
         | "Party"
         | "PartyLegalEntity"
+        | "PostalAddress"
+        | "Contact"
+        | "PaymentMeans"
+        | "PartyTaxScheme"
+        | "TaxRepresentativeParty"
         | "Item"
         | "ClassifiedTaxCategory"
         | "AllowanceCharge"
@@ -709,6 +714,104 @@ fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_xrechnung_mandatory_fields(
+    root: Node,
+    lines: &[Node],
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(
+            ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension
+        )
+    ) {
+        return;
+    }
+
+    // BR-DE-3 / BR-DE-4: seller postal address.
+    if !has_text(
+        root,
+        &["AccountingSupplierParty", "Party", "PostalAddress", "CityName"],
+    ) {
+        errors.push("BR-DE-3: fehlt Seller city (BT-37)".to_string());
+    }
+    if !has_text(
+        root,
+        &["AccountingSupplierParty", "Party", "PostalAddress", "PostalZone"],
+    ) {
+        errors.push("BR-DE-4: fehlt Seller post code (BT-38)".to_string());
+    }
+
+    // BR-DE-2 / BR-DE-5..7: seller contact group and its three required fields.
+    let seller_contact = find_path(root, &["AccountingSupplierParty", "Party", "Contact"]);
+    if seller_contact.is_none() {
+        errors.push("BR-DE-2: fehlt Seller Contact (BG-6)".to_string());
+    }
+    if !seller_contact.is_some_and(|contact| has_text(contact, &["Name"])) {
+        errors.push("BR-DE-5: fehlt Seller contact point (BT-41)".to_string());
+    }
+    if !seller_contact.is_some_and(|contact| has_text(contact, &["Telephone"])) {
+        errors.push("BR-DE-6: fehlt Seller contact telephone number (BT-42)".to_string());
+    }
+    if !seller_contact.is_some_and(|contact| has_text(contact, &["ElectronicMail"])) {
+        errors.push("BR-DE-7: fehlt Seller contact email address (BT-43)".to_string());
+    }
+
+    // BR-DE-8 / BR-DE-9: buyer postal address.
+    if !has_text(
+        root,
+        &["AccountingCustomerParty", "Party", "PostalAddress", "CityName"],
+    ) {
+        errors.push("BR-DE-8: fehlt Buyer city (BT-52)".to_string());
+    }
+    if !has_text(
+        root,
+        &["AccountingCustomerParty", "Party", "PostalAddress", "PostalZone"],
+    ) {
+        errors.push("BR-DE-9: fehlt Buyer post code (BT-53)".to_string());
+    }
+
+    // BR-DE-1: the payment instructions group must be present and identify a means.
+    let payment_means = child(root, "PaymentMeans");
+    if !payment_means.is_some_and(|means| has_text(means, &["PaymentMeansCode"])) {
+        errors.push("BR-DE-1: fehlt Payment Instructions (BG-16) / PaymentMeansCode (BT-81)".to_string());
+    }
+
+    // BR-DE-16: a seller tax identifier or a tax representative is required
+    // when one of the specified VAT categories is used on a line or document allowance/charge.
+    const TAX_ID_REQUIRED_CATEGORIES: &[&str] = &["S", "Z", "E", "AE", "K", "G", "L", "M"];
+    let line_uses_category = lines.iter().any(|line| {
+        find_path(*line, &["Item", "ClassifiedTaxCategory", "ID"])
+            .and_then(|node| node.text())
+            .map(str::trim)
+            .is_some_and(|code| TAX_ID_REQUIRED_CATEGORIES.contains(&code))
+    });
+    let document_allowance_uses_category = root.children().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "AllowanceCharge"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && find_path(node, &["TaxCategory", "ID"])
+                .and_then(|id| id.text())
+                .map(str::trim)
+                .is_some_and(|code| TAX_ID_REQUIRED_CATEGORIES.contains(&code))
+    });
+    if line_uses_category || document_allowance_uses_category {
+        let seller_has_tax_id = find_path(
+            root,
+            &["AccountingSupplierParty", "Party", "PartyTaxScheme", "CompanyID"],
+        )
+        .and_then(|node| node.text())
+        .is_some_and(|value| !value.trim().is_empty());
+        let has_tax_representative = child(root, "TaxRepresentativeParty").is_some();
+        if !seller_has_tax_id && !has_tax_representative {
+            errors.push(
+                "BR-DE-16: требуется Seller VAT identifier (BT-31), Seller tax registration identifier (BT-32) или TaxRepresentativeParty (BG-11)".to_string(),
+            );
+        }
+    }
+}
+
 pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let doc = Document::parse(text).map_err(|e| format!("Это не корректный XML: {e}"))?;
     let root = doc.root_element();
@@ -811,6 +914,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     if lines.is_empty() {
         errors.push("Не хватает: хотя бы одной строки счёта (InvoiceLine)".to_string());
     }
+    validate_xrechnung_mandatory_fields(root, &lines, &profile, &mut errors);
     let mut lines_sum: i64 = 0;
     let mut lines_ok = !lines.is_empty();
     for (i, line) in lines.iter().enumerate() {
@@ -2149,4 +2253,126 @@ fn parse_cents_overflow_is_rejected() {
 fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MAX), "92233720368547758.07");
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
+}
+
+#[cfg(test)]
+mod xrechnung_mandatory_fields_tests {
+    use super::*;
+
+    const VALID_XRECHNUNG: &str = include_str!("../test.xml");
+
+    #[test]
+    fn complete_xrechnung_standard_mandatory_fields_pass() {
+        assert!(validate(VALID_XRECHNUNG).unwrap().is_empty());
+    }
+
+    #[test]
+    fn missing_seller_city_and_postcode_are_reported() {
+        let xml = VALID_XRECHNUNG
+            .replace("<cbc:CityName>Berlin</cbc:CityName>", "")
+            .replace("<cbc:PostalZone>10115</cbc:PostalZone>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-3:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-4:")));
+    }
+
+    #[test]
+    fn missing_seller_contact_fields_are_reported_individually() {
+        let xml = VALID_XRECHNUNG
+            .replace("<cbc:Name>Accounts</cbc:Name>", "")
+            .replace("<cbc:Telephone>+49 30 123456</cbc:Telephone>", "")
+            .replace("<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-5:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-6:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-7:")));
+    }
+
+    #[test]
+    fn missing_seller_contact_group_is_reported() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cac:Contact>\n        <cbc:Name>Accounts</cbc:Name>\n        <cbc:Telephone>+49 30 123456</cbc:Telephone>\n        <cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>\n      </cac:Contact>\n",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-2:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-5:")));
+    }
+
+    #[test]
+    fn missing_buyer_city_and_postcode_are_reported() {
+        let xml = VALID_XRECHNUNG
+            .replace("<cbc:CityName>Hamburg</cbc:CityName>", "")
+            .replace("<cbc:PostalZone>20095</cbc:PostalZone>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-8:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-9:")));
+    }
+
+    #[test]
+    fn missing_payment_instructions_are_reported() {
+        let xml = VALID_XRECHNUNG.replace(
+            "  <cac:PaymentMeans>\n    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n  </cac:PaymentMeans>\n",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-1:")));
+    }
+
+    #[test]
+    fn payment_instructions_without_payment_means_code_are_reported() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-1:")));
+    }
+
+    #[test]
+    fn seller_tax_identifier_is_required_for_relevant_vat_categories() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cac:PartyTaxScheme>\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>\n",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-16:")));
+    }
+
+    #[test]
+    fn tax_representative_satisfies_br_de_16_without_seller_tax_id() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "<cac:PartyTaxScheme>\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>\n",
+                "",
+            )
+            .replace(
+                "  <cac:TaxTotal>",
+                "  <cac:TaxRepresentativeParty/>\n  <cac:TaxTotal>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-16:")));
+    }
+
+    #[test]
+    fn br_de_rules_do_not_apply_to_generic_en16931_profile() {
+        let xml = VALID_XRECHNUNG.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-")));
+    }
+
+    #[test]
+    fn xrechnung_extension_inherits_mandatory_standard_fields() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0",
+            )
+            .replace("<cbc:CityName>Berlin</cbc:CityName>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-3:")));
+    }
 }
