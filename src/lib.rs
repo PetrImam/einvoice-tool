@@ -1,4 +1,14 @@
+//! Validation library for UBL invoices and credit notes.
+//!
+//! Use [`validate`] for the legacy string-error API or [`validate_detailed`]
+//! for structured errors and warnings. XML parsing failures are returned as
+//! `Err`; document validation findings are returned in an `Ok` report.
+
+#![warn(missing_docs)]
+
 mod profile;
+
+/// Supported profile detection results and helper.
 pub use profile::{ProfileDetection, ProfileKind, detect_profile};
 
 use roxmltree::{Document, Node};
@@ -20,15 +30,18 @@ pub enum ValidationSeverity {
 /// One structured validation finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationIssue {
+    /// Whether this finding blocks acceptance.
     pub severity: ValidationSeverity,
     /// Business-rule identifier, when the finding is tied to a known rule.
     pub code: Option<String>,
+    /// Human-readable explanation of the finding.
     pub message: String,
 }
 
 /// Complete validation result. Warnings do not make a document invalid.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ValidationReport {
+    /// All blocking errors and non-blocking warnings in validation order.
     pub issues: Vec<ValidationIssue>,
 }
 
@@ -41,6 +54,7 @@ impl ValidationReport {
             .any(|issue| issue.severity == ValidationSeverity::Error)
     }
 
+    /// Returns the number of blocking errors in this report.
     pub fn error_count(&self) -> usize {
         self.issues
             .iter()
@@ -48,6 +62,7 @@ impl ValidationReport {
             .count()
     }
 
+    /// Returns the number of non-blocking warnings in this report.
     pub fn warning_count(&self) -> usize {
         self.issues
             .iter()
@@ -55,12 +70,14 @@ impl ValidationReport {
             .count()
     }
 
+    /// Iterates over blocking errors, preserving their report order.
     pub fn errors(&self) -> impl Iterator<Item = &ValidationIssue> {
         self.issues
             .iter()
             .filter(|issue| issue.severity == ValidationSeverity::Error)
     }
 
+    /// Iterates over non-blocking warnings, preserving their report order.
     pub fn warnings(&self) -> impl Iterator<Item = &ValidationIssue> {
         self.issues
             .iter()
@@ -1483,6 +1500,11 @@ fn validate_xrechnung_mandatory_fields(
     }
 }
 
+/// Validates a UBL Invoice or CreditNote and returns blocking findings only.
+///
+/// This compatibility API returns `Ok(Vec::new())` for documents without
+/// blocking findings, including documents that would have warnings in the
+/// detailed report. Malformed XML is returned as `Err`.
 pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let doc = Document::parse(text).map_err(|e| format!("Это не корректный XML: {e}"))?;
     let root = doc.root_element();
@@ -2128,6 +2150,11 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
 ///
 /// The legacy validate API remains unchanged and returns only blocking
 /// findings as strings. Use this API when callers need severity and rule IDs.
+/// Validates a UBL Invoice or CreditNote and returns structured findings.
+///
+/// Document validation errors and warnings are returned in `Ok(report)`;
+/// only XML parsing failures are returned as `Err`. Warnings do not make
+/// [`ValidationReport::is_valid`] return `false`.
 pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
     let errors = validate(text)?;
     let document =
@@ -2147,6 +2174,7 @@ pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
     Ok(ValidationReport { issues })
 }
 
+/// WebAssembly-friendly text interface for detailed validation.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn validate_js(text: &str) -> String {
     match validate_detailed(text) {
@@ -2226,6 +2254,46 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("BR-04") && error.contains("ровно один раз"))
         );
+    }
+
+    #[test]
+    fn detailed_report_public_counts_and_iterators_match_issue_severities() {
+        let report = ValidationReport {
+            issues: vec![
+                ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: Some("BR-TEST-1".to_string()),
+                    message: "blocking".to_string(),
+                },
+                ValidationIssue {
+                    severity: ValidationSeverity::Warning,
+                    code: None,
+                    message: "non-blocking".to_string(),
+                },
+                ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: None,
+                    message: "another blocking".to_string(),
+                },
+            ],
+        };
+
+        assert!(!report.is_valid());
+        assert_eq!(report.error_count(), 2);
+        assert_eq!(report.warning_count(), 1);
+        assert_eq!(report.errors().count(), 2);
+        assert_eq!(report.warnings().count(), 1);
+        assert!(ValidationReport::default().is_valid());
+    }
+
+    #[test]
+    fn detailed_api_distinguishes_xml_parse_failure_from_document_errors() {
+        assert!(validate_detailed("<Invoice").is_err());
+
+        let report = validate_detailed("<root/>").unwrap();
+        assert!(!report.is_valid());
+        assert_eq!(report.error_count(), 1);
+        assert_eq!(report.warning_count(), 0);
     }
 
     #[test]
