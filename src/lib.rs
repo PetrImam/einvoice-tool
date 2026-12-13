@@ -6146,7 +6146,6 @@ fn fmt_i64_boundaries() {
                 .any(|error| error.contains("PEPPOL-EN16931-R111"))
         );
     }
-
 }
 
 #[cfg(test)]
