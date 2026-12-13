@@ -13154,8 +13154,11 @@ mod peppol_swedish_rule_tests {
         assert!(
             is_swedish_postal_party(supplier),
             "seller country path: {:?}; XML contains SE country: {}",
-            find_path(supplier, &["PostalAddress", "Country", "IdentificationCode"])
-                .map(xml_node_string_value),
+            find_path(
+                supplier,
+                &["PostalAddress", "Country", "IdentificationCode"],
+            )
+            .map(xml_node_string_value),
             xml.contains("<cbc:IdentificationCode>SE</cbc:IdentificationCode>")
         );
         let profile = detect_profile(
@@ -13163,7 +13166,10 @@ mod peppol_swedish_rule_tests {
             optional_text(root, &["ProfileID"]).as_deref(),
         );
         assert!(
-            matches!(profile, ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)),
+            matches!(
+                profile,
+                ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+            ),
             "unexpected profile: {profile:?}"
         );
         let valid = validate_detailed(&xml).unwrap();
