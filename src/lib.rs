@@ -332,15 +332,17 @@ fn validate_tax_category(
     require_rate: bool,
     errors: &mut Vec<String>,
 ) {
-    let Some(code) = category_code else {
-        errors.push(format!("{context}: отсутствует код VAT TaxCategory/ID"));
-        return;
+    let code_supported = match category_code {
+        Some(code) if matches!(code, "AE" | "E" | "S" | "Z" | "G" | "O" | "K" | "L" | "M") => true,
+        Some(code) => {
+            errors.push(format!("{context}: неподдерживаемая VAT-категория: {code}"));
+            false
+        }
+        None => {
+            errors.push(format!("{context}: отсутствует код VAT TaxCategory/ID"));
+            false
+        }
     };
-
-    if !matches!(code, "AE" | "E" | "S" | "Z" | "G" | "O" | "K" | "L" | "M") {
-        errors.push(format!("{context}: неподдерживаемая VAT-категория: {code}"));
-        return;
-    }
 
     match tax_scheme {
         Some("VAT") => {}
@@ -351,15 +353,19 @@ fn validate_tax_category(
     }
 
     let Some(rate) = percent else {
-        if code != "O" && require_rate {
+        if code_supported
+            && category_code != Some("O")
+            && require_rate
+        {
             errors.push(format!(
-                "{context}: для VAT-категории {code} отсутствует ставка Percent"
+                "{context}: для VAT-категории {} отсутствует ставка Percent",
+                category_code.unwrap_or_default()
             ));
         }
         return;
     };
 
-    if code == "O" {
+    if category_code == Some("O") {
         errors.push(format!(
             "{context}: для VAT-категории O ставка Percent не допускается"
         ));
@@ -390,12 +396,17 @@ fn validate_tax_category(
         return;
     }
 
-    match code {
+    if !code_supported {
+        return;
+    }
+
+    match category_code.unwrap_or_default() {
         "S" if is_zero => errors.push(format!(
             "{context}: для VAT-категории S ставка должна быть больше нуля"
         )),
         "Z" | "E" | "AE" | "G" | "K" if !is_zero => errors.push(format!(
-            "{context}: для VAT-категории {code} ставка должна быть равна нулю"
+            "{context}: для VAT-категории {} ставка должна быть равна нулю",
+            category_code.unwrap_or_default()
         )),
         _ => {}
     }
