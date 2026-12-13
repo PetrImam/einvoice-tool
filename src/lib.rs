@@ -642,10 +642,11 @@ fn validate_line_net_amounts(
             ));
             continue;
         };
-        let Some(adjustment_numerator) =
-            i128::from(line_adjustments).checked_mul(denominator)
+        let Some(adjustment_numerator) = i128::from(line_adjustments).checked_mul(denominator)
         else {
-            errors.push(format!("PEPPOL-EN16931-R120: {context}: переполнение скидок и начислений"));
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение скидок и начислений"
+            ));
             continue;
         };
         let Some(expected_numerator) = price_numerator.checked_add(adjustment_numerator) else {
@@ -3418,9 +3419,15 @@ mod credit_note_tests {
                 ">-336.9</cbc:TaxInclusiveAmount>",
             )
             .replace(">336.9</cbc:PayableAmount>", ">-336.9</cbc:PayableAmount>")
-            .replace(">288.79</cbc:LineExtensionAmount>", ">-288.79</cbc:LineExtensionAmount>")
+            .replace(
+                ">288.79</cbc:LineExtensionAmount>",
+                ">-288.79</cbc:LineExtensionAmount>",
+            )
             .replace(">288.79</cbc:PriceAmount>", ">-288.79</cbc:PriceAmount>")
-            .replace(">26.07</cbc:LineExtensionAmount>", ">-26.07</cbc:LineExtensionAmount>")
+            .replace(
+                ">26.07</cbc:LineExtensionAmount>",
+                ">-26.07</cbc:LineExtensionAmount>",
+            )
             .replace(">26.07</cbc:PriceAmount>", ">-26.07</cbc:PriceAmount>");
         let errors = validate(&xml).unwrap();
         assert!(
