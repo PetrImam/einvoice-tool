@@ -7,10 +7,7 @@ const VALID_INVOICE: &str = include_str!("../test.xml");
 
 #[test]
 fn public_profile_detection_types_and_function_are_accessible() {
-    let result = detect_profile(
-        Some("urn:cen.eu:en16931:2017"),
-        Some("urn:example:process"),
-    );
+    let result = detect_profile(Some("urn:cen.eu:en16931:2017"), Some("urn:example:process"));
     assert_eq!(result, ProfileDetection::Detected(ProfileKind::En16931));
 }
 
@@ -52,7 +49,10 @@ fn legacy_and_detailed_apis_keep_warning_compatibility() {
     assert_eq!(report.error_count(), 0);
     assert_eq!(report.warning_count(), 1);
     assert_eq!(
-        report.warnings().next().and_then(|issue| issue.code.as_deref()),
+        report
+            .warnings()
+            .next()
+            .and_then(|issue| issue.code.as_deref()),
         Some("BR-DE-26")
     );
 }
