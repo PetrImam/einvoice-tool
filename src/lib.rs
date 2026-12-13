@@ -381,8 +381,7 @@ fn validate_currency_attributes(
         let accounting_currency_exception = is_document_tax_total
             && (!is_peppol || is_document_tax_total_without_subtotals)
             && tax_currency.is_some_and(|tax| currency == tax);
-        let allowed = currency == document_currency.unwrap_or("")
-            || accounting_currency_exception;
+        let allowed = currency == document_currency.unwrap_or("") || accounting_currency_exception;
 
         if !allowed {
             let expected = if is_document_tax_total {
