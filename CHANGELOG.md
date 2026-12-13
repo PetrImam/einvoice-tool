@@ -18,6 +18,8 @@ changes are grouped under `Unreleased`. The project is currently version
   presence on both UBL Invoice and UBL CreditNote.
 - Peppol PEPPOL-EN16931-R008 rejection of empty and XML-whitespace-only
   leaf elements on both UBL Invoice and UBL CreditNote.
+- Peppol PEPPOL-EN16931-R007 rejection of unapproved ProfileID business
+  process identifiers on UBL Invoice and UBL CreditNote.
 - VAT category/rate checks, VAT breakdown calculations, taxable-base
   reconciliation, and checked monetary arithmetic.
 - Selected XRechnung Standard and Extension business rules, including
