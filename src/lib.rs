@@ -13102,6 +13102,8 @@ mod peppol_swedish_rule_tests {
     use super::*;
 
     const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
 
     fn swedish_peppol_invoice() -> String {
         let mut xml = VALID_INVOICE
@@ -13126,6 +13128,26 @@ mod peppol_swedish_rule_tests {
             "<cbc:Percent>25</cbc:Percent>",
         );
         xml
+    }
+
+    fn swedish_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>SE556016068001</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:CompanyID>[HRA-Eintrag]</cbc:CompanyID>",
+                "<cbc:CompanyID>5560160680</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>SE</cbc:IdentificationCode>",
+            )
     }
 
     fn with_swedish_payment_means(xml: &str, account_id: &str, branch_id: &str) -> String {
@@ -13215,6 +13237,16 @@ mod peppol_swedish_rule_tests {
             "<cbc:CompanyID>5560160681</cbc:CompanyID>",
         );
         let report = validate_detailed(&bad_check_digit).unwrap();
+        assert!(has_error(&report, "SE-R-013"));
+    }
+
+    #[test]
+    fn swedish_organisation_number_rule_applies_to_credit_notes() {
+        let invalid = swedish_peppol_credit_note().replace(
+            "<cbc:CompanyID>5560160680</cbc:CompanyID>",
+            "<cbc:CompanyID>5560160681</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
         assert!(has_error(&report, "SE-R-013"));
     }
 
