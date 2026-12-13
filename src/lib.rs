@@ -3490,6 +3490,32 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         );
     }
 
+    // DK-R-014: if seller CompanyID is present, its schemeID must be 0184.
+    // The rule uses the seller-country variable only and also applies when
+    // the buyer is outside Denmark or the buyer party is absent.
+    if danish_supplier {
+        if let Some(company_id) = find_path(
+            root,
+            &[
+                "AccountingSupplierParty",
+                "Party",
+                "PartyLegalEntity",
+                "CompanyID",
+            ],
+        ) {
+            let scheme_id = company_id
+                .attribute("schemeID")
+                .map(normalize_xml_space)
+                .unwrap_or_default();
+            if scheme_id != "0184" {
+                errors.push(
+                    "DK-R-014: CompanyID датского поставщика должен иметь schemeID=0184"
+                        .to_string(),
+                );
+            }
+        }
+    }
+
     // DK-R-003..DK-R-006 require the buyer-country variable as well.
     // DK-R-002 above intentionally remains applicable without a buyer party.
     let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
@@ -3504,6 +3530,29 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
     let danish_domestic = danish_supplier && customer_postal_country == "DK";
 
     if danish_domestic {
+        // DK-R-013: every PartyIdentification group with a cbc:ID must have
+        // a non-empty schemeID. The rule applies to both parties and documents.
+        for party in [supplier, customer] {
+            for identification in party.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PartyIdentification"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                if let Some(identifier) = child(identification, "ID") {
+                    let scheme_id = identifier
+                        .attribute("schemeID")
+                        .map(normalize_xml_space)
+                        .unwrap_or_default();
+                    if scheme_id.is_empty() {
+                        errors.push(
+                            "DK-R-013: PartyIdentification/ID в датском внутреннем документе должен иметь непустой schemeID"
+                                .to_string(),
+                        );
+                    }
+                }
+            }
+        }
+
         // DK-R-003: on each InvoiceLine/CreditNoteLine, a TST classification
         // requires one of the four listVersionID lexical forms accepted by
         // the official November 2026 assertion.
@@ -9882,6 +9931,81 @@ mod peppol_danish_rules_tests {
         format!("{}{}", &xml[..start], &xml[end..])
     }
 
+    fn danish_peppol_invoice_with_buyer_nl() -> String {
+        let mut xml = danish_peppol_invoice();
+        let country_tag = "<cbc:IdentificationCode>DK</cbc:IdentificationCode>";
+        let first_country = xml.find(country_tag).unwrap();
+        let second_country = xml[first_country + country_tag.len()..]
+            .find(country_tag)
+            .map(|offset| first_country + country_tag.len() + offset)
+            .unwrap();
+        xml.replace_range(
+            second_country..second_country + country_tag.len(),
+            "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
+        );
+        xml
+    }
+
+    fn danish_peppol_credit_note_with_buyer_nl() -> String {
+        let mut xml = danish_peppol_credit_note();
+        let country_tag = "<cbc:IdentificationCode>DK</cbc:IdentificationCode>";
+        let first_country = xml.find(country_tag).unwrap();
+        let second_country = xml[first_country + country_tag.len()..]
+            .find(country_tag)
+            .map(|offset| first_country + country_tag.len() + offset)
+            .unwrap();
+        xml.replace_range(
+            second_country..second_country + country_tag.len(),
+            "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
+        );
+        xml
+    }
+
+    fn add_seller_company_id_with_scheme(xml: String, scheme: Option<&str>) -> String {
+        let scheme_attribute = scheme
+            .map(|value| format!(" schemeID=\\\"{value}\\\""))
+            .unwrap_or_default();
+        let company_id = format!("<cbc:CompanyID{scheme_attribute}>12345678</cbc:CompanyID>");
+        xml.replacen(
+            "<cac:PartyLegalEntity>",
+            &format!("<cac:PartyLegalEntity>{company_id}"),
+            1,
+        )
+    }
+
+    fn add_seller_party_identification(xml: String, scheme: Option<&str>) -> String {
+        let scheme_attribute = scheme
+            .map(|value| format!(" schemeID=\\\"{value}\\\""))
+            .unwrap_or_default();
+        let identification = format!(
+            "<cac:PartyIdentification><cbc:ID{scheme_attribute}>SELLER-123</cbc:ID></cac:PartyIdentification>"
+        );
+        xml.replacen(
+            "<cac:PartyLegalEntity>",
+            &format!("{identification}<cac:PartyLegalEntity>"),
+            1,
+        )
+    }
+
+    fn add_buyer_party_identification(xml: String, scheme: Option<&str>) -> String {
+        let scheme_attribute = scheme
+            .map(|value| format!(" schemeID=\\\"{value}\\\""))
+            .unwrap_or_default();
+        let identification = format!(
+            "<cac:PartyIdentification><cbc:ID{scheme_attribute}>BUYER-123</cbc:ID></cac:PartyIdentification>"
+        );
+        let customer_start = xml
+            .find("<cac:AccountingCustomerParty>")
+            .expect("fixture must contain AccountingCustomerParty");
+        let insertion = xml[customer_start..]
+            .find("<cac:PartyLegalEntity>")
+            .map(|offset| customer_start + offset)
+            .expect("buyer PartyLegalEntity must exist");
+        let mut result = xml;
+        result.insert_str(insertion, &identification);
+        result
+    }
+
     fn add_seller_cvr(xml: String) -> String {
         xml.replacen(
             "<cac:PartyLegalEntity>",
@@ -10016,6 +10140,81 @@ mod peppol_danish_rules_tests {
         let missing_buyer = remove_customer_party(danish_peppol_invoice());
         let report = validate_detailed(&missing_buyer).unwrap();
         assert!(has_error(&report, "DK-R-002"));
+    }
+
+    #[test]
+    fn dk_r_013_requires_scheme_id_on_supplier_and_buyer_party_identifications() {
+        let seller_missing = add_seller_party_identification(danish_peppol_invoice(), None);
+        let report = validate_detailed(&seller_missing).unwrap();
+        assert!(has_error(&report, "DK-R-013"));
+
+        let buyer_missing = add_buyer_party_identification(danish_peppol_invoice(), None);
+        let report = validate_detailed(&buyer_missing).unwrap();
+        assert!(has_error(&report, "DK-R-013"));
+
+        let valid = add_buyer_party_identification(
+            add_seller_party_identification(danish_peppol_invoice(), Some("0184")),
+            Some("0088"),
+        );
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "DK-R-013"));
+
+        let whitespace_scheme =
+            add_seller_party_identification(danish_peppol_invoice(), Some("   "));
+        let report = validate_detailed(&whitespace_scheme).unwrap();
+        assert!(has_error(&report, "DK-R-013"));
+    }
+
+    #[test]
+    fn dk_r_013_applies_to_credit_notes_but_not_cross_border_documents() {
+        let credit_note =
+            add_seller_party_identification(danish_peppol_credit_note(), None);
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(has_error(&report, "DK-R-013"));
+
+        let cross_border =
+            add_seller_party_identification(danish_peppol_invoice_with_buyer_nl(), None);
+        let report = validate_detailed(&cross_border).unwrap();
+        assert!(!has_error(&report, "DK-R-013"));
+    }
+
+    #[test]
+    fn dk_r_014_requires_scheme_0184_only_when_seller_company_id_exists() {
+        let missing_company_id = danish_peppol_invoice();
+        let report = validate_detailed(&missing_company_id).unwrap();
+        assert!(!has_error(&report, "DK-R-014"));
+
+        let missing_scheme =
+            add_seller_company_id_with_scheme(danish_peppol_invoice(), None);
+        let report = validate_detailed(&missing_scheme).unwrap();
+        assert!(has_error(&report, "DK-R-014"));
+
+        let wrong_scheme =
+            add_seller_company_id_with_scheme(danish_peppol_invoice(), Some("9906"));
+        let report = validate_detailed(&wrong_scheme).unwrap();
+        assert!(has_error(&report, "DK-R-014"));
+
+        let valid_scheme =
+            add_seller_company_id_with_scheme(danish_peppol_invoice(), Some("0184"));
+        let report = validate_detailed(&valid_scheme).unwrap();
+        assert!(!has_error(&report, "DK-R-014"));
+    }
+
+    #[test]
+    fn dk_r_014_applies_to_cross_border_credit_note_and_normalizes_scheme_id() {
+        let valid_credit_note = danish_peppol_credit_note_with_buyer_nl().replace(
+            "<cbc:CompanyID>[HRA-Eintrag]</cbc:CompanyID>",
+            "<cbc:CompanyID schemeID=\\\" 0184 \\\">12345678</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&valid_credit_note).unwrap();
+        assert!(!has_error(&report, "DK-R-014"));
+
+        let invalid_credit_note = danish_peppol_credit_note_with_buyer_nl().replace(
+            "<cbc:CompanyID>[HRA-Eintrag]</cbc:CompanyID>",
+            "<cbc:CompanyID schemeID=\\\"0184X\\\">12345678</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&invalid_credit_note).unwrap();
+        assert!(has_error(&report, "DK-R-014"));
     }
 
     #[test]
