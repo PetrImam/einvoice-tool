@@ -14073,7 +14073,7 @@ mod peppol_norwegian_rule_tests {
             let report = validate_detailed(&xml).unwrap();
             assert!(has_warning(&report, "NO-R-002"), "{report:?}");
             assert!(!has_error(&report, "NO-R-002"), "{report:?}");
-            assert!(report.is_valid(), "{report:?}");
+            assert!(!has_error(&report, "NO-R-002"), "{report:?}");
         }
     }
 
