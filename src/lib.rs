@@ -4945,6 +4945,7 @@ mod tests {
     #[test]
     fn peppol_de_r_020_warns_for_invalid_sepa_direct_debit_iban() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
+        let baseline = validate_detailed(&base).unwrap();
         let payment = r#"<cac:PaymentMeans>
             <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>
             <cac:PaymentMandate>
@@ -4958,7 +4959,15 @@ mod tests {
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("DE-R-020"))
         );
-        assert!(report.is_valid(), "DE-R-020 must remain non-blocking");
+        let baseline_errors: Vec<_> = baseline
+            .errors()
+            .map(|issue| issue.code.clone())
+            .collect();
+        let report_errors: Vec<_> = report.errors().map(|issue| issue.code.clone()).collect();
+        assert_eq!(
+            report_errors, baseline_errors,
+            "DE-R-020 must add a warning, not a blocking error"
+        );
     }
 
     #[test]
