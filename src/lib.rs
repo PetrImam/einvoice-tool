@@ -2393,11 +2393,7 @@ mod tests {
 
     #[test]
     fn peppol_invoice_type_code_must_match_p0100() {
-        let xml = VALID
-            .replace(
-                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
-                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
-            )
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
             .replace(
                 "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
                 "<cbc:InvoiceTypeCode>261</cbc:InvoiceTypeCode>",
@@ -2408,10 +2404,7 @@ mod tests {
 
     #[test]
     fn peppol_invoice_type_code_380_is_allowed() {
-        let xml = VALID.replace(
-            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
-            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
-        );
+        let xml = peppol_invoice_with_endpoint_ids(true, true);
         assert!(validate(&xml).unwrap().is_empty());
     }
 
@@ -2492,11 +2485,7 @@ mod tests {
         supplier_postal_country: &str,
         customer_postal_country: &str,
     ) -> String {
-        let xml = VALID
-            .replace(
-                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
-                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
-            )
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
             .replace(
                 "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
                 &format!("<cbc:InvoiceTypeCode>{code}</cbc:InvoiceTypeCode>"),
