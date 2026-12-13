@@ -2453,6 +2453,24 @@ mod tests {
     }
 
     #[test]
+    fn peppol_r007_accepts_temporary_french_invoice_business_processes() {
+        for profile_id in [
+            "urn:peppol:france:billing:regulated",
+            "urn:peppol:france:billing:non-regulated",
+        ] {
+            let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+                "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
+                profile_id,
+            );
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R007")),
+                "approved French process {profile_id} must satisfy R007: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_invoice_type_code_must_match_p0100() {
         let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
             "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
@@ -4407,6 +4425,24 @@ mod credit_note_tests {
                 .any(|error| error.contains("PEPPOL-EN16931-R007")),
             "unknown Peppol process identifier must trigger R007 on CreditNote: {errors:?}"
         );
+    }
+
+    #[test]
+    fn peppol_r007_accepts_temporary_french_credit_note_business_processes() {
+        for profile_id in [
+            "urn:peppol:france:billing:regulated",
+            "urn:peppol:france:billing:non-regulated",
+        ] {
+            let xml = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+                "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
+                profile_id,
+            );
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R007")),
+                "approved French process {profile_id} must satisfy R007 on CreditNote: {errors:?}"
+            );
+        }
     }
 
     #[test]
