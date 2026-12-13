@@ -4959,10 +4959,7 @@ mod tests {
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("DE-R-020"))
         );
-        let baseline_errors: Vec<_> = baseline
-            .errors()
-            .map(|issue| issue.code.clone())
-            .collect();
+        let baseline_errors: Vec<_> = baseline.errors().map(|issue| issue.code.clone()).collect();
         let report_errors: Vec<_> = report.errors().map(|issue| issue.code.clone()).collect();
         assert_eq!(
             report_errors, baseline_errors,
