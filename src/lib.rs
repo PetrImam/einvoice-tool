@@ -3896,7 +3896,9 @@ mod tests {
                 "{code} must warn when its address element is absent"
             );
             assert!(
-                report.errors().all(|issue| issue.code.as_deref() != Some(code)),
+                report
+                    .errors()
+                    .all(|issue| issue.code.as_deref() != Some(code)),
                 "{code} must not be reported as a blocking error"
             );
         }
@@ -3933,7 +3935,9 @@ mod tests {
             "SK-R-002", "SK-R-003", "SK-R-004", "SK-R-005", "SK-R-006", "SK-R-007",
         ] {
             assert!(
-                report.errors().all(|issue| issue.code.as_deref() != Some(code)),
+                report
+                    .errors()
+                    .all(|issue| issue.code.as_deref() != Some(code)),
                 "{code} must remain a non-blocking warning"
             );
         }
