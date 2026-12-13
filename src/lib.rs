@@ -3716,21 +3716,43 @@ mod tests {
 
     #[test]
     fn peppol_de_r_026_warns_for_german_corrected_invoice_without_reference() {
-        let xml = peppol_invoice_with_endpoint_ids(true, true)
-            .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>");
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+            "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+        );
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-026")));
-        assert!(report.is_valid(), "a recommendation must not invalidate the document");
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-026"))
+        );
+        assert!(
+            report.is_valid(),
+            "a recommendation must not invalidate the document"
+        );
     }
 
     #[test]
     fn peppol_sk_r_001_warns_for_slovak_corrected_invoice_without_reference() {
         let xml = peppol_invoice_with_endpoint_ids(true, true)
-            .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>")
-            .replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>SK</cbc:IdentificationCode>");
+            .replace(
+                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+                "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>SK</cbc:IdentificationCode>",
+            );
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("SK-R-001")));
-        assert!(report.is_valid(), "a recommendation must not invalidate the document");
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("SK-R-001"))
+        );
+        assert!(
+            report.is_valid(),
+            "a recommendation must not invalidate the document"
+        );
     }
 
     #[test]
@@ -3742,14 +3764,22 @@ mod tests {
                 "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-OLD</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
             );
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.warnings().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001"))));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001")))
+        );
     }
 
     #[test]
     fn peppol_corrected_invoice_warning_requires_domestic_postal_country_pair() {
         let xml = peppol_invoice_with_endpoint_ids(true, true)
             .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>")
-            .replacen("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>SK</cbc:IdentificationCode>", 1);
+            .replacen(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>SK</cbc:IdentificationCode>",
+                1,
+            );
         let report = validate_detailed(&xml).unwrap();
         assert!(!report.warnings().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001"))));
     }
@@ -3757,8 +3787,14 @@ mod tests {
     #[test]
     fn peppol_sk_r_001_applies_to_credit_notes() {
         let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace("<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>", "<cbc:CreditNoteTypeCode>384</cbc:CreditNoteTypeCode>")
-            .replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>SK</cbc:IdentificationCode>");
+            .replace(
+                "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+                "<cbc:CreditNoteTypeCode>384</cbc:CreditNoteTypeCode>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>SK</cbc:IdentificationCode>",
+            );
         let report = validate_detailed(&xml).unwrap();
         assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("SK-R-001")));
     }
