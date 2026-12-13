@@ -80,9 +80,11 @@ the buyer VAT prefix, then buyer postal country. Codes 326 and 389 require
 DE/DE; code 384 permits DE/DE or SK/SK. This country restriction is implemented
 for Peppol UBL Invoice only. PEPPOL-EN16931-R010 and R020 also require the
 buyer and seller Party/EndpointID elements on both UBL Invoice and UBL
-CreditNote. These checks test element presence; the separate global R008
-empty-element rule is not yet implemented. These checks cover only the
-currently encoded subset of Peppol rules.
+CreditNote. PEPPOL-EN16931-R008 also rejects every leaf element whose text
+content is empty or consists only of XML whitespace on both document types;
+container elements with child elements are not treated as empty. R008 is
+scoped to the detected Peppol profile. These checks cover only the currently
+encoded subset of Peppol rules.
 
 ### Warnings
 
