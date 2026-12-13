@@ -21,6 +21,7 @@ Exact country-rule identifiers found at the audited revision:
 
 | Rule | Current status | Scope / notes |
 |---|---|---|
+| DE-R-001–DE-R-009 | Implemented | Fatal; Peppol UBL Invoice and CreditNote; both seller and buyer postal-address countries DE. Checks PaymentMeans, seller Contact, seller city/postal code/contact fields, and buyer city/postal code. |
 | DE-R-026 | Implemented | Warning; UBL Invoice and CreditNote; both postal countries DE; type code 384 without preceding invoice reference. |
 | SK-R-001 | Implemented | Warning; UBL Invoice only; type code 384; seller/buyer country variables resolve SK using the official VAT-prefix-first fallback. |
 | SK-R-002–SK-R-007 | Implemented | Warnings; UBL Invoice and CreditNote; both postal countries SK; seller/buyer street, city, and postal code. |
@@ -31,10 +32,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 
 | Rule(s) | Official severity | Audit finding |
 |---|---|---|
-| DE-R-001–DE-R-002 | Fatal | Not implemented: domestic payment-instructions group and seller contact group. |
-| DE-R-003–DE-R-004 | Fatal | Not implemented as national checks: seller city and postal code must be non-empty for DE/DE. Generic address structure checks do not enforce these fields. |
-| DE-R-005–DE-R-007 | Fatal | Not implemented: seller contact name, telephone, and email presence. |
-| DE-R-008–DE-R-009 | Fatal | Not implemented as national checks: buyer city and postal code must be non-empty for DE/DE. |
+| DE-R-001–DE-R-009 | Fatal | Implemented: DE-R-001 requires PaymentMeans; DE-R-002 requires seller Contact; DE-R-003/004 require non-empty seller CityName/PostalZone; DE-R-005/006/007 require non-empty seller Contact Name/Telephone/ElectronicMail when Contact exists; DE-R-008/009 require non-empty buyer CityName/PostalZone. Invoice and CreditNote. Trigger uses both postal-address country codes, exactly as supplierCountryIsDE/customerCountryIsDE in the November 2026 UBL Schematron. |
 | DE-R-010–DE-R-011 | Fatal | Not implemented: conditional delivery-address city and postal-code checks. |
 | DE-R-014 | Fatal | Partial overlap only: generic BR-48 requires VAT rate except category O; the German rule's exact context/test must be checked separately, including category O. |
 | DE-R-015 | Fatal | Partial overlap only: generic R-003 permits BuyerReference OR OrderReference; DE-R-015 specifically requires non-empty BuyerReference. |
@@ -105,7 +103,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 
 ## Audit conclusions and implementation order
 
-1. Preserve the exact country-variable semantics per rule. The official national-rules methodology prioritizes seller VAT prefix, seller tax-representative VAT prefix, then seller postal country for supplier-country rules. Some individual rules use additional buyer-country or postal-country conditions; do not substitute one fallback for another.
+1. Preserve the exact country-variable semantics per rule. For DE-R-001–DE-R-009, supplierCountryIsDE and customerCountryIsDE are derived from the respective postal-address Country/IdentificationCode (uppercase and normalize-space), not VAT identifier prefixes. The official national-rules methodology prioritizes seller VAT prefix, seller tax-representative VAT prefix, then seller postal country for supplier-country rules. Some individual rules use additional buyer-country or postal-country conditions; do not substitute one fallback for another.
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
