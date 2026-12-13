@@ -1,4 +1,4 @@
-use einvoice_tool::{validate_detailed, MAX_XML_SIZE_BYTES};
+use einvoice_tool::{MAX_XML_SIZE_BYTES, validate_detailed};
 use std::env;
 use std::fs::File;
 use std::io::Read;
