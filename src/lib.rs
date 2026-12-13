@@ -2183,7 +2183,7 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
 /// [`ValidationReport::is_valid`] return `false`.
 pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
     let document =
-        parse_document(text)?;
+        let document = parse_document(text)?;
     let root = document.root_element();
     let errors = validate_document(root);
 
@@ -2265,8 +2265,17 @@ mod tests {
     }
 
     #[test]
+    fn parser_handles_deeply_nested_elements() {
+        let depth = 20_000;
+        let xml = format!("{}{}", "<n>".repeat(depth), "</n>".repeat(depth));
+
+        assert!(parse_document(&xml).is_ok());
+    }
+
+    #[test]
     fn parser_rejects_doctype_and_external_entities() {
-        let xml = r#"<!DOCTYPE root [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><root>&xxe;</root>"#;
+        let xml =
+            r#"<!DOCTYPE root [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><root>&xxe;</root>"#;
 
         let error = validate(xml).unwrap_err();
         assert!(error.contains("DTD") || error.contains("DOCTYPE"));
