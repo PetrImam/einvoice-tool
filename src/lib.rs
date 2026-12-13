@@ -2725,9 +2725,20 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R040"))
         );
+        let within_tolerance = valid_document.replace(
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cbc:Amount currencyID=\"EUR\">10.02</cbc:Amount>",
+        );
+        assert!(
+            !validate(&within_tolerance)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R040")),
+            "R040 must accept the official 0.02 tolerance"
+        );
         let invalid_document = valid_document.replace(
             "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
-            "<cbc:Amount currencyID=\"EUR\">9.00</cbc:Amount>",
+            "<cbc:Amount currencyID=\"EUR\">10.03</cbc:Amount>",
         );
         assert!(
             validate(&invalid_document)
@@ -2776,7 +2787,7 @@ mod tests {
             "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
             "</cac:AllowanceCharge>"
         );
-        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE)
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
             .replace("<cac:TaxTotal>", &format!("{allowance}<cac:TaxTotal>"));
         assert!(
             !validate(&xml)
@@ -2836,7 +2847,7 @@ mod tests {
                 .any(|error| error.contains("PEPPOL-EN16931-R042"))
         );
 
-        let credit_note = as_peppol_credit_note(&VALID_CREDIT_NOTE).replace(
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
             "<cac:TaxTotal>",
             &format!("{percentage_without_base}<cac:TaxTotal>"),
         );
@@ -2913,7 +2924,7 @@ mod tests {
             "<cbc:BaseAmount currencyID=\"EUR\">298.79</cbc:BaseAmount>",
             "</cac:AllowanceCharge>"
         );
-        let valid_credit_note = as_peppol_credit_note(&VALID_CREDIT_NOTE).replacen(
+        let valid_credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replacen(
             "</cac:Price>",
             &format!("{credit_note_discount}</cac:Price>"),
             1,
