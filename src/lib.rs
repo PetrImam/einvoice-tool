@@ -3008,11 +3008,7 @@ fn normalize_peppol_xml_space(value: &str) -> String {
 
 fn is_valid_german_telephone(value: &str) -> bool {
     let normalized = normalize_peppol_xml_space(value);
-    normalized
-        .bytes()
-        .filter(u8::is_ascii_digit)
-        .count()
-        >= 3
+    normalized.bytes().filter(u8::is_ascii_digit).count() >= 3
 }
 
 fn is_valid_german_email(value: &str) -> bool {
