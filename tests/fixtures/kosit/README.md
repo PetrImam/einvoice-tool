@@ -22,23 +22,46 @@ They are regression fixtures, not a complete copy of the KoSIT suite.
 ## Differential run with the official KoSIT Validator
 
 The GitHub Actions workflow `.github/workflows/kosit-differential.yml` runs
-these same four files with the pinned KoSIT Validator 1.6.3 and the official
-XRechnung 3.0.2 configuration released on 2026-08-31.
+these same four files with KoSIT Validator 1.6.3 and the official XRechnung
+3.0.2 configuration released on 2026-08-31.
 
-Run 1 of the workflow completed with the CLI summary:
+The successful workflow run reported:
 - Schema-valid: 4
 - KoSIT acceptance recommendation: ACCEPTABLE 4, REJECTED 0
 
-The XML reports distinguish acceptance from a clean Schematron result:
-- `01.01a`: report `valid=true`; informational finding `BR-DE-TMP-32`.
-- `04.01a`: report `valid=false`; warning `UBL-CR-646`.
-- `04.02a`: report `valid=false`; warning `UBL-CR-646`.
-- `05.01a`: report `valid=false`; error `BR-CO-16`, warning `UBL-CR-470`,
-  and informational finding `BR-DE-TMP-32`.
+Interpret the detailed report together with the scenario's severity overrides.
+The raw Schematron SVRL messages and their effective KoSIT scenario levels differ:
+- `01.01a`: `BR-DE-TMP-32` is informational.
+- `04.01a` and `04.02a`: raw `UBL-CR-646` warning is downgraded to information
+  by the XRechnung scenario configuration.
+- `05.01a`: raw `BR-CO-16` error and `UBL-CR-470` warning are both
+  downgraded to information by the XRechnung scenario configuration;
+  `BR-DE-TMP-32` is informational.
 
-Therefore, “ACCEPTABLE” in the CLI summary must not be interpreted as
-“all Schematron rules passed”. In particular, the BR-CO-16 finding on the
-official 05.01 third-party-payment example is recorded as an unresolved
-differential finding; it needs separate analysis before making any
-conformance claim. The generated XML/HTML reports are retained as a CI
-artifact for 14 days.
+### Stage 5.4.6 — BR-CO-16 / BR-DEX-09 investigation
+
+The 05.01 fixture contains:
+- BT-112 / TaxInclusiveAmount: EUR 336.90
+- BT-113 / PrepaidAmount: absent, therefore EUR 0.00
+- BT-114 / PayableRoundingAmount: absent, therefore EUR 0.00
+- Two BT-DEX-002 / PrepaidPayment/PaidAmount values: EUR 19.96 and EUR 10.00
+- BT-115 / PayableAmount: EUR 366.86
+
+The XRechnung Extension rule BR-DEX-09 replaces BR-CO-16 and requires:
+
+`BT-115 = BT-112 - BT-113 + BT-114 + sum(BT-DEX-002)`
+
+For this fixture: `336.90 - 0.00 + 0.00 + 19.96 + 10.00 = 366.86`.
+The supplied payable amount matches exactly. The validator's checked-integer
+calculation uses the same formula and accepts this fixture. The BR-CO-16
+message is a base EN 16931 Schematron finding whose effective severity is
+overridden to information by the official XRechnung Extension scenario; it
+is not evidence of a payable-total defect or an outstanding BR-DEX-09 failure.
+
+No production-code correction was justified by this investigation. The
+existing official-fixture regression test remains the check that protects
+this multi-payment scenario.
+
+The KoSIT reports are retained as a CI artifact for 14 days. The focused
+fixture corpus and this differential run do not establish full XRechnung
+conformance.
