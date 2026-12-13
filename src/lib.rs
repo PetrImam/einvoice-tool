@@ -5830,9 +5830,7 @@ fn is_valid_gln(value: &str) -> bool {
         .iter()
         .rev()
         .enumerate()
-        .map(|(index, digit)| {
-            u32::from(digit - b'0') * if index % 2 == 0 { 3 } else { 1 }
-        })
+        .map(|(index, digit)| u32::from(digit - b'0') * if index % 2 == 0 { 3 } else { 1 })
         .sum();
     let expected_check_digit = (10 - (weighted_sum % 10)) % 10;
     u32::from(bytes[12] - b'0') == expected_check_digit
@@ -14563,31 +14561,50 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert_eq!(
-            report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040")).count(),
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040"))
+                .count(),
             3,
             "EndpointID, PartyIdentification/ID, and CompanyID must all be checked"
         );
         assert_eq!(
-            report.warnings().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040")).count(),
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040"))
+                .count(),
             0
         );
     }
 
     #[test]
     fn peppol_common_r040_checks_credit_note_and_ignores_other_schemes() {
-        let invalid = peppol_credit_note().replace(
-            "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
-            "<cbc:CompanyID schemeID=\"0088\">4006381333932</cbc:CompanyID>",
+        let mut invalid = peppol_credit_note();
+        let seller_close = invalid.find("</cac:Party>").expect("seller Party exists");
+        invalid.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0088\">4006381333932</cbc:EndpointID>",
         );
         let report = validate_detailed(&invalid).unwrap();
-        assert!(report.errors().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040")));
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040"))
+        );
 
-        let unrelated = peppol_invoice().replace(
-            "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
-            "<cbc:CompanyID schemeID=\"0089\">4006381333932</cbc:CompanyID>",
+        let mut unrelated = peppol_invoice();
+        let seller_close = unrelated.find("</cac:Party>").expect("seller Party exists");
+        unrelated.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0089\">4006381333932</cbc:EndpointID>",
         );
         let report = validate_detailed(&unrelated).unwrap();
-        assert!(!report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040")));
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040"))
+        );
     }
 
     #[test]
