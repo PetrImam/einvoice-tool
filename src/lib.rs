@@ -9213,7 +9213,6 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
         )
     }
 
-
     fn german_peppol_invoice() -> String {
         VALID_XRECHNUNG
             .replace(
