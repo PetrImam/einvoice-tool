@@ -3514,11 +3514,7 @@ mod credit_note_tests {
             "    <cac:BillingReference/>\n    <cac:AccountingSupplierParty>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("BG-3"))
-        );
+        assert!(errors.iter().any(|error| error.contains("BG-3")));
     }
 
     #[test]
