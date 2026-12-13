@@ -3438,11 +3438,7 @@ fn validate_peppol_german_domestic_rules(
 }
 
 
-fn validate_peppol_danish_rules(
-    root: Node,
-    profile: &ProfileDetection,
-    errors: &mut Vec<String>,
-) {
+fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: &mut Vec<String>) {
     if !matches!(
         profile,
         ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
