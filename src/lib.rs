@@ -8244,16 +8244,6 @@ mod xrechnung_conditional_fields_tests {
 
     const VALID_XRECHNUNG: &str = include_str!("../test.xml");
 
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
-
-    fn german_peppol_credit_note() -> String {
-        VALID_CREDIT_NOTE.replace(
-            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
-            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
-        )
-    }
-
     #[test]
     fn delivery_address_requires_city_and_postcode() {
         let xml = VALID_XRECHNUNG.replace(
@@ -9213,6 +9203,16 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
     use super::*;
 
     const VALID_XRECHNUNG: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn german_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
+
 
     fn german_peppol_invoice() -> String {
         VALID_XRECHNUNG
