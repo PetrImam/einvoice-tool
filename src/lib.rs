@@ -817,7 +817,6 @@ fn validate_peppol_greek_supplier_rules(
             }
         }
     }
-
 }
 
 fn validate_peppol_greek_invoice_id_rules(
@@ -11386,7 +11385,8 @@ mod peppol_greek_supplier_rule_tests {
         let report = validate_detailed(&invalid_tin).unwrap();
         assert!(has_error(&report, "GR-R-009"));
 
-        let unnormalized_value = with_seller_endpoint_id(greek_peppol_invoice(), "9933", " 123456783");
+        let unnormalized_value =
+            with_seller_endpoint_id(greek_peppol_invoice(), "9933", " 123456783");
         let report = validate_detailed(&unnormalized_value).unwrap();
         assert!(has_error(&report, "GR-R-009"));
     }
@@ -11447,9 +11447,11 @@ mod peppol_greek_supplier_rule_tests {
         let report = validate_detailed(&missing).unwrap();
         let missing_errors: Vec<_> = report.errors().map(|issue| issue.code.clone()).collect();
         assert_eq!(missing_errors, baseline_errors);
-        assert!(report
-            .warnings()
-            .any(|issue| issue.code.as_deref() == Some("GR-S-011")));
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("GR-S-011"))
+        );
 
         let duplicate = add_second_seller_vat_id(greek_peppol_invoice());
         let report = validate_detailed(&duplicate).unwrap();
@@ -11458,9 +11460,11 @@ mod peppol_greek_supplier_rule_tests {
             .any(|issue| issue.code.as_deref() == Some("GR-S-011")));
 
         let valid = validate_detailed(&greek_peppol_invoice()).unwrap();
-        assert!(!valid
-            .warnings()
-            .any(|issue| issue.code.as_deref() == Some("GR-S-011")));
+        assert!(
+            !valid
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("GR-S-011"))
+        );
     }
 
     #[test]
