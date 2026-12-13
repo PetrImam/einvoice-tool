@@ -4287,11 +4287,15 @@ mod tests {
         );
         let report = validate_detailed(&credit_note).unwrap();
         assert!(
-            report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-017")),
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-017")),
             "unlisted German CreditNote type code must produce DE-R-017 warning"
         );
         assert!(
-            report.errors().all(|issue| issue.code.as_deref() != Some("DE-R-017")),
+            report
+                .errors()
+                .all(|issue| issue.code.as_deref() != Some("DE-R-017")),
             "CreditNote DE-R-017 must remain non-blocking"
         );
 
@@ -4310,7 +4314,9 @@ mod tests {
         );
         let report = validate_detailed(&non_german).unwrap();
         assert!(
-            report.warnings().all(|issue| issue.code.as_deref() != Some("DE-R-017")),
+            report
+                .warnings()
+                .all(|issue| issue.code.as_deref() != Some("DE-R-017")),
             "DE-R-017 must not warn outside DE/DE postal context"
         );
     }
