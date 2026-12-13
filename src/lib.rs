@@ -4101,7 +4101,8 @@ mod tests {
     }
 
     fn with_payment_terms_note(xml: &str, note: &str) -> String {
-        let payment_terms = format!("<cac:PaymentTerms><cbc:Note>{note}</cbc:Note></cac:PaymentTerms>");
+        let payment_terms =
+            format!("<cac:PaymentTerms><cbc:Note>{note}</cbc:Note></cac:PaymentTerms>");
         if xml.contains("</Invoice>") {
             xml.replace("</Invoice>", &format!("{payment_terms}</Invoice>"))
         } else {
