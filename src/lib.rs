@@ -3508,7 +3508,10 @@ mod credit_note_tests {
             )
             .replace(">314.86</cbc:TaxableAmount>", ">309.86</cbc:TaxableAmount>")
             .replace(">22.04</cbc:TaxAmount>", ">21.69</cbc:TaxAmount>")
-            .replace(">314.86</cbc:TaxExclusiveAmount>", ">309.86</cbc:TaxExclusiveAmount>")
+            .replace(
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">314.86</cbc:TaxExclusiveAmount>",
+                "<cbc:AllowanceTotalAmount currencyID=\"EUR\">10.00</cbc:AllowanceTotalAmount><cbc:ChargeTotalAmount currencyID=\"EUR\">5.00</cbc:ChargeTotalAmount><cbc:TaxExclusiveAmount currencyID=\"EUR\">309.86</cbc:TaxExclusiveAmount>",
+            )
             .replace(">336.9</cbc:TaxInclusiveAmount>", ">331.55</cbc:TaxInclusiveAmount>")
             .replace(
                 "<cbc:PayableAmount currencyID=\"EUR\">336.9</cbc:PayableAmount>",
