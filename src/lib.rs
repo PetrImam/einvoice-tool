@@ -359,23 +359,28 @@ fn validate_currency_attributes(
             continue;
         }
 
-        let is_document_tax_total = element_name == "TaxAmount"
+        let is_document_tax_total_without_subtotals = element_name == "TaxAmount"
             && node.parent().is_some_and(|parent| {
                 parent.tag_name().name() == "TaxTotal"
-                    && parent
-                        .parent()
-                        .is_some_and(|grandparent| grandparent == root)
+                    && parent.tag_name().namespace() == Some(CAC_NS)
+                    && parent.parent().is_some_and(|grandparent| {
+                        grandparent == root
+                            && !parent.children().any(|child| {
+                                child.is_element()
+                                    && child.tag_name().name() == "TaxSubtotal"
+                                    && child.tag_name().namespace() == Some(CAC_NS)
+                            })
+                    })
             });
 
-        let allowed = if is_document_tax_total {
-            currency == document_currency.unwrap_or("")
-                || tax_currency.is_some_and(|tax| currency == tax)
-        } else {
-            document_currency.is_some_and(|document| currency == document)
-        };
+        // PEPPOL-EN16931-R051: only BT-111, represented by the single
+        // root-level TaxTotal without TaxSubtotal, may use TaxCurrencyCode.
+        let allowed = currency == document_currency.unwrap_or("")
+            || (is_document_tax_total_without_subtotals
+                && tax_currency.is_some_and(|tax| currency == tax));
 
         if !allowed {
-            let expected = if is_document_tax_total {
+            let expected = if is_document_tax_total_without_subtotals {
                 match (document_currency, tax_currency) {
                     (Some(document), Some(tax)) => format!("{document} или {tax}"),
                     (Some(document), None) => document.to_string(),
@@ -388,6 +393,74 @@ fn validate_currency_attributes(
                 "{element_name}: currencyID={currency} не соответствует ожидаемой валюте ({expected})"
             ));
         }
+    }
+}
+
+fn validate_peppol_tax_currency_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    tax_currency: Option<&str>,
+    document_currency: Option<&str>,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let tax_totals: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "TaxTotal"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+    let with_subtotals = tax_totals
+        .iter()
+        .filter(|total| child(**total, "TaxSubtotal").is_some())
+        .count();
+    let without_subtotals = tax_totals.len() - with_subtotals;
+
+    // PEPPOL-EN16931-R053
+    if with_subtotals != 1 {
+        errors.push(format!(
+            "PEPPOL-EN16931-R053: требуется ровно один TaxTotal с TaxSubtotal; найдено {with_subtotals}"
+        ));
+    }
+
+    // PEPPOL-EN16931-R054
+    let expected_without_subtotals = usize::from(tax_currency.is_some());
+    if without_subtotals != expected_without_subtotals {
+        errors.push(format!(
+            "PEPPOL-EN16931-R054: TaxTotal без TaxSubtotal должно быть {expected_without_subtotals}; найдено {without_subtotals}"
+        ));
+    }
+
+    // PEPPOL-EN16931-R055. XPath operational-sign comparison treats zero
+    // as both non-negative and non-positive, so zero matches either sign.
+    let Some(tax_currency) = tax_currency else {
+        return;
+    };
+    let amount_for_currency = |currency: &str| -> Option<i64> {
+        tax_totals.iter().find_map(|total| {
+            child(*total, "TaxAmount")
+                .filter(|amount| amount.attribute("currencyID") == Some(currency))
+                .and_then(|amount| amount.text())
+                .and_then(|value| parse_cents(value.trim()))
+        })
+    };
+    let accounting_tax = amount_for_currency(tax_currency);
+    let document_tax = document_currency.and_then(amount_for_currency);
+    match (accounting_tax, document_tax) {
+        (Some(accounting), Some(document))
+            if (accounting <= 0 && document <= 0) || (accounting >= 0 && document >= 0) => {}
+        _ => errors.push(
+            "PEPPOL-EN16931-R055: итоговые суммы НДС в валюте документа и учётной валюте должны иметь одинаковый знак"
+                .to_string(),
+        ),
     }
 }
 
@@ -2214,6 +2287,13 @@ fn validate_document(root: Node) -> Vec<String> {
     }
     let tax_currency = tax_currency.filter(|value| !value.is_empty());
     validate_currency_attributes(root, document_currency, tax_currency, &mut errors);
+    validate_peppol_tax_currency_rules(
+        root,
+        &profile,
+        tax_currency,
+        document_currency,
+        &mut errors,
+    );
     validate_vat_breakdowns(root, &lines, &tax_totals, document_currency, &mut errors);
     let tax = match document_tax_amount(&tax_totals, document_currency) {
         Ok(amount) => amount,
@@ -3671,6 +3751,67 @@ mod tests {
             );
         let errors = validate(&xml).unwrap();
         assert!(!errors.iter().any(|error| error.contains("currencyID=USD")));
+    }
+
+    #[test]
+    fn peppol_r051_rejects_accounting_currency_on_tax_subtotal_amount() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+                "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>USD</cbc:TaxCurrencyCode>",
+            )
+            .replace(
+                "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\"USD\">19.00</cbc:TaxAmount>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("currencyID=USD")));
+    }
+
+    #[test]
+    fn peppol_r053_requires_exactly_one_tax_total_with_subtotals() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</cac:TaxTotal>",
+            "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxSubtotal/></cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R053")));
+    }
+
+    #[test]
+    fn peppol_r054_requires_one_accounting_tax_total_only_when_tax_currency_exists() {
+        let without_tax_currency = peppol_invoice_with_endpoint_ids(true, true);
+        let errors = validate(&without_tax_currency).unwrap();
+        assert!(!errors.iter().any(|error| error.contains("PEPPOL-EN16931-R054")));
+
+        let missing_accounting_total = without_tax_currency.replace(
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>USD</cbc:TaxCurrencyCode>",
+        );
+        let errors = validate(&missing_accounting_total).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R054")));
+    }
+
+    #[test]
+    fn peppol_r055_rejects_opposite_tax_amount_signs_and_accepts_zero() {
+        let base = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+                "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>USD</cbc:TaxCurrencyCode>",
+            )
+            .replace(
+                "</cac:TaxTotal>",
+                "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">-19.00</cbc:TaxAmount></cac:TaxTotal>",
+            );
+        let errors = validate(&base).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R055")));
+
+        let zero = base.replace(
+            "<cbc:TaxAmount currencyID=\"USD\">-19.00</cbc:TaxAmount>",
+            "<cbc:TaxAmount currencyID=\"USD\">0.00</cbc:TaxAmount>",
+        );
+        let errors = validate(&zero).unwrap();
+        assert!(!errors.iter().any(|error| error.contains("PEPPOL-EN16931-R055")));
     }
 
     #[test]
