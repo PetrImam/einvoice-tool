@@ -5,6 +5,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R040: fatal GS1 GLN validation (13-digit format and check digit) for scheme 0088 EndpointID, PartyIdentification/ID, and CompanyID on UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R062: non-blocking Belgian VAT format and MOD-97 validation for VAT CompanyID values of seller, buyer, and tax representative on UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R058: non-blocking Luxembourg VAT format/check-digit validation for seller, buyer, and tax representative on UBL Invoice and CreditNote.
 - Peppol November 2026 German domestic rules DE-R-001–DE-R-016, DE-R-018–DE-R-020, DE-R-022, DE-R-023-1–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 for UBL Invoice and CreditNote, plus DE-R-017 non-blocking type-code warning. Fatal checks activate only when both postal-address countries are DE.
