@@ -3106,6 +3106,73 @@ fn validate_peppol_german_domestic_rules(
         return;
     }
 
+    // DE-R-023-1..DE-R-025-2: each German domestic PaymentMeans group must
+    // contain only the payment-specific aggregate matching its BT-81 code.
+    // The November 2026 Schematron applies these assertions to each
+    // PaymentMeans independently and normalizes whitespace around BT-81.
+    for payment_means in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PaymentMeans"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let payment_code = child(payment_means, "PaymentMeansCode")
+            .and_then(|code| code.text())
+            .map(|value| value.trim_matches(|character| matches!(character, ' ' | '\\t' | '\\n' | '\\r')))
+            .unwrap_or("");
+
+        match payment_code {
+            "30" | "58" => {
+                if child(payment_means, "PayeeFinancialAccount").is_none() {
+                    errors.push(
+                        "DE-R-023-1: при способе оплаты 30 или 58 требуется банковский счёт получателя (BG-17)"
+                            .to_string(),
+                    );
+                }
+                if child(payment_means, "CardAccount").is_some()
+                    || child(payment_means, "PaymentMandate").is_some()
+                {
+                    errors.push(
+                        "DE-R-023-2: при способе оплаты 30 или 58 запрещены данные карты (BG-18) и прямого списания (BG-19)"
+                            .to_string(),
+                    );
+                }
+            }
+            "48" | "54" | "55" => {
+                if child(payment_means, "CardAccount").is_none() {
+                    errors.push(
+                        "DE-R-024-1: при способе оплаты 48, 54 или 55 требуются данные карты (BG-18)"
+                            .to_string(),
+                    );
+                }
+                if child(payment_means, "PayeeFinancialAccount").is_some()
+                    || child(payment_means, "PaymentMandate").is_some()
+                {
+                    errors.push(
+                        "DE-R-024-2: при способе оплаты 48, 54 или 55 запрещены банковский счёт получателя (BG-17) и прямое списание (BG-19)"
+                            .to_string(),
+                    );
+                }
+            }
+            "59" => {
+                if child(payment_means, "PaymentMandate").is_none() {
+                    errors.push(
+                        "DE-R-025-1: при способе оплаты 59 требуется группа прямого списания (BG-19)"
+                            .to_string(),
+                    );
+                }
+                if child(payment_means, "PayeeFinancialAccount").is_some()
+                    || child(payment_means, "CardAccount").is_some()
+                {
+                    errors.push(
+                        "DE-R-025-2: при способе оплаты 59 запрещены банковский счёт получателя (BG-17) и данные карты (BG-18)"
+                            .to_string(),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
     // DE-R-001: the document must contain the PaymentMeans group.
     if !root.children().any(|node| {
         node.is_element()
@@ -4230,6 +4297,19 @@ mod tests {
         )
     }
 
+    fn replace_payment_means(xml: &str, payment_means: &str) -> String {
+        let start = xml
+            .find("<cac:PaymentMeans>")
+            .expect("fixture must contain PaymentMeans");
+        let closing = "</cac:PaymentMeans>";
+        let end = xml[start..]
+            .find(closing)
+            .expect("fixture must close PaymentMeans")
+            + start
+            + closing.len();
+        format!("{}{}{}", &xml[..start], payment_means, &xml[end..])
+    }
+
     fn with_payment_terms_note(xml: &str, note: &str) -> String {
         let payment_terms =
             format!("<cac:PaymentTerms><cbc:Note>{note}</cbc:Note></cac:PaymentTerms>");
@@ -5039,6 +5119,151 @@ mod tests {
         assert!(
             !errors.iter().any(|error| error.starts_with("DE-R-022:")),
             "DE-R-022 must not apply outside German domestic context: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_023_to_025_accept_matching_payment_groups() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let cases = [
+            (
+                "30",
+                r#"<cac:PayeeFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayeeFinancialAccount>"#,
+            ),
+            (
+                "58",
+                r#"<cac:PayeeFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayeeFinancialAccount>"#,
+            ),
+            ("48", r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#),
+            ("54", r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#),
+            ("55", r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#),
+            (
+                "59",
+                r#"<cac:PaymentMandate><cbc:ID>MANDATE-001</cbc:ID></cac:PaymentMandate>"#,
+            ),
+        ];
+
+        for (code, group) in cases {
+            let payment = format!(
+                "<cac:PaymentMeans><cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode>{group}</cac:PaymentMeans>"
+            );
+            let xml = replace_payment_means(&base, &payment);
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| {
+                    [
+                        "DE-R-023-1:",
+                        "DE-R-023-2:",
+                        "DE-R-024-1:",
+                        "DE-R-024-2:",
+                        "DE-R-025-1:",
+                        "DE-R-025-2:",
+                    ]
+                    .iter()
+                    .any(|rule| error.starts_with(rule))
+                }),
+                "payment code {code} with its matching group must pass: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_de_r_023_to_025_require_the_matching_payment_group() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        for (code, expected) in [
+            ("30", "DE-R-023-1:"),
+            ("58", "DE-R-023-1:"),
+            ("48", "DE-R-024-1:"),
+            ("54", "DE-R-024-1:"),
+            ("55", "DE-R-024-1:"),
+            ("59", "DE-R-025-1:"),
+        ] {
+            let payment = format!(
+                "<cac:PaymentMeans><cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode></cac:PaymentMeans>"
+            );
+            let xml = replace_payment_means(&base, &payment);
+            let errors = validate(&xml).unwrap();
+            assert!(
+                errors.iter().any(|error| error.starts_with(expected)),
+                "payment code {code} must require its matching group {expected}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_de_r_023_to_025_forbid_incompatible_payment_groups() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let cases = [
+            (
+                "30",
+                r#"<cac:CardAccount/><cac:PaymentMandate><cbc:ID>MANDATE-001</cbc:ID></cac:PaymentMandate>"#,
+                "DE-R-023-2:",
+            ),
+            (
+                "48",
+                r#"<cac:PayeeFinancialAccount/><cac:PaymentMandate><cbc:ID>MANDATE-001</cbc:ID></cac:PaymentMandate>"#,
+                "DE-R-024-2:",
+            ),
+            (
+                "59",
+                r#"<cac:PayeeFinancialAccount/><cac:CardAccount/>"#,
+                "DE-R-025-2:",
+            ),
+        ];
+
+        for (code, incompatible_groups, expected) in cases {
+            let payment = format!(
+                "<cac:PaymentMeans><cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode>{incompatible_groups}</cac:PaymentMeans>"
+            );
+            let xml = replace_payment_means(&base, &payment);
+            let errors = validate(&xml).unwrap();
+            assert!(
+                errors.iter().any(|error| error.starts_with(expected)),
+                "payment code {code} must reject incompatible groups ({expected}): {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_de_r_023_to_025_normalize_codes_and_apply_to_credit_notes_only_in_germany() {
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let valid_credit_payment = r#"<cac:PaymentMeans>
+            <cbc:PaymentMeansCode>  48  </cbc:PaymentMeansCode>
+            <cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>
+        </cac:PaymentMeans>"#;
+        let xml = replace_payment_means(&credit_note, valid_credit_payment);
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-024-")),
+            "DE-R-024 must accept a correctly structured German domestic credit note: {errors:?}"
+        );
+
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let invalid_card = r#"<cac:PaymentMeans><cbc:PaymentMeansCode>48</cbc:PaymentMeansCode></cac:PaymentMeans>"#;
+        let non_german = replace_payment_means(
+            &base.replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+            ),
+            invalid_card,
+        );
+        let errors = validate(&non_german).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-02")),
+            "German national payment rules must not apply outside DE/DE: {errors:?}"
+        );
+
+        let non_peppol = replace_payment_means(
+            &base.replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            ),
+            invalid_card,
+        );
+        let errors = validate(&non_peppol).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-02")),
+            "German national payment rules must not apply outside the Peppol profile: {errors:?}"
         );
     }
 
