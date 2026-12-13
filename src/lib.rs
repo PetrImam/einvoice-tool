@@ -9293,7 +9293,11 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
                 "<cac:PayerFinancialAccount/>",
             );
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-030")));
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-030"))
+        );
         assert!(
             report
                 .errors()
