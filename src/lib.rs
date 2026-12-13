@@ -649,6 +649,7 @@ fn validate_peppol_greek_supplier_rules(
                 );
             }
         }
+    }
 
     // GR-R-004-1 and GR-R-004-2 apply only when the seller's postal
     // country is exactly GR (in addition to the Greek sender variable).
@@ -741,7 +742,6 @@ fn validate_peppol_greek_supplier_rules(
                 );
             }
         }
-    }
     }
 }
 
