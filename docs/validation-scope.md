@@ -151,6 +151,21 @@ Peppol party tax identifier checks also include:
 
 These checks cover only the currently encoded subset of Peppol rules.
 
+The selected Dutch national rules NL-R-001–NL-R-009 are also implemented for Peppol UBL:
+NL-R-001 requires an invoice reference on a Dutch-supplier CreditNote; NL-R-002
+requires seller street, city, and postal-zone elements; NL-R-003 requires each
+existing seller legal CompanyID to use scheme 0106 or 0190 and contain a
+non-empty value. For NL/NL transactions, NL-R-004 and NL-R-005 apply the
+corresponding address and legal-identifier checks to the buyer. NL-R-006 checks
+street, city, and postal-zone elements on each existing Dutch tax-representative
+address. NL-R-007 requires PaymentMeans when the payable amount represents a
+customer-to-supplier payment, respecting the Invoice/CreditNote sign exceptions.
+NL-R-008 restricts each supplied payment means code to 30, 48, 49, 57, 58, or
+59 for NL/NL transactions. NL-R-009 requires a document-level OrderReference/ID
+when an order-line LineID is supplied. These are selected national checks, not
+complete Dutch or Peppol conformance.
+
+
 Conditional VAT identifier rules from the November 2026 EN 16931 UBL rule set are
 also checked for Peppol Invoice and CreditNote documents:
 
