@@ -20,8 +20,6 @@ jobs:
         run: cargo fmt --all
       - name: Verify formatting
         run: cargo fmt --all -- --check
-      - name: Run tests
-        run: cargo test
       - name: Commit formatting if needed
         run: |
           if git diff --quiet; then
@@ -33,3 +31,5 @@ jobs:
           git add src/lib.rs
           git commit -m "Apply rustfmt to stage 4.6"
           git push origin HEAD:feature/tax-total-extraction
+      - name: Run tests
+        run: cargo test
