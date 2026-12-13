@@ -13147,7 +13147,26 @@ mod peppol_swedish_rule_tests {
 
     #[test]
     fn se_r_001_to_r_004_and_se_r_013_validate_swedish_identifiers() {
-        let valid = validate_detailed(&swedish_peppol_invoice()).unwrap();
+        let xml = swedish_peppol_invoice();
+        let document = parse_document(&xml).unwrap();
+        let root = document.root_element();
+        let supplier = find_path(root, &["AccountingSupplierParty", "Party"]).unwrap();
+        assert!(
+            is_swedish_postal_party(supplier),
+            "seller country path: {:?}; XML contains SE country: {}",
+            find_path(supplier, &["PostalAddress", "Country", "IdentificationCode"])
+                .map(xml_node_string_value),
+            xml.contains("<cbc:IdentificationCode>SE</cbc:IdentificationCode>")
+        );
+        let profile = detect_profile(
+            optional_text(root, &["CustomizationID"]).as_deref(),
+            optional_text(root, &["ProfileID"]).as_deref(),
+        );
+        assert!(
+            matches!(profile, ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)),
+            "unexpected profile: {profile:?}"
+        );
+        let valid = validate_detailed(&xml).unwrap();
         for code in ["SE-R-001", "SE-R-002", "SE-R-003", "SE-R-004", "SE-R-013"] {
             assert!(!has_error(&valid, code), "unexpected {code}");
         }
