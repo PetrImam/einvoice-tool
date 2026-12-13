@@ -328,3 +328,34 @@ and CreditNote when both postal-address country codes are DE:
   line must end with an XML line break. Days are unsigned integers; percentage
   and optional base amount have exactly two decimal places. The rule does not
   require a Skonto entry when no Skonto line is supplied.
+
+
+### Danish Peppol national rules — selected UBL subset
+
+The following fatal November 2026 Danish rules are implemented:
+
+- **DK-R-002:** requires a non-empty seller CVR identifier in
+  `AccountingSupplierParty/Party/PartyLegalEntity/CompanyID` when the
+  seller's postal-address country code is exactly `DK`. This rule applies
+  to Invoice and CreditNote even when the buyer is outside Denmark.
+- **DK-R-003:** for Danish domestic Invoice and CreditNote lines, a
+  `CommodityClassification/ItemClassificationCode` with `listID="TST"`
+  requires an accepted `listVersionID`: `19.05.01`, `19.0501`,
+  `26.08.01`, or `26.0801`.
+- **DK-R-004:** for every document-, line-, and price-level AllowanceCharge
+  in a Danish domestic Invoice/CreditNote, `AllowanceChargeReasonCode="ZZZ"`
+  requires either a four-character numeric reason from 0000 through 9999
+  after XML whitespace normalization, or a reason containing `#` that
+  does not begin or end with `#`.
+- **DK-R-005:** Danish domestic UBL Invoices permit only PaymentMeansCode
+  `1, 10, 31, 42, 48, 49, 50, 58, 59, 93, 97`. This rule is Invoice-only.
+- **DK-R-006:** for Danish domestic UBL Invoices using PaymentMeansCode
+  `31` or `42`, both the payee account identifier and financial-institution
+  registration identifier must be non-empty after XML whitespace
+  normalization. This rule is Invoice-only.
+
+The Danish country variables in these rules are derived directly from the
+seller and buyer postal-address country identifiers in the published
+November 2026 UBL Schematron; VAT identifier prefixes are not used as
+fallbacks. These rules are a selected subset, not complete Danish CIUS
+conformance.
