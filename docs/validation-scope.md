@@ -359,3 +359,26 @@ seller and buyer postal-address country identifiers in the published
 November 2026 UBL Schematron; VAT identifier prefixes are not used as
 fallbacks. These rules are a selected subset, not complete Danish CIUS
 conformance.
+
+
+The following Danish domestic payment rules are also implemented for Peppol
+UBL Invoice only, when both postal-address country identifiers are exactly
+`DK`:
+
+- **DK-R-007:** PaymentMeansCode `49` requires non-empty
+  `PaymentMandate/ID` and `PaymentMandate/PayerFinancialAccount/ID`.
+- **DK-R-008:** PaymentMeansCode `50` requires PaymentID beginning with
+  `01#`, `04#`, or `15#`, and PayeeFinancialAccount/ID matching exactly
+  7–8 ASCII digits.
+- **DK-R-009:** for code `50`, PaymentID beginning with `04#` or `15#`
+  must be exactly 19 characters.
+- **DK-R-010:** PaymentMeansCode `93` requires PaymentID beginning with
+  `71#`, `73#`, or `75#`, and PayeeFinancialAccount/ID exactly
+  8 characters.
+- **DK-R-011:** for code `93`, PaymentID beginning with `71#` or `75#`
+  must be 18 or 19 characters.
+
+These rules follow the published XPath string operations: PaymentID prefix
+and length checks do not trim or normalize the value. DK-R-008 uses the
+published digit regex; DK-R-010 validates account length only, not digit
+content. These checks do not apply to CreditNote or cross-border transactions.
