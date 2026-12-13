@@ -5328,6 +5328,11 @@ fn extract_rule_code(message: &str) -> Option<String> {
         && candidate.len() > 5
     {
         Some(candidate.to_string())
+    } else if candidate.starts_with("SE-R-")
+        && candidate.len() > 5
+        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
+    {
+        Some(candidate.to_string())
     } else if candidate.starts_with('R')
         && candidate.len() > 1
         && candidate[1..].bytes().all(|byte| byte.is_ascii_digit())
@@ -13256,6 +13261,27 @@ mod peppol_swedish_rule_tests {
     #[test]
     fn se_r_007_to_r_010_are_non_blocking_payment_warnings() {
         let plusgiro = with_swedish_payment_means(&swedish_peppol_invoice(), "ABCD", "SE:PLUSGIRO");
+        let document = parse_document(&plusgiro).unwrap();
+        let root = document.root_element();
+        let payment_means = find_path(root, &["PaymentMeans"]).unwrap();
+        assert_eq!(optional_text(payment_means, &["PaymentMeansCode"]).as_deref(), Some("30"));
+        assert_eq!(
+            optional_text(
+                payment_means,
+                &["PayeeFinancialAccount", "FinancialInstitutionBranch", "ID"],
+            )
+            .as_deref(),
+            Some("SE:PLUSGIRO")
+        );
+        assert_eq!(
+            optional_text(payment_means, &["PayeeFinancialAccount", "ID"]).as_deref(),
+            Some("ABCD")
+        );
+        let warnings = collect_peppol_billing_reference_warnings(root);
+        assert!(
+            warnings.iter().any(|issue| issue.code.as_deref() == Some("SE-R-007")),
+            "Swedish payment warnings: {warnings:?}"
+        );
         let report = validate_detailed(&plusgiro).unwrap();
         assert!(has_warning(&report, "SE-R-007"));
         assert!(!has_warning(&report, "SE-R-010"));
