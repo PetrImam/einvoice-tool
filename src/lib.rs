@@ -33,6 +33,7 @@ fn expected_namespace(name: &str) -> &'static str {
         | "TaxTotal"
         | "LegalMonetaryTotal"
         | "InvoiceLine"
+        | "SubInvoiceLine"
         | "PrepaidPayment"
         | "TaxSubtotal"
         | "TaxCategory"
@@ -723,6 +724,86 @@ fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_xrechnung_extension_fields(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+    ) {
+        return;
+    }
+
+    // BR-DEX-10..12: every Third Party Payment group requires type, amount and description.
+    for (index, payment) in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PrepaidPayment"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        let context = format!("Third Party Payment {}", index + 1);
+        if !has_text(payment, &["ID"]) {
+            errors.push(format!(
+                "BR-DEX-10: {context} требует Third party payment type (BT-DEX-001 / cbc:ID)"
+            ));
+        }
+        if !has_text(payment, &["PaidAmount"]) {
+            errors.push(format!(
+                "BR-DEX-11: {context} требует Third party payment amount (BT-DEX-002 / cbc:PaidAmount)"
+            ));
+        }
+        if !has_text(payment, &["InstructionID"]) {
+            errors.push(format!(
+                "BR-DEX-12: {context} требует Third party payment description (BT-DEX-003 / cbc:InstructionID)"
+            ));
+        }
+        // BR-DEX-13 is also enforced by parse_cents: amounts with >2 decimal places are invalid.
+        // BR-DEX-14 is enforced by validate_currency_attributes against BT-5.
+    }
+
+    // BR-DEX-03: every SubInvoiceLine must contain exactly one VAT information group.
+    for (index, sub_line) in root
+        .descendants()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "SubInvoiceLine"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        let context = format!("SubInvoiceLine {} (BG-DEX-01)", index + 1);
+        let item = child(sub_line, "Item");
+        let categories: Vec<Node> = item
+            .into_iter()
+            .flat_map(|item| item.children())
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "ClassifiedTaxCategory"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+
+        if categories.len() != 1 {
+            errors.push(format!(
+                "BR-DEX-03: {context} должен содержать ровно один Item/ClassifiedTaxCategory (BG-DEX-06); найдено: {}",
+                categories.len()
+            ));
+        } else {
+            validate_tax_category_node(
+                categories[0],
+                &context,
+                true,
+                errors,
+            );
+        }
+    }
+}
+
 fn validate_xrechnung_conditional_fields(
     root: Node,
     profile: &ProfileDetection,
@@ -1090,6 +1171,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     }
     validate_xrechnung_mandatory_fields(root, &lines, &profile, &mut errors);
     validate_xrechnung_conditional_fields(root, &profile, &mut errors);
+    validate_xrechnung_extension_fields(root, &profile, &mut errors);
     let mut lines_sum: i64 = 0;
     let mut lines_ok = !lines.is_empty();
     for (i, line) in lines.iter().enumerate() {
@@ -2428,6 +2510,145 @@ fn parse_cents_overflow_is_rejected() {
 fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MAX), "92233720368547758.07");
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
+}
+
+#[cfg(test)]
+mod xrechnung_extension_fields_tests {
+    use super::*;
+
+    const VALID: &str = include_str!("../test.xml");
+    const STANDARD_ID: &str = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
+    const EXTENSION_ID: &str = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
+
+    fn as_extension(xml: &str) -> String {
+        xml.replace(STANDARD_ID, EXTENSION_ID)
+    }
+
+    fn third_party_payment(id: &str, amount: &str, description: &str) -> String {
+        format!(
+            "<cac:PrepaidPayment><cbc:ID>{id}</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">{amount}</cbc:PaidAmount><cbc:InstructionID>{description}</cbc:InstructionID></cac:PrepaidPayment>"
+        )
+    }
+
+    fn sub_invoice_line(vat: &str) -> String {
+        format!(
+            "<cac:SubInvoiceLine><cbc:ID>1.1</cbc:ID><cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount><cac:Item><cbc:Name>Sub item</cbc:Name>{vat}</cac:Item></cac:SubInvoiceLine>"
+        )
+    }
+
+    fn valid_sub_line_vat() -> &'static str {
+        "<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>"
+    }
+
+    #[test]
+    fn valid_third_party_payment_has_all_required_fields() {
+        let xml = as_extension(&VALID.replace(
+            "<cac:TaxTotal>",
+            &format!(
+                "{}<cac:TaxTotal>",
+                third_party_payment("Rent", "10.00", "Payment made by third party")
+            ),
+        ))
+        .replace(
+            "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+            "<cbc:PayableAmount currencyID=\"EUR\">129.00</cbc:PayableAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DEX-")));
+    }
+
+    #[test]
+    fn third_party_payment_requires_type() {
+        let payment = "<cac:PrepaidPayment><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment>";
+        let xml = as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DEX-10:")));
+    }
+
+    #[test]
+    fn third_party_payment_requires_description() {
+        let payment = "<cac:PrepaidPayment><cbc:ID>Rent</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount></cac:PrepaidPayment>";
+        let xml = as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DEX-12:")));
+    }
+
+    #[test]
+    fn third_party_payment_amount_requires_at_most_two_decimals() {
+        let xml = as_extension(&VALID.replace(
+            "<cac:TaxTotal>",
+            &format!(
+                "{}<cac:TaxTotal>",
+                third_party_payment("Rent", "10.001", "Payment by third party")
+            ),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("PaidAmount")
+            && e.contains("некорректную денежную сумму")));
+    }
+
+    #[test]
+    fn third_party_payment_currency_must_match_invoice_currency() {
+        let payment = "<cac:PrepaidPayment><cbc:ID>Rent</cbc:ID><cbc:PaidAmount currencyID=\"USD\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment>";
+        let xml = as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.contains("PaidAmount")
+            && e.contains("currencyID=USD")));
+    }
+
+    #[test]
+    fn sub_invoice_line_requires_exactly_one_vat_information_group() {
+        let xml = as_extension(&VALID.replace(
+            "<cac:InvoiceLine>",
+            &format!(
+                "<cac:InvoiceLine>{}",
+                sub_invoice_line("")
+            ),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DEX-03:")));
+    }
+
+    #[test]
+    fn sub_invoice_line_with_two_vat_groups_is_rejected() {
+        let vat = valid_sub_line_vat();
+        let xml = as_extension(&VALID.replace(
+            "<cac:InvoiceLine>",
+            &format!(
+                "<cac:InvoiceLine>{}",
+                sub_invoice_line(&format!("{vat}{vat}"))
+            ),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DEX-03:")
+            && e.contains("найдено: 2")));
+    }
+
+    #[test]
+    fn sub_invoice_line_with_one_valid_vat_group_passes_extension_rule() {
+        let xml = as_extension(&VALID.replace(
+            "<cac:InvoiceLine>",
+            &format!(
+                "<cac:InvoiceLine>{}",
+                sub_invoice_line(valid_sub_line_vat())
+            ),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DEX-03:")));
+    }
+
+    #[test]
+    fn sub_invoice_line_extension_rules_do_not_apply_to_standard_profile() {
+        let xml = VALID.replace(
+            "<cac:InvoiceLine>",
+            &format!(
+                "<cac:InvoiceLine>{}",
+                sub_invoice_line("")
+            ),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DEX-")));
+    }
 }
 
 #[cfg(test)]
