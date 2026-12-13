@@ -126,6 +126,26 @@ Peppol party tax identifier checks also include:
 
 These checks cover only the currently encoded subset of Peppol rules.
 
+Conditional VAT identifier rules from the November 2026 EN 16931 UBL rule set are
+also checked for Peppol Invoice and CreditNote documents:
+
+- BR-S-02/-03/-04, BR-Z-02/-03/-04, and BR-E-02/-03/-04 require a seller
+  tax identifier (VAT or another tax registration identifier), or a tax
+  representative VAT identifier, when the corresponding VAT category occurs
+  on a line, document allowance, or document charge.
+- BR-AE-02/-03/-04 (reverse charge) require a seller tax identifier or tax
+  representative VAT identifier, and either a buyer VAT identifier or buyer
+  legal registration identifier.
+- BR-IC-02/-03/-04 (intra-community supply) require seller VAT or tax
+  representative VAT and buyer VAT identifiers.
+- BR-G-02/-03/-04 (export) require seller VAT or tax representative VAT.
+- BR-O-02/-03/-04 (not subject to VAT) prohibit seller, buyer, and tax
+  representative VAT identifiers when category O is used.
+- A VAT category triggers these checks only when its TaxScheme/ID is VAT.
+  Line-level and document-level allowance/charge categories are checked
+  separately. Other exemption reason, national, and legal requirements remain
+  outside this selected implementation scope.
+
 ### Warnings
 
 The detailed API currently emits only these non-blocking XRechnung warnings:
