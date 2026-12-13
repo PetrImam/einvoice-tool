@@ -5107,26 +5107,27 @@ mod tests {
         ];
 
         for (category, rule) in cases {
-            let invoice = invoice_base
-                .replace(
-                    "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
-                    &format!("<cbc:ID>{category}</cbc:ID>\n        <cbc:Percent>0</cbc:Percent>"),
-                );
+            let invoice = invoice_base.replace(
+                "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
+                &format!("<cbc:ID>{category}</cbc:ID>\n        <cbc:Percent>0</cbc:Percent>"),
+            );
             let invoice_errors = validate(&invoice).unwrap();
             assert!(
-                invoice_errors.iter().any(|error| error.starts_with(&format!("{rule}:"))),
+                invoice_errors
+                    .iter()
+                    .any(|error| error.starts_with(&format!("{rule}:"))),
                 "Invoice VAT category {category} without exemption reason must fail {rule}: {invoice_errors:?}"
             );
 
-            let credit_note = as_peppol_credit_note(
-                &VALID_CREDIT_NOTE.replace(
-                    "<cbc:ID>S</cbc:ID>",
-                    &format!("<cbc:ID>{category}</cbc:ID>"),
-                ),
-            );
+            let credit_note = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+                "<cbc:ID>S</cbc:ID>",
+                &format!("<cbc:ID>{category}</cbc:ID>"),
+            ));
             let credit_note_errors = validate(&credit_note).unwrap();
             assert!(
-                credit_note_errors.iter().any(|error| error.starts_with(&format!("{rule}:"))),
+                credit_note_errors
+                    .iter()
+                    .any(|error| error.starts_with(&format!("{rule}:"))),
                 "CreditNote VAT category {category} without exemption reason must fail {rule}: {credit_note_errors:?}"
             );
         }
