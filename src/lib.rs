@@ -1619,8 +1619,8 @@ mod tests {
                 "<cbc:TaxableAmount currencyID=\\"EUR\\">150.00</cbc:TaxableAmount>",
             )
             .replace(
-                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\\n    <cbc:TaxExclusiveAmount",
-                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">150.00</cbc:LineExtensionAmount>\\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">150.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
             )
             .replace(
                 "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">100.00</cbc:TaxExclusiveAmount>",
@@ -1646,7 +1646,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "  <cac:TaxTotal>",
-                "  <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\\"EUR\\">10.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>\\n  <cac:TaxTotal>",
+                "  <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\\"EUR\\">10.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>\n  <cac:TaxTotal>",
             )
             .replace(
                 "<cbc:TaxableAmount currencyID=\\"EUR\\">100.00</cbc:TaxableAmount>",
@@ -1657,8 +1657,8 @@ mod tests {
                 "<cbc:TaxAmount currencyID=\\"EUR\\">17.10</cbc:TaxAmount>",
             )
             .replace(
-                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\\n    <cbc:TaxExclusiveAmount",
-                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\\n    <cbc:AllowanceTotalAmount currencyID=\\"EUR\\">10.00</cbc:AllowanceTotalAmount>\\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\n    <cbc:AllowanceTotalAmount currencyID=\\"EUR\\">10.00</cbc:AllowanceTotalAmount>\n    <cbc:TaxExclusiveAmount",
             )
             .replace(
                 "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">100.00</cbc:TaxExclusiveAmount>",
