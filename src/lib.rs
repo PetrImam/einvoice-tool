@@ -1561,7 +1561,14 @@ mod tests {
         }
 
         validate_tax_category(Some("O"), None, Some("VAT"), "test", true, &mut errors);
-        validate_tax_category(Some("S"), Some("20"), Some("VAT"), "test", true, &mut errors);
+        validate_tax_category(
+            Some("S"),
+            Some("20"),
+            Some("VAT"),
+            "test",
+            true,
+            &mut errors,
+        );
 
         assert!(errors.is_empty(), "{errors:?}");
     }
@@ -1570,7 +1577,11 @@ mod tests {
     fn italian_split_payment_code_is_not_enabled_without_italian_profile() {
         let mut errors = Vec::new();
         validate_tax_category(Some("B"), Some("0"), Some("VAT"), "test", true, &mut errors);
-        assert!(errors.iter().any(|error| error.contains("неподдерживаемая VAT-категория: B")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("неподдерживаемая VAT-категория: B"))
+        );
     }
 
     #[test]
