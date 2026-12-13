@@ -5019,18 +5019,20 @@ mod tests {
                 <cbc:ID>ATT-2</cbc:ID>
                 <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="PROOF.PDF" mimeCode="application/pdf">Qg==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
             </cac:AdditionalDocumentReference>"#;
-        let credit_note = base.replace("</ubl:CreditNote>", &format!("{attachments}</ubl:CreditNote>"));
+        let credit_note = base.replace(
+            "</ubl:CreditNote>",
+            &format!("{attachments}</ubl:CreditNote>"),
+        );
         let errors = validate(&credit_note).unwrap();
         assert!(
             errors.iter().any(|error| error.starts_with("DE-R-022:")),
             "DE-R-022 must apply to German domestic credit notes: {errors:?}"
         );
 
-        let non_german = peppol_invoice_with_endpoint_ids(true, true)
-            .replace(
-                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
-                "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
-            );
+        let non_german = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+        );
         let xml = non_german.replace("</Invoice>", &format!("{attachments}</Invoice>"));
         let errors = validate(&xml).unwrap();
         assert!(
