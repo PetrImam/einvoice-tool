@@ -886,7 +886,8 @@ fn validate_peppol_icelandic_rules(
                 });
             if !buyer_has_kennitala {
                 errors.push(
-                    "IS-R-004: við íslenskan kaupanda þarf að fylgja kennitala með schemeID=0196".to_string(),
+                    "IS-R-004: við íslenskan kaupanda þarf að fylgja kennitala með schemeID=0196"
+                        .to_string(),
                 );
             }
 
@@ -895,7 +896,8 @@ fn validate_peppol_icelandic_rules(
                 child(address, "StreetName").is_some() && child(address, "PostalZone").is_some()
             }) {
                 errors.push(
-                    "IS-R-005: heimilisfang íslensks kaupanda þarf StreetName og PostalZone".to_string(),
+                    "IS-R-005: heimilisfang íslensks kaupanda þarf StreetName og PostalZone"
+                        .to_string(),
                 );
             }
         }
