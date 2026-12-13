@@ -9301,6 +9301,10 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
                 "<cbc:CityName>Amsterdam</cbc:CityName>\n        <cbc:PostalZone>1012</cbc:PostalZone>\n      <cac:Country><cbc:IdentificationCode>NL</cbc:IdentificationCode></cac:Country>",
             );
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.errors().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-030" | "DE-R-031"))));
+        assert!(
+            !report
+                .errors()
+                .any(|issue| matches!(issue.code.as_deref(), Some("DE-R-030" | "DE-R-031")))
+        );
     }
 }
