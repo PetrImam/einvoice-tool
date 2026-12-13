@@ -3008,7 +3008,30 @@ fn validate_peppol_german_party_address_rules(
         }
     }
 
-    let _ = root;
+    // DE-R-010/011 apply only when the optional Deliver-to Address (BG-15)
+    // exists. The Schematron context is the Address element itself, so a
+    // missing Delivery, DeliveryLocation, or Address group does not trigger
+    // either rule. Both assertions require non-empty normalized text.
+    for delivery in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "Delivery"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let Some(location) = child(delivery, "DeliveryLocation") else {
+            continue;
+        };
+        let Some(address) = child(location, "Address") else {
+            continue;
+        };
+        for (element, code, label) in [
+            ("CityName", "DE-R-010", "город доставки (BT-77)"),
+            ("PostalZone", "DE-R-011", "почтовый индекс доставки (BT-78)"),
+        ] {
+            if !has_text(address, &[element]) {
+                errors.push(format!("{code}: требуется {label}"));
+            }
+        }
+    }
 }
 
 fn validate_document(root: Node) -> Vec<String> {
@@ -4030,6 +4053,113 @@ mod tests {
         assert!(
             !errors.iter().any(|error| error.starts_with("DE-R-")),
             "national Peppol rules must not run for XRechnung: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_010_to_r_011_validate_delivered_invoice_address() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let delivery = r#"<cac:Delivery>
+            <cac:DeliveryLocation>
+                <cac:Address>
+                    <cbc:StreetName>Delivery Street 1</cbc:StreetName>
+                    <cbc:CityName>Berlin Delivery</cbc:CityName>
+                    <cbc:PostalZone>10117</cbc:PostalZone>
+                </cac:Address>
+            </cac:DeliveryLocation>
+        </cac:Delivery>"#;
+        let complete = base.replace("</Invoice>", &format!("{delivery}</Invoice>"));
+        let errors = validate(&complete).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
+            }),
+            "a complete German domestic delivery address must pass DE-R-010/011: {errors:?}"
+        );
+
+        let missing_city = complete.replace(
+            "<cbc:CityName>Berlin Delivery</cbc:CityName>",
+            "<cbc:CityName> </cbc:CityName>",
+        );
+        let errors = validate(&missing_city).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-010:")),
+            "DE-R-010 must reject an empty delivery city: {errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-011:")),
+            "a supplied delivery postal code must satisfy DE-R-011: {errors:?}"
+        );
+
+        let missing_postal = complete.replace(
+            "<cbc:PostalZone>10117</cbc:PostalZone>",
+            "<cbc:PostalZone/>",
+        );
+        let errors = validate(&missing_postal).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-011:")),
+            "DE-R-011 must reject a missing delivery postal code: {errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-010:")),
+            "a supplied delivery city must satisfy DE-R-010: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_010_to_r_011_apply_to_credit_notes_and_only_when_address_exists() {
+        let base = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let delivery_without_address = base.replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery><cac:DeliveryLocation/></cac:Delivery></ubl:CreditNote>",
+        );
+        let errors = validate(&delivery_without_address).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
+            }),
+            "DeliveryLocation without Address is outside both rule contexts: {errors:?}"
+        );
+
+        let delivery = r#"<cac:Delivery>
+            <cac:DeliveryLocation>
+                <cac:Address>
+                    <cbc:StreetName>Credit delivery street</cbc:StreetName>
+                    <cbc:CityName/>
+                    <cbc:PostalZone>10117</cbc:PostalZone>
+                </cac:Address>
+            </cac:DeliveryLocation>
+        </cac:Delivery>"#;
+        let xml = base.replace("</ubl:CreditNote>", &format!("{delivery}</ubl:CreditNote>"));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-010:")),
+            "DE-R-010 must apply to German domestic CreditNote: {errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-011:")),
+            "a supplied delivery postal code must satisfy DE-R-011: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_010_to_r_011_do_not_apply_outside_german_domestic_context() {
+        let base = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+        );
+        let delivery = r#"<cac:Delivery>
+            <cac:DeliveryLocation>
+                <cac:Address><cbc:StreetName>Rue de Test</cbc:StreetName></cac:Address>
+            </cac:DeliveryLocation>
+        </cac:Delivery>"#;
+        let xml = base.replace("</Invoice>", &format!("{delivery}</Invoice>"));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
+            }),
+            "non-German postal countries must not trigger DE-R-010/011: {errors:?}"
         );
     }
 
