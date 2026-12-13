@@ -3681,13 +3681,16 @@ mod kosit_official_fixtures_tests {
 
     #[test]
     fn detailed_report_emits_br_dex_02_as_warning_for_subline_mismatch() {
-        let xml = EXTENSION_04_01.replace(
+        let xml = EXTENSION_04_01.replacen(
             "<cbc:LineExtensionAmount currencyID=\"EUR\">335.79</cbc:LineExtensionAmount>",
             "<cbc:LineExtensionAmount currencyID=\"EUR\">335.80</cbc:LineExtensionAmount>",
+            1,
         );
         assert_ne!(xml, EXTENSION_04_01, "fixture mutation must match exactly");
 
         let report = validate_detailed(&xml).unwrap();
+        assert!(report.is_valid(), "BR-DEX-02 is non-blocking: {:#?}", report.issues);
+        assert_eq!(report.error_count(), 0);
         let warnings: Vec<&ValidationIssue> = report
             .warnings()
             .filter(|warning| warning.code.as_deref() == Some("BR-DEX-02"))
