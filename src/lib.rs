@@ -14276,7 +14276,6 @@ mod peppol_norwegian_rule_tests {
     }
 }
 
-
 #[cfg(test)]
 mod peppol_common_rule_tests {
     use super::*;
