@@ -13264,7 +13264,10 @@ mod peppol_swedish_rule_tests {
         let document = parse_document(&plusgiro).unwrap();
         let root = document.root_element();
         let payment_means = find_path(root, &["PaymentMeans"]).unwrap();
-        assert_eq!(optional_text(payment_means, &["PaymentMeansCode"]).as_deref(), Some("30"));
+        assert_eq!(
+            optional_text(payment_means, &["PaymentMeansCode"]).as_deref(),
+            Some("30")
+        );
         assert_eq!(
             optional_text(
                 payment_means,
@@ -13279,7 +13282,9 @@ mod peppol_swedish_rule_tests {
         );
         let warnings = collect_peppol_billing_reference_warnings(root);
         assert!(
-            warnings.iter().any(|issue| issue.code.as_deref() == Some("SE-R-007")),
+            warnings
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("SE-R-007")),
             "Swedish payment warnings: {warnings:?}"
         );
         let report = validate_detailed(&plusgiro).unwrap();
