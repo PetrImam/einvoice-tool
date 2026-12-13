@@ -14067,6 +14067,7 @@ mod peppol_norwegian_rule_tests {
                 "<cac:PostalAddress>",
                 "<cac:PostalAddress><cac:Country><cbc:IdentificationCode>NO</cbc:IdentificationCode></cac:Country>",
             );
+        assert!(!no_vat_group.contains("NO745707327MVA"));
         let report = validate_detailed(&no_vat_group).unwrap();
         assert!(!has_error(&report, "NO-R-001"), "{report:?}");
     }
@@ -14076,7 +14077,6 @@ mod peppol_norwegian_rule_tests {
         for xml in [norwegian_peppol_invoice(), norwegian_peppol_credit_note()] {
             let report = validate_detailed(&xml).unwrap();
             assert!(has_warning(&report, "NO-R-002"), "{report:?}");
-            assert!(!has_error(&report, "NO-R-002"), "{report:?}");
             assert!(!has_error(&report, "NO-R-002"), "{report:?}");
         }
     }
