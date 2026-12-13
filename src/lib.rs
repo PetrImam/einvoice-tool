@@ -4145,7 +4145,11 @@ mod tests {
         let base = peppol_invoice_with_endpoint_ids(true, true);
         let missing_rate = base
             .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>")
-            .replacen("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent> </cbc:Percent>", 1);
+            .replacen(
+                "<cbc:Percent>19</cbc:Percent>",
+                "<cbc:Percent> </cbc:Percent>",
+                1,
+            );
         let errors = validate(&missing_rate).unwrap();
         assert!(
             errors.iter().any(|error| error.starts_with("DE-R-014:")),
@@ -4164,8 +4168,11 @@ mod tests {
             "DE-R-014 must not apply outside DE/DE postal context: {errors:?}"
         );
 
-        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replacen("<cbc:Percent>7</cbc:Percent>", "<cbc:Percent/>", 1);
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replacen(
+            "<cbc:Percent>7</cbc:Percent>",
+            "<cbc:Percent/>",
+            1,
+        );
         let errors = validate(&credit_note).unwrap();
         assert!(
             errors.iter().any(|error| error.starts_with("DE-R-014:")),
@@ -4258,19 +4265,26 @@ mod tests {
 
     #[test]
     fn peppol_de_r_017_is_a_non_blocking_warning_for_unlisted_german_type_codes() {
-        let invoice = peppol_invoice_with_countries("999", "DE123456789", "DE987654321", "DE", "DE");
+        let invoice =
+            peppol_invoice_with_countries("999", "DE123456789", "DE987654321", "DE", "DE");
         let report = validate_detailed(&invoice).unwrap();
         assert!(
-            report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-017")),
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-017")),
             "unlisted German invoice type code must produce DE-R-017 warning"
         );
         assert!(
-            report.errors().all(|issue| issue.code.as_deref() != Some("DE-R-017")),
+            report
+                .errors()
+                .all(|issue| issue.code.as_deref() != Some("DE-R-017")),
             "DE-R-017 must never be a blocking error"
         );
 
-        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace("<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>", "<cbc:CreditNoteTypeCode>999</cbc:CreditNoteTypeCode>");
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "<cbc:CreditNoteTypeCode>999</cbc:CreditNoteTypeCode>",
+        );
         let report = validate_detailed(&credit_note).unwrap();
         assert!(
             report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-017")),
@@ -4284,7 +4298,9 @@ mod tests {
         let allowed = peppol_invoice_with_endpoint_ids(true, true);
         let report = validate_detailed(&allowed).unwrap();
         assert!(
-            report.warnings().all(|issue| issue.code.as_deref() != Some("DE-R-017")),
+            report
+                .warnings()
+                .all(|issue| issue.code.as_deref() != Some("DE-R-017")),
             "allowed German type code 380 must not warn"
         );
 
