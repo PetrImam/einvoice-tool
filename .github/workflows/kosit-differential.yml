@@ -27,9 +27,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .kosit kosit-config kosit-reports
-          curl --fail --location --retry 3 --retry-all-errors \
-            https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
-            --output .kosit/validator-1.6.3-standalone.jar
+          # Prefer Maven Central's canonical endpoint. repo1.maven.org is an
+          # alias that can independently rate-limit GitHub-hosted runners.
+          # Keep the artifact version pinned and retry transient network errors.
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+            --retry-max-time 120 --connect-timeout 20 --max-time 180 \
+            https://repo.maven.apache.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
+            --output .kosit/validator-1.6.3-standalone.jar \
+            || curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+              --retry-max-time 120 --connect-timeout 20 --max-time 180 \
+              https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
+              --output .kosit/validator-1.6.3-standalone.jar
           curl --fail --location --retry 3 --retry-all-errors \
             https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip \
             --output .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip
