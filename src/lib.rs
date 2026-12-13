@@ -5728,7 +5728,6 @@ fn is_valid_luxembourg_vat(value: &str) -> bool {
     base % 89 == check_digits
 }
 
-
 // PEPPOL-COMMON-R059: Luxembourg Register of Legal Persons (Matricule).
 // The official Schematron applies this to EndpointID, PartyIdentification/ID,
 // and any CompanyID carrying schemeID 0240 in Invoice and CreditNote.
@@ -5863,7 +5862,10 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
     // R059 uses the document-wide Schematron context. In particular,
     // CompanyID is checked wherever it occurs with schemeID=0240; the rule
     // is not restricted to the legal-entity or VAT tax-scheme branch.
-    for identifier in root.descendants().filter(|node| is_peppol_r059_identifier(*node)) {
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r059_identifier(*node))
+    {
         let value = normalize_xml_space(&xml_node_string_value(identifier));
         if !is_valid_luxembourg_matricule(&value) {
             warnings.push(ValidationIssue {
@@ -14412,7 +14414,10 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert_eq!(
-            report.warnings().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R059")).count(),
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R059"))
+                .count(),
             4,
             "EndpointID, PartyIdentification/ID, and both CompanyID occurrences must be checked"
         );
@@ -14437,7 +14442,10 @@ mod peppol_common_rule_tests {
             buyer_close,
             "<cac:PartyIdentification><cbc:ID schemeID=\"0240\">19912345673</cbc:ID></cac:PartyIdentification>",
         );
-        assert!(has_r059_warning(&invoice), "buyer identifier must be checked");
+        assert!(
+            has_r059_warning(&invoice),
+            "buyer identifier must be checked"
+        );
 
         let credit_note = peppol_credit_note().replace(
             "</cac:Party>",
