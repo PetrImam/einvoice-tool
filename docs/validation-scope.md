@@ -316,6 +316,10 @@ and CreditNote when both postal-address country codes are DE:
 - DE-R-020 emits a non-blocking warning when a German domestic Peppol UBL Invoice/CreditNote uses PaymentMeansCode 59 and PaymentMandate/PayerFinancialAccount/ID (BT-91) is missing or fails the published IBAN validation.
 - DE-R-022 rejects duplicate filenames among embedded supporting documents on German domestic Peppol UBL Invoices/CreditNotes, comparing filenames without case sensitivity. The 2026-Q4 rule prose says case-insensitive, but its published XPath uses case-sensitive string equality without explicit case folding; this implementation follows the prose requirement. External references without EmbeddedDocumentBinaryObject filenames do not participate.
 - DE-R-023-1/2, DE-R-024-1/2, and DE-R-025-1/2 enforce German domestic Peppol UBL payment-group combinations per `cac:PaymentMeans`: codes 30/58 require `PayeeFinancialAccount` and prohibit `CardAccount`/`PaymentMandate`; 48/54/55 require `CardAccount` and prohibit `PayeeFinancialAccount`/`PaymentMandate`; 59 requires `PaymentMandate` and prohibits `PayeeFinancialAccount`/`CardAccount`. Invoice and CreditNote are covered; BT-81 outer XML whitespace is normalized.
+- DE-R-027 emits a non-blocking warning when the seller contact telephone (BT-42) does not match the published minimum-three-digit expression after XML whitespace normalization.
+- DE-R-028 emits a non-blocking warning when the seller contact email (BT-43) does not match the exact published Peppol email expression after XML whitespace normalization.
+- DE-R-030 requires a PartyIdentification/ID with `schemeID="SEPA"` on the seller Party or PayeeParty whenever any direct-debit PaymentMandate (BG-19) is present. The published XPath checks element presence.
+- DE-R-031 requires PaymentMandate/PayerFinancialAccount/ID whenever any direct-debit PaymentMandate (BG-19) is present. The published XPath checks element presence, not non-empty text.
 - DE-R-018 validates Skonto entries in the first `cbc:Note` of each
   `cac:PaymentTerms` group. Each entry must use the exact uppercase format
   `#SKONTO#TAGE=N#PROZENT=N.NN#` with optional
