@@ -520,10 +520,10 @@ fn validate_peppol_invoice_type_country_restrictions(
         return;
     }
 
-    let supplier_country = find_path(root, &["AccountingSupplierParty", "Party"])
-        .and_then(party_vat_country_prefix);
-    let customer_country = find_path(root, &["AccountingCustomerParty", "Party"])
-        .and_then(party_vat_country_prefix);
+    let supplier_country =
+        find_path(root, &["AccountingSupplierParty", "Party"]).and_then(party_vat_country_prefix);
+    let customer_country =
+        find_path(root, &["AccountingCustomerParty", "Party"]).and_then(party_vat_country_prefix);
 
     let allowed = match code {
         "326" | "389" => {
