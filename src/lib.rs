@@ -4949,6 +4949,7 @@ mod tests {
         let payment = r#"<cac:PaymentMeans>
             <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>
             <cac:PaymentMandate>
+                <cbc:ID>MANDATE-001</cbc:ID>
                 <cac:PayerFinancialAccount><cbc:ID>DE00370400440532013000</cbc:ID></cac:PayerFinancialAccount>
             </cac:PaymentMandate>
         </cac:PaymentMeans>"#;
