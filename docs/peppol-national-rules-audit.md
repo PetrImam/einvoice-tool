@@ -123,7 +123,10 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | GR-R-001-1–GR-R-001-4, GR-R-001-6–GR-R-001-7 | Fatal | Implemented: Greek sender Invoice/CreditNote ID must have six pipe-separated segments; segment 1 is a valid TIN matching supplier or tax representative VAT ID, segment 2 matches IssueDate, segment 3 is an XPath-compatible non-negative integer, and segments 5/6 are non-empty. GR-R-001-5 was removed in the November 2026 release and is not a target. |
 | GR-R-002 | Fatal | Implemented: Greek sender PartyName/Name must have non-zero raw string length on Invoice/CreditNote. Whitespace-only text passes because the published XPath does not normalize-space this field. |
 | GR-R-003 | Fatal | Implemented: each existing supplier PartyTaxScheme/CompanyID under a VAT TaxScheme must start exactly with EL and pass the published Greek TIN checksum. The rule does not itself require a VAT CompanyID to exist; TaxScheme ID is normalized before filtering. |
-| GR-R-002–GR-R-006 | Fatal | Not implemented: supplier registered name, Greek VAT/TIN, MARK number, buyer name and conditional buyer VAT. |
+| GR-R-004-1 | Fatal | Implemented: exactly one root AdditionalDocumentReference with DocumentDescription exactly `##M.AR.K##`; applies to Peppol UBL Invoice/CreditNote when the seller is a Greek sender and seller postal country is exactly GR. |
+| GR-R-004-2 | Fatal | Implemented: for each matching MARK reference that has an ID, the ID must match the published non-end-anchored regex `^[1-9]([0-9]*)`; thus the implementation intentionally mirrors the XPath prefix-match behavior. |
+| GR-R-005 | Fatal | Implemented: Greek sender requires buyer PartyName/Name with non-zero raw string length; whitespace-only values pass, matching the published XPath. |
+| GR-R-006 | Fatal | Implemented: when both country variables resolve to Greece, buyer must have exactly one VAT PartyTaxScheme CompanyID, prefixed EL and passing the published Greek TIN checksum. |
 | GR-R-008-2–GR-R-008-3 | Fatal | Not implemented: invoice URL cardinality and URI presence. |
 | GR-R-009–GR-R-010 | Fatal | Not implemented: Greek electronic-address TIN checks. |
 | GR-S-008-1, GR-S-011 | Warning | Not implemented: recommended invoice URL and seller tax registration number. |
