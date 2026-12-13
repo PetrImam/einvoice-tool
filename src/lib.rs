@@ -12470,8 +12470,10 @@ mod peppol_icelandic_rule_tests {
         let report = validate_detailed(&due_date).unwrap();
         assert!(!has_error(&report, "IS-R-009"));
 
-        let empty_but_present_due_date =
-            with_due_date(with_eindagi(icelandic_peppol_invoice(), Some("2024-03-02")), "");
+        let empty_but_present_due_date = with_due_date(
+            with_eindagi(icelandic_peppol_invoice(), Some("2024-03-02")),
+            "",
+        );
         let report = validate_detailed(&empty_but_present_due_date).unwrap();
         assert!(!has_error(&report, "IS-R-009"));
 
