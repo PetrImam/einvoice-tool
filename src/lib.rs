@@ -2929,23 +2929,18 @@ mod xrechnung_mandatory_fields_tests {
     }
 }
 
-
 #[cfg(test)]
 mod kosit_official_fixtures_tests {
     use super::*;
 
-    const STANDARD_01_01: &str =
-        include_str!("../tests/fixtures/kosit/01.01a-INVOICE_ubl.xml");
-    const EXTENSION_04_01: &str =
-        include_str!("../tests/fixtures/kosit/04.01a-INVOICE_ubl.xml");
-    const EXTENSION_04_02: &str =
-        include_str!("../tests/fixtures/kosit/04.02a-INVOICE_ubl.xml");
-    const EXTENSION_05_01: &str =
-        include_str!("../tests/fixtures/kosit/05.01a-INVOICE_ubl.xml");
+    const STANDARD_01_01: &str = include_str!("../tests/fixtures/kosit/01.01a-INVOICE_ubl.xml");
+    const EXTENSION_04_01: &str = include_str!("../tests/fixtures/kosit/04.01a-INVOICE_ubl.xml");
+    const EXTENSION_04_02: &str = include_str!("../tests/fixtures/kosit/04.02a-INVOICE_ubl.xml");
+    const EXTENSION_05_01: &str = include_str!("../tests/fixtures/kosit/05.01a-INVOICE_ubl.xml");
 
     fn assert_official_fixture_is_accepted(name: &str, xml: &str) {
-        let errors = validate(xml)
-            .unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
+        let errors =
+            validate(xml).unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
         assert!(
             errors.is_empty(),
             "{name}: official positive KoSIT fixture was rejected:\\n{}",
