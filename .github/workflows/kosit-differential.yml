@@ -66,10 +66,10 @@ jobs:
 
           cat "$output_file"
 
-          # KoSIT returns exit code 3 when at least one document is rejected.
-          # That is expected here, but only with the exact outcomes below.
-          if [ "$validator_status" -ne 3 ]; then
-            echo "::error::Unexpected KoSIT exit code: $validator_status (expected 3)"
+          # KoSIT returns the number of rejected documents as its exit code.
+          # Four derived negative fixtures are expected to be rejected.
+          if [ "$validator_status" -ne 4 ]; then
+            echo "::error::Unexpected KoSIT exit code: $validator_status (expected 4)"
             exit 1
           fi
 
