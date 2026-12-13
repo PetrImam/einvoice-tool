@@ -40,6 +40,7 @@ changes are grouped under `Unreleased`. The project is currently version
 - Peppol BR-48 requires a VAT rate in each VAT TaxSubtotal, except for category O, on Invoice and CreditNote.
 - Peppol BR-S-10/BR-Z-10 prohibit VAT exemption reasons for standard/zero-rated VAT breakdowns; BR-E-10, BR-AE-10, BR-IC-10, BR-G-10, and BR-O-10 require exemption reasons for the corresponding categories.
 - Peppol P0104-P0111 validate the specified VATEX-EU reason-code to VAT-category mappings on Invoice and CreditNote VAT breakdowns.
+- Peppol BR-CL-22 validates VAT exemption reason codes against the exact November 2026 CEF VATEX list, including EU, French, and Spanish codes, on Invoice and CreditNote VAT breakdowns.
 - Peppol PEPPOL-EN16931-R051/R053/R054/R055 checks for currencyID usage,
   tax-total cardinality, and consistent VAT amount signs on UBL Invoice and
   UBL CreditNote.
