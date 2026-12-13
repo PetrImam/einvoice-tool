@@ -3990,7 +3990,9 @@ mod tests {
             "DE-R-007", "DE-R-008", "DE-R-009",
         ] {
             assert!(
-                errors.iter().any(|error| error.starts_with(&format!("{code}:"))),
+                errors
+                    .iter()
+                    .any(|error| error.starts_with(&format!("{code}:"))),
                 "expected {code} for German domestic credit note: {errors:?}"
             );
         }
