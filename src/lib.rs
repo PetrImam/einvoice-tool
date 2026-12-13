@@ -8244,6 +8244,16 @@ mod xrechnung_conditional_fields_tests {
 
     const VALID_XRECHNUNG: &str = include_str!("../test.xml");
 
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn german_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
+
     #[test]
     fn delivery_address_requires_city_and_postcode() {
         let xml = VALID_XRECHNUNG.replace(
@@ -9345,6 +9355,51 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
             report
                 .errors()
                 .any(|issue| issue.code.as_deref() == Some("DE-R-031"))
+        );
+    }
+
+    #[test]
+    fn de_r_030_and_r_031_apply_to_german_credit_notes() {
+        let base = german_peppol_credit_note();
+        let payment = r#"<cac:PaymentMeans>
+            <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>
+            <cac:PaymentMandate><cbc:ID>MANDATE-CN-001</cbc:ID></cac:PaymentMandate>
+        </cac:PaymentMeans>"#;
+        let xml = base.replace("</ubl:CreditNote>", &format!("{payment}</ubl:CreditNote>"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-030"))
+        );
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-031"))
+        );
+    }
+
+    #[test]
+    fn de_r_027_and_r_028_warn_on_german_credit_notes() {
+        let xml = german_peppol_credit_note()
+            .replace(
+                "<cbc:Telephone>+49 1234-5678</cbc:Telephone>",
+                "<cbc:Telephone>12</cbc:Telephone>",
+            )
+            .replace(
+                "<cbc:ElectronicMail>seller@email.de</cbc:ElectronicMail>",
+                "<cbc:ElectronicMail>seller@@email.de</cbc:ElectronicMail>",
+            );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-027"))
+        );
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-028"))
         );
     }
 
