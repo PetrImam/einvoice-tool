@@ -182,14 +182,16 @@ The detailed API emits the following non-blocking recommendations:
 - DE-R-026: Peppol UBL Invoice or CreditNote, type code 384, with German
   seller and buyer postal countries, without a preceding invoice reference
   (BG-3).
-- SK-R-001: Peppol UBL Invoice or CreditNote, type code 384, with Slovak
-  seller and buyer postal countries, without a preceding invoice reference
-  (BG-3).
+- SK-R-001: Peppol UBL Invoice only, type code 384, when the seller and buyer
+  country variables both resolve to SK using VAT-prefix-first fallback
+  semantics, without a root-level BillingReference (BG-3).
 
 The Peppol country rules are warnings in the November 2026 release and are
-not blocking validation errors. The checks use postal-address country codes
-for both parties and require a root-level BillingReference containing an
-InvoiceDocumentReference. Warnings do not make a report invalid and do not
+not blocking validation errors. DE-R-026 uses both parties' postal-address
+countries and requires a BillingReference/InvoiceDocumentReference pair.
+SK-R-001 applies only to Invoice and uses seller VAT prefix, then tax
+representative VAT prefix, then seller postal country; buyer VAT prefix, then
+buyer postal country. Its test requires a root-level BillingReference. Warnings do not make a report invalid and do not
 cause the CLI to return exit code 1. Other recommendation-level and warning
 rules are not yet implemented.
 
