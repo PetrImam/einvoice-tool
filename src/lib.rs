@@ -695,15 +695,47 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         if let Some(category) = child(allowance_charge, "TaxCategory") {
             validate_tax_category_node(
                 category,
-                &format!("AllowanceCharge {} TaxCategory", i + 1),
+                &format!("Document AllowanceCharge {} TaxCategory", i + 1),
                 true,
                 &mut errors,
             );
         } else {
             errors.push(format!(
-                "AllowanceCharge {}: отсутствует TaxCategory",
+                "Document AllowanceCharge {}: отсутствует TaxCategory",
                 i + 1
             ));
+        }
+    }
+
+    // VAT category checks on invoice-line allowances and charges (BT-140/141, BT-145/146).
+    for (line_index, line) in lines.iter().enumerate() {
+        for (charge_index, allowance_charge) in line
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "AllowanceCharge"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .enumerate()
+        {
+            if let Some(category) = child(allowance_charge, "TaxCategory") {
+                validate_tax_category_node(
+                    category,
+                    &format!(
+                        "InvoiceLine {} AllowanceCharge {} TaxCategory",
+                        line_index + 1,
+                        charge_index + 1
+                    ),
+                    true,
+                    &mut errors,
+                );
+            } else {
+                errors.push(format!(
+                    "InvoiceLine {} AllowanceCharge {}: отсутствует TaxCategory",
+                    line_index + 1,
+                    charge_index + 1
+                ));
+            }
         }
     }
 
@@ -1417,6 +1449,16 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("AllowanceCharge 1: отсутствует TaxCategory")));
+    }
+
+    #[test]
+    fn invoice_line_allowance_charge_requires_vat_category() {
+        let xml = VALID.replace(
+            "</cac:InvoiceLine>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge></cac:InvoiceLine>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("InvoiceLine 1 AllowanceCharge 1: отсутствует TaxCategory")));
     }
 
     #[test]
