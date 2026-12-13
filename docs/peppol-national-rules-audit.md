@@ -106,8 +106,11 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | DK-R-004 | Fatal | Implemented: for every document-, line-, or price-level AllowanceCharge in DK/DK Invoice/CreditNote, ReasonCode=ZZZ requires either a four-character numeric reason in the 0–9999 range after XML normalize-space, or a reason containing # that neither starts nor ends with #. |
 | DK-R-005 | Fatal | Implemented: every Invoice PaymentMeans in DK/DK context must use one of 1, 10, 31, 42, 48, 49, 50, 58, 59, 93, or 97. The official rule context is Invoice-only. |
 | DK-R-006 | Fatal | Implemented: for DK/DK Invoice PaymentMeans code 31 or 42, both PayeeFinancialAccount/ID and PayeeFinancialAccount/FinancialInstitutionBranch/ID must be non-empty after XML normalize-space. |
-| DK-R-007 | Fatal | Partial overlap only: generic R-061 checks PaymentMandate/ID for codes 49/59, but DK-R-007 also requires PayerFinancialAccount/ID and has a narrower national context. |
-| DK-R-008–DK-R-011 | Fatal | Not implemented: Danish Giro/FIK PaymentID and account formatting. |
+| DK-R-007 | Fatal | Implemented: for DK/DK Invoice PaymentMeansCode 49, requires non-empty PaymentMandate/ID and PaymentMandate/PayerFinancialAccount/ID. This is narrower than generic R-061 and includes the additional payer-account requirement. |
+| DK-R-008 | Fatal | Implemented: for DK/DK Invoice code 50, PaymentID must start with 01#, 04#, or 15#, and PayeeFinancialAccount/ID must be 7–8 ASCII digits. |
+| DK-R-009 | Fatal | Implemented: for DK/DK Invoice code 50, PaymentID with 04# or 15# prefix must be exactly 19 characters. |
+| DK-R-010 | Fatal | Implemented: for DK/DK Invoice code 93, PaymentID must start with 71#, 73#, or 75#, and PayeeFinancialAccount/ID must be exactly 8 characters. |
+| DK-R-011 | Fatal | Implemented: for DK/DK Invoice code 93, PaymentID with 71# or 75# prefix must be 18 or 19 characters. |
 | DK-R-013–DK-R-014 | Fatal | Not implemented: schemeID requirements for PartyIdentification and supplier CompanyID. |
 | DK-R-016 | Fatal | Not implemented: Danish CreditNote PayableAmount must not be negative. |
 | DK-R-017 | Fatal | Not implemented: buyer legal-entity CompanyID schemeID 0184 in Danish domestic context. |
@@ -161,7 +164,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-006 are also implemented. Remaining Denmark rules, plus Greece, Iceland, Italy, Netherlands, and Norway, require separate country-focused work.
+5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-011 are also implemented. Remaining Denmark rules, plus Greece, Iceland, Italy, Netherlands, and Norway, require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
