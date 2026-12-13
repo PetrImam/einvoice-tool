@@ -14715,7 +14715,9 @@ mod peppol_common_rule_tests {
         );
 
         let mut unrelated_scheme = peppol_invoice();
-        let seller_close = unrelated_scheme.find("</cac:Party>").expect("seller Party exists");
+        let seller_close = unrelated_scheme
+            .find("</cac:Party>")
+            .expect("seller Party exists");
         unrelated_scheme.insert_str(
             seller_close,
             "<cbc:EndpointID schemeID=\"0209\">0123456750</cbc:EndpointID>",
@@ -14730,7 +14732,9 @@ mod peppol_common_rule_tests {
         );
 
         let mut unrelated_context = peppol_invoice();
-        let seller_close = unrelated_context.find("</cac:Party>").expect("seller Party exists");
+        let seller_close = unrelated_context
+            .find("</cac:Party>")
+            .expect("seller Party exists");
         unrelated_context.insert_str(
             seller_close,
             "<cbc:ID schemeID=\"0208\">0123456750</cbc:ID>",
