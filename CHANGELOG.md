@@ -28,6 +28,9 @@ changes are grouped under `Unreleased`. The project is currently version
   paired base/percentage, and boolean ChargeIndicator checks on document and
   line level; R044/R046 validate price-level discounts for Invoice and
   CreditNote, including the official R040 0.02 tolerance.
+- Peppol PEPPOL-EN16931-R051/R053/R054/R055 checks for currencyID usage,
+  tax-total cardinality, and consistent VAT amount signs on UBL Invoice and
+  UBL CreditNote.
 - VAT category/rate checks, VAT breakdown calculations, taxable-base
   reconciliation, and checked monetary arithmetic.
 - Selected XRechnung Standard and Extension business rules, including
