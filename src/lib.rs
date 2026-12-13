@@ -4886,7 +4886,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                         .as_deref()
                         == Some("VAT")
             })
-            .filter_map(|tax_scheme| child(*tax_scheme, "CompanyID"))
+            .filter_map(|tax_scheme| child(tax_scheme, "CompanyID"))
             .map(xml_node_string_value)
             .collect();
         let seller_vat_is_valid = seller_vat_company_ids.len() == 1
