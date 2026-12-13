@@ -400,6 +400,7 @@ fn validate_peppol_tax_currency_rules(
     root: Node,
     profile: &ProfileDetection,
     tax_currency: Option<&str>,
+    tax_currency_present: bool,
     document_currency: Option<&str>,
     errors: &mut Vec<String>,
 ) {
@@ -432,7 +433,7 @@ fn validate_peppol_tax_currency_rules(
     }
 
     // PEPPOL-EN16931-R054
-    let expected_without_subtotals = usize::from(tax_currency.is_some());
+    let expected_without_subtotals = usize::from(tax_currency_present);
     if without_subtotals != expected_without_subtotals {
         errors.push(format!(
             "PEPPOL-EN16931-R054: TaxTotal без TaxSubtotal должно быть {expected_without_subtotals}; найдено {without_subtotals}"
@@ -2291,6 +2292,7 @@ fn validate_document(root: Node) -> Vec<String> {
         root,
         &profile,
         tax_currency,
+        tax_currency_node.is_some(),
         document_currency,
         &mut errors,
     );
