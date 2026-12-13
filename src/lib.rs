@@ -18,6 +18,15 @@ fn expected_namespace(name: &str) -> &'static str {
         | "PaymentMeans"
         | "PartyTaxScheme"
         | "TaxRepresentativeParty"
+        | "Delivery"
+        | "DeliveryLocation"
+        | "Address"
+        | "PaymentMandate"
+        | "PayeeFinancialAccount"
+        | "PayerFinancialAccount"
+        | "CardAccount"
+        | "PartyIdentification"
+        | "PayeeParty"
         | "Item"
         | "ClassifiedTaxCategory"
         | "AllowanceCharge"
@@ -714,6 +723,149 @@ fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_xrechnung_conditional_fields(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(
+            ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension
+        )
+    ) {
+        return;
+    }
+
+    // BR-DE-10 / BR-DE-11: city and post code are required when a delivery address is supplied.
+    let deliveries: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "Delivery"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+    for (index, delivery) in deliveries.iter().enumerate() {
+        let address = find_path(*delivery, &["DeliveryLocation", "Address"]);
+        if let Some(address) = address {
+            if !has_text(address, &["CityName"]) {
+                errors.push(format!(
+                    "BR-DE-10: Delivery {} содержит адрес без Deliver to city (BT-77)",
+                    index + 1
+                ));
+            }
+            if !has_text(address, &["PostalZone"]) {
+                errors.push(format!(
+                    "BR-DE-11: Delivery {} содержит адрес без Deliver to post code (BT-78)",
+                    index + 1
+                ));
+            }
+        }
+    }
+
+    // BR-DE-23..25: payment means code controls which payment group is allowed/required.
+    let payment_instructions: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PaymentMeans"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    for (index, means) in payment_instructions.iter().enumerate() {
+        let context = format!("PaymentMeans {}", index + 1);
+        let code = optional_text(*means, &["PaymentMeansCode"]);
+        let has_transfer = child(*means, "PayeeFinancialAccount").is_some();
+        let has_card = child(*means, "CardAccount").is_some();
+        let has_direct_debit = child(*means, "PaymentMandate").is_some();
+
+        match code.as_deref() {
+            Some("30" | "58") => {
+                if !has_transfer {
+                    errors.push(format!(
+                        "BR-DE-23-a: {context} с кодом {} требует CreditTransfer (BG-17 / PayeeFinancialAccount)",
+                        code.as_deref().unwrap_or_default()
+                    ));
+                }
+                if has_card || has_direct_debit {
+                    errors.push(format!(
+                        "BR-DE-23-b: {context} с кодом {} не должен содержать PaymentCard (BG-18) или DirectDebit (BG-19)",
+                        code.as_deref().unwrap_or_default()
+                    ));
+                }
+            }
+            Some("48" | "54" | "55") => {
+                if !has_card {
+                    errors.push(format!(
+                        "BR-DE-24-a: {context} с кодом {} требует PaymentCardInformation (BG-18 / CardAccount)",
+                        code.as_deref().unwrap_or_default()
+                    ));
+                }
+                if has_transfer || has_direct_debit {
+                    errors.push(format!(
+                        "BR-DE-24-b: {context} с кодом {} не должен содержать CreditTransfer (BG-17) или DirectDebit (BG-19)",
+                        code.as_deref().unwrap_or_default()
+                    ));
+                }
+            }
+            Some("59") => {
+                if !has_direct_debit {
+                    errors.push(format!(
+                        "BR-DE-25-a: {context} с кодом 59 требует DirectDebit (BG-19 / PaymentMandate)"
+                    ));
+                }
+                if has_transfer || has_card {
+                    errors.push(format!(
+                        "BR-DE-25-b: {context} с кодом 59 не должен содержать CreditTransfer (BG-17) или PaymentCard (BG-18)"
+                    ));
+                }
+                if has_direct_debit {
+                    // BR-DE-30: creditor identifier (BT-90) is a PartyIdentification with schemeID=SEPA.
+                    let seller_has_creditor_id = find_path(
+                        root,
+                        &[
+                            "AccountingSupplierParty",
+                            "Party",
+                            "PartyIdentification",
+                        ],
+                    )
+                    .is_some_and(|party_id| {
+                        child(party_id, "ID").is_some_and(|id| {
+                            id.attribute("schemeID") == Some("SEPA")
+                                && id.text().is_some_and(|value| !value.trim().is_empty())
+                        })
+                    });
+                    let payee_has_creditor_id = find_path(root, &["PayeeParty", "Party", "PartyIdentification"])
+                        .is_some_and(|party_id| {
+                            child(party_id, "ID").is_some_and(|id| {
+                                id.attribute("schemeID") == Some("SEPA")
+                                    && id.text().is_some_and(|value| !value.trim().is_empty())
+                            })
+                        });
+                    if !seller_has_creditor_id && !payee_has_creditor_id {
+                        errors.push(
+                            "BR-DE-30: при DirectDebit (BG-19) требуется Bank assigned creditor identifier (BT-90) с schemeID=SEPA у продавца или получателя платежа".to_string(),
+                        );
+                    }
+
+                    // BR-DE-31: debited account identifier (BT-91).
+                    if !has_text(
+                        *means,
+                        &["PaymentMandate", "PayerFinancialAccount", "ID"],
+                    ) {
+                        errors.push(
+                            "BR-DE-31: при DirectDebit (BG-19) требуется Debited account identifier (BT-91)".to_string(),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn validate_xrechnung_mandatory_fields(
     root: Node,
     lines: &[Node],
@@ -942,6 +1094,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         errors.push("Не хватает: хотя бы одной строки счёта (InvoiceLine)".to_string());
     }
     validate_xrechnung_mandatory_fields(root, &lines, &profile, &mut errors);
+    validate_xrechnung_conditional_fields(root, &profile, &mut errors);
     let mut lines_sum: i64 = 0;
     let mut lines_ok = !lines.is_empty();
     for (i, line) in lines.iter().enumerate() {
@@ -2280,6 +2433,152 @@ fn parse_cents_overflow_is_rejected() {
 fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MAX), "92233720368547758.07");
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
+}
+
+#[cfg(test)]
+mod xrechnung_conditional_fields_tests {
+    use super::*;
+
+    const VALID_XRECHNUNG: &str = include_str!("../test.xml");
+
+    fn payment_means(xml: &str) -> String {
+        let start = xml.find("  <cac:PaymentMeans>").unwrap();
+        let end = xml[start..].find("  </cac:PaymentMeans>").unwrap() + start
+            + "  </cac:PaymentMeans>".len();
+        xml[start..end].to_string()
+    }
+
+    #[test]
+    fn delivery_address_requires_city_and_postcode() {
+        let xml = VALID_XRECHNUNG.replace(
+            "  <cac:PaymentMeans>",
+            "  <cac:Delivery><cac:DeliveryLocation><cac:Address><cbc:StreetName>Main Street</cbc:StreetName></cac:Address></cac:DeliveryLocation></cac:Delivery>\n  <cac:PaymentMeans>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-10:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-11:")));
+    }
+
+    #[test]
+    fn delivery_without_address_does_not_trigger_delivery_city_rules() {
+        let xml = VALID_XRECHNUNG.replace(
+            "  <cac:PaymentMeans>",
+            "  <cac:Delivery><cbc:ActualDeliveryDate>2026-12-10</cbc:ActualDeliveryDate></cac:Delivery>\n  <cac:PaymentMeans>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-10:")));
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-11:")));
+    }
+
+    #[test]
+    fn credit_transfer_requires_payee_financial_account() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-23-a:")));
+    }
+
+    #[test]
+    fn credit_transfer_rejects_card_and_direct_debit_groups() {
+        let xml = VALID_XRECHNUNG.replace(
+            "</cac:PayeeFinancialAccount>",
+            "</cac:PayeeFinancialAccount>\n    <cac:CardAccount/>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-23-b:")));
+    }
+
+    #[test]
+    fn card_payment_requires_card_group() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            "<cbc:PaymentMeansCode>48</cbc:PaymentMeansCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-24-a:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-24-b:")));
+    }
+
+    #[test]
+    fn card_payment_with_only_card_group_passes_payment_group_rules() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+                "<cbc:PaymentMeansCode>48</cbc:PaymentMeansCode>",
+            )
+            .replace(
+                "<cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+                "<cac:CardAccount/>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-24-")));
+    }
+
+    #[test]
+    fn direct_debit_requires_mandate_and_identifiers() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-25-a:")));
+    }
+
+    #[test]
+    fn direct_debit_requires_creditor_identifier_and_debited_account() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+            "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>\n    <cac:PayeeFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayeeFinancialAccount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-25-b:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-30:")));
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-31:")));
+    }
+
+    #[test]
+    fn valid_direct_debit_groups_pass() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+                "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>",
+            )
+            .replace(
+                "<cac:PartyTaxScheme>",
+                "<cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification>\n      <cac:PartyTaxScheme>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-25-")));
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-30:")));
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-31:")));
+    }
+
+    #[test]
+    fn direct_debit_rejects_card_group() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+            "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>\n    <cac:CardAccount/>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-25-b:")));
+    }
+
+    #[test]
+    fn conditional_xrechnung_rules_do_not_apply_to_generic_en16931() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017",
+            )
+            .replace(
+                "<cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+                "",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-")));
+    }
 }
 
 #[cfg(test)]
