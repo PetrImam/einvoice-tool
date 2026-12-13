@@ -2988,8 +2988,8 @@ fn validate_peppol_german_domestic_rules(
             })
         })
     {
-        let has_rate = child(subtotal, "TaxCategory")
-            .is_some_and(|category| has_text(category, &["Percent"]));
+        let has_rate =
+            child(subtotal, "TaxCategory").is_some_and(|category| has_text(category, &["Percent"]));
         if !has_rate {
             errors.push(
                 "DE-R-014: для немецкого внутреннего документа требуется ставка НДС в VAT breakdown (BT-119)"
