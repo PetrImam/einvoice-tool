@@ -91,7 +91,10 @@ fn cli_rejects_xml_file_over_the_configured_size_limit() {
         std::process::id()
     ));
     let mut contents = Vec::with_capacity(einvoice_tool::MAX_XML_SIZE_BYTES + 1);
-    contents.extend(std::iter::repeat_n(b' ', einvoice_tool::MAX_XML_SIZE_BYTES + 1));
+    contents.extend(std::iter::repeat_n(
+        b' ',
+        einvoice_tool::MAX_XML_SIZE_BYTES + 1,
+    ));
     fs::write(&path, contents).expect("oversized temporary file should be written");
 
     let output = run_cli(&[path.to_str().unwrap()]);
