@@ -523,10 +523,11 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         .and_then(|n| n.text())
         .map(str::trim);
     validate_duplicate_monetary_elements(root, &mut errors);
-    let tax_currency = find_path(root, &["TaxCurrencyCode"])
-        .and_then(|n| n.text())
+    let tax_currency_node = find_path(root, &["TaxCurrencyCode"]);
+    let tax_currency = tax_currency_node
+        .and_then(|node| node.text())
         .map(str::trim);
-    if tax_currency.is_some_and(str::is_empty) {
+    if tax_currency_node.is_some() && tax_currency.is_none_or(str::is_empty) {
         errors.push("TaxCurrencyCode присутствует, но пуст".to_string());
     }
     let tax_currency = tax_currency.filter(|value| !value.is_empty());
