@@ -13092,7 +13092,6 @@ mod peppol_italian_rule_tests {
     }
 }
 
-
 #[cfg(test)]
 mod peppol_swedish_rule_tests {
     use super::*;
