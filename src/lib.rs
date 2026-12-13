@@ -2013,9 +2013,8 @@ fn validate_document(root: Node) -> Vec<String> {
         }
     }
 
-    Ok(errors)
+    errors
 }
-
 fn extract_rule_code(message: &str) -> Option<String> {
     let candidate = message.split(':').next()?.trim();
     if candidate.starts_with("BR-") || candidate.starts_with("PEPPOL-") {
