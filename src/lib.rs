@@ -10167,8 +10167,7 @@ mod peppol_danish_rules_tests {
 
     #[test]
     fn dk_r_013_applies_to_credit_notes_but_not_cross_border_documents() {
-        let credit_note =
-            add_seller_party_identification(danish_peppol_credit_note(), None);
+        let credit_note = add_seller_party_identification(danish_peppol_credit_note(), None);
         let report = validate_detailed(&credit_note).unwrap();
         assert!(has_error(&report, "DK-R-013"));
 
@@ -10184,18 +10183,15 @@ mod peppol_danish_rules_tests {
         let report = validate_detailed(&missing_company_id).unwrap();
         assert!(!has_error(&report, "DK-R-014"));
 
-        let missing_scheme =
-            add_seller_company_id_with_scheme(danish_peppol_invoice(), None);
+        let missing_scheme = add_seller_company_id_with_scheme(danish_peppol_invoice(), None);
         let report = validate_detailed(&missing_scheme).unwrap();
         assert!(has_error(&report, "DK-R-014"));
 
-        let wrong_scheme =
-            add_seller_company_id_with_scheme(danish_peppol_invoice(), Some("9906"));
+        let wrong_scheme = add_seller_company_id_with_scheme(danish_peppol_invoice(), Some("9906"));
         let report = validate_detailed(&wrong_scheme).unwrap();
         assert!(has_error(&report, "DK-R-014"));
 
-        let valid_scheme =
-            add_seller_company_id_with_scheme(danish_peppol_invoice(), Some("0184"));
+        let valid_scheme = add_seller_company_id_with_scheme(danish_peppol_invoice(), Some("0184"));
         let report = validate_detailed(&valid_scheme).unwrap();
         assert!(!has_error(&report, "DK-R-014"));
     }
