@@ -2079,7 +2079,11 @@ fn validate_peppol_vat_country_prefix(
     // Exact country-prefix set from the November 2026 BR-CO-09 XPath.
     const ISO_3166_ALPHA2_PREFIXES: &str = "1A AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BL BJ BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XI YE YT ZA ZW";
     let prefix = identifier.get(..2).unwrap_or("");
-    if prefix != "EL" && !ISO_3166_ALPHA2_PREFIXES.split_whitespace().any(|code| code == prefix) {
+    if prefix != "EL"
+        && !ISO_3166_ALPHA2_PREFIXES
+            .split_whitespace()
+            .any(|code| code == prefix)
+    {
         errors.push(format!(
             "BR-CO-09: VAT identifier {identifier:?} у {party_label} должен начинаться с допустимого ISO 3166-1 alpha-2 кода страны (для Греции также EL)"
         ));
@@ -3487,19 +3491,19 @@ mod tests {
 
     #[test]
     fn peppol_vat_identifiers_validate_iso_country_prefix_and_greek_el() {
-        let invalid = peppol_invoice_with_countries(
-            "380", "ZZ123456789", "XX987654321", "DE", "DE",
-        );
+        let invalid =
+            peppol_invoice_with_countries("380", "ZZ123456789", "XX987654321", "DE", "DE");
         let errors = validate(&invalid).unwrap();
         assert_eq!(
-            errors.iter().filter(|error| error.starts_with("BR-CO-09:")).count(),
+            errors
+                .iter()
+                .filter(|error| error.starts_with("BR-CO-09:"))
+                .count(),
             2,
             "invalid seller and buyer VAT prefixes must both be reported: {errors:?}"
         );
 
-        let greek = peppol_invoice_with_countries(
-            "380", "EL123456789", "GR987654321", "DE", "DE",
-        );
+        let greek = peppol_invoice_with_countries("380", "EL123456789", "GR987654321", "DE", "DE");
         let errors = validate(&greek).unwrap();
         assert!(
             !errors.iter().any(|error| error.starts_with("BR-CO-09:")),
@@ -3509,25 +3513,29 @@ mod tests {
 
     #[test]
     fn peppol_invoice_requires_company_id_and_tax_scheme_id_in_supplied_party_tax_schemes() {
-        let xml = peppol_invoice_with_countries(
-            "380", "DE123456789", "DE987654321", "DE", "DE",
-        )
-        .replace("<cbc:CompanyID>DE123456789</cbc:CompanyID>", "")
+        let xml = peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE")
+            .replace("<cbc:CompanyID>DE123456789</cbc:CompanyID>", "")
         .replace(
             "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
             "<cac:TaxScheme/>",
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R224")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R224")),
             "seller CompanyID cardinality must be checked: {errors:?}"
         );
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R223")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R223")),
             "seller TaxScheme/ID cardinality must be checked: {errors:?}"
         );
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R214")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R214")),
             "buyer CompanyID cardinality must be checked: {errors:?}"
         );
     }
@@ -3557,7 +3565,9 @@ mod tests {
         );
         let errors = validate(&missing_vat_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R264")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R264")),
             "missing tax representative CompanyID must trigger R264: {errors:?}"
         );
         assert!(
@@ -3568,13 +3578,13 @@ mod tests {
 
     #[test]
     fn peppol_credit_note_party_tax_scheme_company_id_is_required_when_group_is_present() {
-        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
-            "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
-            "",
-        );
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("<cbc:CompanyID>DE 123456789</cbc:CompanyID>", "");
         let errors = validate(&xml).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R155")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R155")),
             "CreditNote seller PartyTaxScheme must contain CompanyID: {errors:?}"
         );
     }
