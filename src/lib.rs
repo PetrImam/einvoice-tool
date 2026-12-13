@@ -643,7 +643,7 @@ fn validate_peppol_no_empty_elements(
             .filter(|child| child.is_text())
             .filter_map(|child| child.text())
             .flat_map(str::chars)
-            .any(|character| !matches!(character, ' ' | '\\t' | '\\n' | '\\r'));
+            .any(|character| !matches!(character, ' ' | '\t' | '\n' | '\r'));
 
         if !has_non_whitespace_text {
             errors.push(format!(
@@ -2516,7 +2516,7 @@ mod tests {
 
     #[test]
     fn peppol_r008_rejects_empty_and_whitespace_only_leaf_elements() {
-        for empty_element in ["<cbc:Note/>", "<cbc:Note> \\t\\r\\n </cbc:Note>"] {
+        for empty_element in ["<cbc:Note/>", "<cbc:Note> \t\r\n </cbc:Note>"] {
             let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
                 "</cbc:InvoiceTypeCode>",
                 &format!("</cbc:InvoiceTypeCode>{empty_element}"),
@@ -4239,8 +4239,8 @@ mod kosit_official_fixtures_tests {
             validate(xml).unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
         assert!(
             errors.is_empty(),
-            "{name}: official positive KoSIT fixture was rejected:\\n{}",
-            errors.join("\\n")
+            "{name}: official positive KoSIT fixture was rejected:\n{}",
+            errors.join("\n")
         );
     }
 
@@ -4309,8 +4309,8 @@ mod kosit_derived_negative_fixture_tests {
             validate(xml).unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
         assert!(
             errors.iter().any(|error| error.contains(expected_error)),
-            "{name}: expected error containing {expected_error:?}, got:\\n{}",
-            errors.join("\\n")
+            "{name}: expected error containing {expected_error:?}, got:\n{}",
+            errors.join("\n")
         );
     }
 
