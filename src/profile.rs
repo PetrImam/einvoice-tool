@@ -1,4 +1,4 @@
-/// Supported UBL invoice profiles recognized by the validator.
+/// Supported UBL billing profiles recognized by the validator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileKind {
     /// Generic EN 16931 UBL syntax binding.
