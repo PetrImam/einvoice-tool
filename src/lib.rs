@@ -12082,6 +12082,10 @@ mod peppol_greek_invoice_id_rule_tests {
 mod peppol_icelandic_rule_tests {
     use super::*;
 
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
     fn icelandic_peppol_invoice() -> String {
         VALID_INVOICE
             .replace(
