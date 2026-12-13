@@ -11447,9 +11447,11 @@ mod peppol_greek_supplier_rule_tests {
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("GR-S-011"))
         );
-        assert!(!report
-            .errors()
-            .any(|issue| issue.code.as_deref() == Some("GR-S-011")));
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("GR-S-011"))
+        );
 
         let duplicate = add_second_seller_vat_id(greek_peppol_invoice());
         let report = validate_detailed(&duplicate).unwrap();
