@@ -641,10 +641,8 @@ fn is_peppol_document_or_line_allowance_charge(root: Node, node: Node) -> bool {
     if parent == root {
         return true;
     }
-    matches!(
-        parent.tag_name().name(),
-        "InvoiceLine" | "CreditNoteLine"
-    ) && parent.tag_name().namespace() == Some(CAC_NS)
+    matches!(parent.tag_name().name(), "InvoiceLine" | "CreditNoteLine")
+        && parent.tag_name().namespace() == Some(CAC_NS)
         && parent.parent() == Some(root)
 }
 
@@ -696,9 +694,7 @@ fn validate_peppol_allowance_charge_rules(
                 .text()
                 .and_then(|value| parse_decimal_scaled(value.trim()));
             let actual_cents = match amount {
-                Some(node) => node
-                    .text()
-                    .and_then(|value| parse_cents(value.trim())),
+                Some(node) => node.text().and_then(|value| parse_cents(value.trim())),
                 None => Some(0),
             };
 
@@ -769,9 +765,9 @@ fn validate_peppol_allowance_charge_rules(
             let discount_amount = child(allowance, "Amount")
                 .and_then(|node| node.text())
                 .and_then(|value| parse_cents(value.trim()));
-            let expected = gross_amount.zip(discount_amount).and_then(|(gross, discount)| {
-                gross.checked_sub(discount)
-            });
+            let expected = gross_amount
+                .zip(discount_amount)
+                .and_then(|(gross, discount)| gross.checked_sub(discount));
 
             if price_amount.is_none() || expected.is_none() || price_amount != expected {
                 errors.push(
@@ -1190,10 +1186,8 @@ fn validate_line_net_amounts(
                     }
                 },
                 _ => {
+                    // R043 is reported by validate_peppol_allowance_charge_rules.
                     adjustments_valid = false;
-                    errors.push(format!(
-                        "PEPPOL-EN16931-R043: {context}: ChargeIndicator должен быть true или false"
-                    ));
                     continue;
                 }
             };
@@ -2910,9 +2904,15 @@ mod tests {
                 .any(|error| error.contains("PEPPOL-EN16931-R046"))
         );
 
+        let credit_note_discount = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cbc:BaseAmount currencyID=\"EUR\">298.79</cbc:BaseAmount>",
+            "</cac:AllowanceCharge>"
+        );
         let valid_credit_note = as_peppol_credit_note(&VALID_CREDIT_NOTE).replace(
             "</cac:Price>",
-            &format!("{valid_discount}</cac:Price>"),
+            &format!("{credit_note_discount}</cac:Price>"),
         );
         assert!(
             !validate(&valid_credit_note)
