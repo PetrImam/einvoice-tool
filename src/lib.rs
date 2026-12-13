@@ -10022,7 +10022,7 @@ mod peppol_danish_rules_tests {
 
     fn add_buyer_company_id_with_scheme(xml: String, scheme: Option<&str>) -> String {
         let scheme_attribute = scheme
-            .map(|value| format!(" schemeID=\\\"{value}\\\""))
+            .map(|value| format!(" schemeID=\"{value}\""))
             .unwrap_or_default();
         let company_id = format!("<cbc:CompanyID{scheme_attribute}>12345678</cbc:CompanyID>");
         let customer_start = xml
