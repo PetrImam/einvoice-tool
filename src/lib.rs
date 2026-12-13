@@ -3224,7 +3224,7 @@ mod tests {
 
     #[test]
     fn peppol_credit_note_requires_seller_and_buyer_postal_addresses() {
-        let xml = VALID_CREDIT_NOTE
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
             .replace("<cac:PostalAddress>", "<cac:RemovedPostalAddress>")
             .replace("</cac:PostalAddress>", "</cac:RemovedPostalAddress>");
         let errors = validate(&xml).unwrap();
