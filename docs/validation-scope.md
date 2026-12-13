@@ -127,7 +127,8 @@ Peppol party tax identifier checks also include:
 - BR-O-11: a VAT breakdown using category O (not subject to VAT) cannot be combined with another VAT-category breakdown. Applied to Peppol UBL Invoice and CreditNote, and only to VAT TaxScheme breakdowns.
 - BR-48: each VAT TaxSubtotal using TaxScheme VAT must contain a VAT rate (Percent), except category O. Applied to Peppol UBL Invoice and CreditNote.
 - BR-S-10/BR-Z-10 prohibit VAT exemption reason code/text on VAT breakdown categories S and Z. BR-E-10, BR-AE-10, BR-IC-10, BR-G-10, and BR-O-10 require a reason code or reason text on categories E, AE, K, G, and O respectively.
-- PEPPOL-EN16931-P0104 through P0111 enforce the November 2026 VATEX code/category mappings: VATEX-EU-G → G, VATEX-EU-O → O, VATEX-EU-IC → K, VATEX-EU-AE → AE, and VATEX-EU-D/F/I/J → E. These checks are scoped to VAT TaxSubtotal breakdowns for Invoice and CreditNote; they do not claim complete VATEX external code-list validation or semantic translation validation of free-text reasons.
+- BR-CL-22 validates each VAT breakdown TaxExemptionReasonCode against the exact November 2026 CEF VATEX code list, including EU, French, and Spanish national codes. It follows the official rule's case-insensitive, normalized exact-token comparison and rejects internal whitespace or multiple codes in one value. The check is scoped to VAT TaxSubtotal breakdowns for Invoice and CreditNote.
+- PEPPOL-EN16931-P0104 through P0111 enforce the November 2026 VATEX code/category mappings: VATEX-EU-G → G, VATEX-EU-O → O, VATEX-EU-IC → K, VATEX-EU-AE → AE, and VATEX-EU-D/F/I/J → E. These checks remain scoped to VAT TaxSubtotal breakdowns for Invoice and CreditNote. The validator does not determine whether the underlying transaction is legally exempt and does not semantically interpret free-text exemption reasons.
 
 These checks cover only the currently encoded subset of Peppol rules.
 
