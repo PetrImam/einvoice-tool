@@ -3032,6 +3032,42 @@ fn is_valid_peppol_iban(value: &str) -> bool {
     remainder == 1
 }
 
+fn validate_peppol_german_attachment_filenames(root: Node, errors: &mut Vec<String>) {
+    // DE-R-022 applies to filenames of embedded supporting documents.
+    // The rule's prose explicitly requires case-insensitive uniqueness.
+    let mut previous_filenames: Vec<String> = Vec::new();
+    let mut has_duplicate = false;
+
+    for reference in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "AdditionalDocumentReference"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let filename = child(reference, "Attachment")
+            .and_then(|attachment| child(attachment, "EmbeddedDocumentBinaryObject"))
+            .and_then(|document| document.attribute("filename"));
+
+        if let Some(filename) = filename {
+            let normalized = filename.to_lowercase();
+            if previous_filenames
+                .iter()
+                .any(|previous| previous == &normalized)
+            {
+                has_duplicate = true;
+                break;
+            }
+            previous_filenames.push(normalized);
+        }
+    }
+
+    if has_duplicate {
+        errors.push(
+            "DE-R-022: имена прикреплённых документов (BT-125) должны быть уникальными без учёта регистра"
+                .to_string(),
+        );
+    }
+}
+
 fn validate_peppol_german_domestic_rules(
     root: Node,
     profile: &ProfileDetection,
@@ -3110,6 +3146,7 @@ fn validate_peppol_german_domestic_rules(
     }
 
     validate_peppol_german_party_address_rules(root, supplier, customer, errors);
+    validate_peppol_german_attachment_filenames(root, errors);
     validate_peppol_german_skonto(root, errors);
 
     // DE-R-014: unlike generic BR-48, the German rule requires BT-119
@@ -4904,6 +4941,102 @@ mod tests {
             issue.code.as_deref(),
             Some("SK-R-002" | "SK-R-003" | "SK-R-004" | "SK-R-005" | "SK-R-006" | "SK-R-007")
         )));
+    }
+
+    #[test]
+    fn peppol_de_r_022_rejects_duplicate_attachment_filenames() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let attachments = r#"
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>ATT-1</cbc:ID>
+                <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="invoice-support.pdf" mimeCode="application/pdf">QQ==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+            </cac:AdditionalDocumentReference>
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>ATT-2</cbc:ID>
+                <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="invoice-support.pdf" mimeCode="application/pdf">Qg==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+            </cac:AdditionalDocumentReference>"#;
+        let xml = base.replace("</Invoice>", &format!("{attachments}</Invoice>"));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-022:")),
+            "duplicate embedded filenames must be fatal: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_022_compares_filenames_without_case_sensitivity() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let attachments = r#"
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>ATT-1</cbc:ID>
+                <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="Anlage.PDF" mimeCode="application/pdf">QQ==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+            </cac:AdditionalDocumentReference>
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>ATT-2</cbc:ID>
+                <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="anlage.pdf" mimeCode="application/pdf">Qg==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+            </cac:AdditionalDocumentReference>"#;
+        let xml = base.replace("</Invoice>", &format!("{attachments}</Invoice>"));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-022:")),
+            "case-only filename differences must be treated as duplicates: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_022_accepts_unique_filenames_and_repeated_external_references() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let attachments = r#"
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>ATT-1</cbc:ID>
+                <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="invoice.pdf" mimeCode="application/pdf">QQ==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+            </cac:AdditionalDocumentReference>
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>ATT-2</cbc:ID>
+                <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="timesheet.pdf" mimeCode="application/pdf">Qg==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+            </cac:AdditionalDocumentReference>
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>EXT-1</cbc:ID>
+                <cac:Attachment><cac:ExternalReference><cbc:URI>https://example.test/support</cbc:URI></cac:ExternalReference></cac:Attachment>
+            </cac:AdditionalDocumentReference>"#;
+        let xml = base.replace("</Invoice>", &format!("{attachments}</Invoice>"));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-022:")),
+            "unique embedded filenames and external references must pass: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_022_applies_to_credit_notes_and_only_german_domestic_context() {
+        let base = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let attachments = r#"
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>ATT-1</cbc:ID>
+                <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="proof.pdf" mimeCode="application/pdf">QQ==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+            </cac:AdditionalDocumentReference>
+            <cac:AdditionalDocumentReference>
+                <cbc:ID>ATT-2</cbc:ID>
+                <cac:Attachment><cbc:EmbeddedDocumentBinaryObject filename="PROOF.PDF" mimeCode="application/pdf">Qg==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+            </cac:AdditionalDocumentReference>"#;
+        let credit_note = base.replace("</ubl:CreditNote>", &format!("{attachments}</ubl:CreditNote>"));
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-022:")),
+            "DE-R-022 must apply to German domestic credit notes: {errors:?}"
+        );
+
+        let non_german = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+            );
+        let xml = non_german.replace("</Invoice>", &format!("{attachments}</Invoice>"));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-022:")),
+            "DE-R-022 must not apply outside German domestic context: {errors:?}"
+        );
     }
 
     #[test]
