@@ -9187,3 +9187,120 @@ mod credit_note_tests {
         assert!(!errors.is_empty());
     }
 }
+
+
+#[cfg(test)]
+mod peppol_german_contact_and_direct_debit_rule_tests {
+    use super::*;
+
+    const VALID_XRECHNUNG: &str = include_str!("../test.xml");
+
+    fn german_peppol_invoice() -> String {
+        VALID_XRECHNUNG
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            )
+    }
+
+    fn german_peppol_direct_debit_invoice() -> String {
+        german_peppol_invoice().replace(
+            "<cac:PaymentMeans>\n    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>\n  </cac:PaymentMeans>",
+            "<cac:PaymentMeans>\n    <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>\n  </cac:PaymentMeans>",
+        )
+    }
+
+    fn add_seller_sepa_creditor_identifier(xml: String) -> String {
+        xml.replacen(
+            "<cac:PartyLegalEntity>",
+            "<cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification>\n      <cac:PartyLegalEntity>",
+            1,
+        )
+    }
+
+    #[test]
+    fn de_r_027_warns_for_fewer_than_three_telephone_digits_without_blocking() {
+        let xml = german_peppol_invoice().replace(
+            "<cbc:Telephone>+49 30 123456</cbc:Telephone>",
+            "<cbc:Telephone>12</cbc:Telephone>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-027")));
+        assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-027")));
+    }
+
+    #[test]
+    fn de_r_027_accepts_three_or_more_digits() {
+        let xml = german_peppol_invoice().replace(
+            "<cbc:Telephone>+49 30 123456</cbc:Telephone>",
+            "<cbc:Telephone>+49 (0)30</cbc:Telephone>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-027")));
+    }
+
+    #[test]
+    fn de_r_028_warns_for_invalid_email_without_blocking() {
+        for email in ["accounts@@example.de", "accounts@.example.de", "accounts@example."] {
+            let xml = german_peppol_invoice().replace(
+                "<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>",
+                &format!("<cbc:ElectronicMail>{email}</cbc:ElectronicMail>"),
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-028")), "{email}");
+            assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-028")));
+        }
+    }
+
+    #[test]
+    fn de_r_028_accepts_email_matching_the_published_expression() {
+        let xml = german_peppol_invoice().replace(
+            "accounts@example.de",
+            "billing.team@example.de",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-028")));
+    }
+
+    #[test]
+    fn de_r_030_requires_sepa_creditor_identifier_when_direct_debit_is_present() {
+        let xml = german_peppol_direct_debit_invoice();
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-030")));
+        assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-031")));
+    }
+
+    #[test]
+    fn de_r_030_accepts_seller_or_payee_sepa_identifier() {
+        let xml = add_seller_sepa_creditor_identifier(german_peppol_direct_debit_invoice());
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-030")));
+    }
+
+    #[test]
+    fn de_r_031_requires_payer_financial_account_identifier() {
+        let xml = add_seller_sepa_creditor_identifier(german_peppol_direct_debit_invoice())
+            .replace(
+                "<cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount>",
+                "<cac:PayerFinancialAccount/>",
+            );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-030")));
+        assert!(report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-031")));
+    }
+
+    #[test]
+    fn de_r_030_and_r_031_do_not_apply_outside_german_domestic_context() {
+        let xml = german_peppol_direct_debit_invoice()
+            .replace(
+                "<cbc:CityName>Hamburg</cbc:CityName>\n        <cbc:PostalZone>20095</cbc:PostalZone>\n      <cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>",
+                "<cbc:CityName>Amsterdam</cbc:CityName>\n        <cbc:PostalZone>1012</cbc:PostalZone>\n      <cac:Country><cbc:IdentificationCode>NL</cbc:IdentificationCode></cac:Country>",
+            );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.errors().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-030" | "DE-R-031"))));
+    }
+}
