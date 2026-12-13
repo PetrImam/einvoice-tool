@@ -113,6 +113,17 @@ UBL Invoice and UBL CreditNote:
   total to have the same operational sign. Zero is treated as non-negative
   and non-positive, matching the official XPath comparison.
 
+Peppol party tax identifier checks also include:
+
+- Seller and buyer PartyTaxScheme CompanyID and TaxScheme/ID cardinality when
+  those optional groups are supplied (Invoice and CreditNote).
+- Tax representative party name, VAT PartyTaxScheme, CompanyID, postal address,
+  country, and country identification-code cardinality when BG-11 is supplied.
+- BR-56: a supplied tax representative must include a VAT-scheme CompanyID.
+- BR-CO-09: VAT identifiers for seller, buyer, and tax representative must begin
+  with a prefix from the exact country-prefix set in the November 2026 rule;
+  Greece may additionally use EL.
+
 These checks cover only the currently encoded subset of Peppol rules.
 
 ### Warnings
