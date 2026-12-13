@@ -2644,7 +2644,7 @@ mod xrechnung_mandatory_fields_tests {
     #[test]
     fn missing_payment_instructions_are_reported() {
         let xml = VALID_XRECHNUNG.replace(
-            "  <cac:PaymentMeans>\n    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n  </cac:PaymentMeans>\n",
+            "  <cac:PaymentMeans>\n    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>\n  </cac:PaymentMeans>\n",
             "",
         );
         let errors = validate(&xml).unwrap();
