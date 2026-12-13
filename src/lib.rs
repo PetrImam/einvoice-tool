@@ -1356,6 +1356,80 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_vat_category_is_reported() {
+        let xml = VALID.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>X</cbc:ID>");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("неподдерживаемая VAT-категория: X")));
+    }
+
+    #[test]
+    fn standard_vat_category_requires_positive_rate() {
+        let xml = VALID.replace("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent>0</cbc:Percent>");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("для VAT-категории S ставка должна быть больше нуля")));
+    }
+
+    #[test]
+    fn zero_rate_vat_category_rejects_positive_rate() {
+        let xml = VALID
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>Z</cbc:ID>")
+            .replace("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent>5</cbc:Percent>");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("для VAT-категории Z ставка должна быть равна нулю")));
+    }
+
+    #[test]
+    fn not_subject_to_vat_category_forbids_rate() {
+        let xml = VALID.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("для VAT-категории O ставка Percent не допускается")));
+    }
+
+    #[test]
+    fn standard_category_requires_rate_on_invoice_line() {
+        let xml = VALID.replace("<cbc:Percent>19</cbc:Percent>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("отсутствует ставка Percent")));
+    }
+
+    #[test]
+    fn tax_scheme_must_be_vat() {
+        let xml = VALID.replace("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>GST</cbc:ID>");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("TaxScheme/ID должен быть VAT")));
+    }
+
+    #[test]
+    fn missing_invoice_line_tax_category_is_reported() {
+        let xml = VALID.replace(
+            "<cac:ClassifiedTaxCategory>\n        <cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:ClassifiedTaxCategory>",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("отсутствует Item/ClassifiedTaxCategory")));
+    }
+
+    #[test]
+    fn document_allowance_charge_requires_vat_category() {
+        let xml = VALID.replace(
+            "  <cac:TaxTotal>",
+            "  <cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge>\n  <cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("AllowanceCharge 1: отсутствует TaxCategory")));
+    }
+
+    #[test]
+    fn zero_rate_categories_accept_zero_and_reject_negative_rates() {
+        let mut errors = Vec::new();
+        validate_tax_category(Some("AE"), Some("0.00"), Some("VAT"), "test", true, &mut errors);
+        assert!(errors.is_empty());
+
+        validate_tax_category(Some("AE"), Some("-0.01"), Some("VAT"), "test", true, &mut errors);
+        assert!(errors.iter().any(|error| error.contains("ставка VAT не может быть отрицательной")));
+    }
+
+    #[test]
     fn tax_subtotal_amount_mismatch_is_reported() {
         let xml = VALID.replace(
             "</cac:TaxTotal>",
