@@ -13485,8 +13485,8 @@ mod peppol_netherlands_rule_tests {
         assert!(has_error(&report, "NL-R-003"));
 
         let empty_seller_id = dutch_peppol_invoice().replace(
-            "schemeID=\"0106\">12345678",
-            "schemeID=\"0106\"> </cbc:CompanyID>",
+            "<cbc:CompanyID schemeID=\"0106\">12345678</cbc:CompanyID>",
+            "<cbc:CompanyID schemeID=\"0106\"> </cbc:CompanyID>",
         );
         let report = validate_detailed(&empty_seller_id).unwrap();
         assert!(has_error(&report, "NL-R-003"));
