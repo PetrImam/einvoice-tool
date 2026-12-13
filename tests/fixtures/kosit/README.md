@@ -152,8 +152,8 @@ positive in the documented examples.
 
 The validator reuses checked integer arithmetic for document totals, VAT,
 document-level allowances and charges, prepaid amounts, and payable rounding.
-It also validates the line-net calculation (PEPPOL-EN16931-R120) for supported
-XRechnung and Peppol UBL profiles:
+It strictly validates the line-net calculation (PEPPOL-EN16931-R120) for the
+Peppol BIS Billing profile:
 
 `LineExtensionAmount = quantity × PriceAmount / BaseQuantity + charges - allowances`
 
@@ -161,7 +161,8 @@ The calculation uses rational integer arithmetic with the rule's EUR 0.02
 tolerance; it does not use floating-point values. The UBL quantity field is
 selected by document type (`CreditedQuantity` for CreditNote,
 `InvoicedQuantity` for Invoice), and a supplied `BaseQuantity` must be
-greater than zero.
+greater than zero. KoSIT reports R120 as non-blocking in its XRechnung scenario,
+so this informational finding is not returned as a fatal XRechnung error.
 
 Rust regression tests cover mixed positive/negative CreditNote lines with
 positive unit prices, inconsistent line amounts, line-level discounts,
@@ -170,6 +171,8 @@ and payable rounding. The base `test.xml` Invoice fixture now includes the
 quantity and unit price required for this calculation.
 
 - `negative/negative-08-credit-note-line-price-mismatch.xml`: changes the
-  first CreditNote line's `PriceAmount` from EUR 288.79 to EUR 280.00 without
-  changing BT-131. It is expected to be rejected by KoSIT for the line-net
-  calculation rule.
+  first XRechnung CreditNote line's `PriceAmount` from EUR 288.79 to EUR 280.00
+  without changing BT-131. KoSIT reports PEPPOL-EN16931-R120 but keeps the
+  document ACCEPTABLE under the XRechnung scenario's non-blocking severity.
+  The Rust validator deliberately does not convert this finding into a fatal
+  XRechnung error; strict R120 enforcement is reserved for Peppol BIS Billing.
