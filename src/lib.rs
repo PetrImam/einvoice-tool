@@ -3490,6 +3490,38 @@ mod credit_note_tests {
     }
 
     #[test]
+    fn credit_note_document_allowances_charges_prepaid_and_rounding_reconcile() {
+        let allowances_and_charges = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>7</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator>",
+            "<cbc:Amount currencyID=\"EUR\">5.00</cbc:Amount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>7</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>"
+        );
+        let xml = VALID_CREDIT_NOTE
+            .replace(
+                "<cac:TaxTotal>",
+                &format!("{allowances_and_charges}<cac:TaxTotal>"),
+            )
+            .replace(">314.86</cbc:TaxableAmount>", ">309.86</cbc:TaxableAmount>")
+            .replace(">22.04</cbc:TaxAmount>", ">21.69</cbc:TaxAmount>")
+            .replace(">314.86</cbc:TaxExclusiveAmount>", ">309.86</cbc:TaxExclusiveAmount>")
+            .replace(">336.9</cbc:TaxInclusiveAmount>", ">331.55</cbc:TaxInclusiveAmount>")
+            .replace(
+                "<cbc:PayableAmount currencyID=\"EUR\">336.9</cbc:PayableAmount>",
+                "<cbc:PrepaidAmount currencyID=\"EUR\">10.00</cbc:PrepaidAmount><cbc:PayableRoundingAmount currencyID=\"EUR\">0.01</cbc:PayableRoundingAmount><cbc:PayableAmount currencyID=\"EUR\">321.56</cbc:PayableAmount>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.is_empty(),
+            "CreditNote allowance, charge, prepaid and rounding totals should reconcile: {errors:?}"
+        );
+    }
+
+    #[test]
     fn credit_note_tax_mismatch_is_reported() {
         let xml = VALID_CREDIT_NOTE.replace(
             "<cbc:TaxAmount currencyID=\"EUR\">22.04</cbc:TaxAmount>",
