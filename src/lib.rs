@@ -4,6 +4,7 @@ pub use profile::{ProfileDetection, ProfileKind, detect_profile};
 use roxmltree::{Document, Node};
 
 const INVOICE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
+const CREDIT_NOTE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
 const CBC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 const CAC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
 
@@ -33,6 +34,7 @@ fn expected_namespace(name: &str) -> &'static str {
         | "TaxTotal"
         | "LegalMonetaryTotal"
         | "InvoiceLine"
+        | "CreditNoteLine"
         | "SubInvoiceLine"
         | "PrepaidPayment"
         | "TaxSubtotal"
@@ -1065,11 +1067,18 @@ fn validate_xrechnung_mandatory_fields(
 pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let doc = Document::parse(text).map_err(|e| format!("Это не корректный XML: {e}"))?;
     let root = doc.root_element();
-    if root.tag_name().name() != "Invoice" || root.tag_name().namespace() != Some(INVOICE_NS) {
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
         return Ok(vec![
-            "Корневой элемент должен быть Invoice в пространстве имён UBL Invoice-2".to_string(),
+            "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)".to_string(),
         ]);
     }
+    let line_element = if is_credit_note { "CreditNoteLine" } else { "InvoiceLine" };
+    let type_code_element = if is_credit_note { "CreditNoteTypeCode" } else { "InvoiceTypeCode" };
+    let line_label = if is_credit_note { "CreditNoteLine" } else { "InvoiceLine" };
 
     let mut errors: Vec<String> = Vec::new();
 
@@ -1124,7 +1133,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let checks: Vec<(&str, Vec<&str>)> = vec![
         ("Номер счёта (BT-1)", vec!["ID"]),
         ("Дата выставления (BT-2)", vec!["IssueDate"]),
-        ("Код типа счёта (BT-3)", vec!["InvoiceTypeCode"]),
+        ("Код типа документа (BT-3)", vec![type_code_element]),
         ("Валюта (BT-5)", vec!["DocumentCurrencyCode"]),
         ("Ссылка покупателя (BT-10)", vec!["BuyerReference"]),
         (
@@ -1152,21 +1161,33 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         }
     }
 
-    // 2. Строки счёта
+    // 2. Document lines (InvoiceLine or CreditNoteLine).
     let lines: Vec<Node> = root
         .children()
         .filter(|n| {
             n.is_element()
-                && n.tag_name().name() == "InvoiceLine"
+                && n.tag_name().name() == line_element
                 && n.tag_name().namespace() == Some(CAC_NS)
         })
         .collect();
     if lines.is_empty() {
-        errors.push("Не хватает: хотя бы одной строки счёта (InvoiceLine)".to_string());
+        errors.push(format!("Не хватает: хотя бы одной строки документа ({line_element})"));
+    }
+    if is_credit_note
+        && matches!(
+            profile,
+            ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+        )
+    {
+        errors.push(
+            "XRechnung Extension 3.0 не поддерживает UBL CreditNote; используйте профиль XRechnung Standard".to_string(),
+        );
     }
     validate_xrechnung_mandatory_fields(root, &lines, &profile, &mut errors);
     validate_xrechnung_conditional_fields(root, &profile, &mut errors);
-    validate_xrechnung_extension_fields(root, &profile, &mut errors);
+    if !is_credit_note {
+        validate_xrechnung_extension_fields(root, &profile, &mut errors);
+    }
     let mut lines_sum: i64 = 0;
     let mut lines_ok = !lines.is_empty();
     for (i, line) in lines.iter().enumerate() {
@@ -1282,18 +1303,18 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             if let Some(category) = child(item, "ClassifiedTaxCategory") {
                 validate_tax_category_node(
                     category,
-                    &format!("InvoiceLine {} ClassifiedTaxCategory", i + 1),
+                    &format!("{line_label} {} ClassifiedTaxCategory", i + 1),
                     true,
                     &mut errors,
                 );
             } else {
                 errors.push(format!(
-                    "InvoiceLine {}: отсутствует Item/ClassifiedTaxCategory",
+                    "{line_label} {}: отсутствует Item/ClassifiedTaxCategory",
                     i + 1
                 ));
             }
         } else {
-            errors.push(format!("InvoiceLine {}: отсутствует Item", i + 1));
+            errors.push(format!("{line_label} {}: отсутствует Item", i + 1));
         }
     }
 
@@ -1377,10 +1398,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let charge = charge_result.ok().flatten().unwrap_or(0);
     let prepaid = prepaid_result.ok().flatten().unwrap_or(0);
     let rounding = rounding_result.ok().flatten().unwrap_or(0);
-    let is_extension = matches!(
-        profile,
-        ProfileDetection::Detected(ProfileKind::XRechnungExtension)
-    );
+    let is_extension = !is_credit_note
+        && matches!(profile, ProfileDetection::Detected(ProfileKind::XRechnungExtension));
     let mut third_party: i64 = 0;
     let mut third_party_ok = true;
     if is_extension {
@@ -3015,5 +3034,72 @@ mod kosit_derived_negative_fixture_tests {
             MISSING_SELLER_CONTACT,
             "BR-DE-2",
         );
+    }
+}
+
+
+#[cfg(test)]
+mod credit_note_tests {
+    use super::*;
+
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    #[test]
+    fn accepts_ubl_credit_note_and_reuses_vat_and_total_validation() {
+        assert!(
+            validate(VALID_CREDIT_NOTE).unwrap().is_empty(),
+            "valid derived CreditNote should pass"
+        );
+    }
+
+    #[test]
+    fn rejects_credit_note_with_wrong_root_namespace() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2",
+            INVOICE_NS,
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("CreditNote-2")));
+    }
+
+    #[test]
+    fn requires_credit_note_type_code() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BT-3")));
+    }
+
+    #[test]
+    fn requires_at_least_one_credit_note_line() {
+        let xml = VALID_CREDIT_NOTE
+            .replace("<cac:CreditNoteLine>", "<cac:RemovedCreditNoteLine>")
+            .replace("</cac:CreditNoteLine>", "</cac:RemovedCreditNoteLine>");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("CreditNoteLine")));
+    }
+
+    #[test]
+    fn xrechnung_extension_is_not_applied_to_credit_note() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("does not support") || error.contains("не поддерживает")));
+        assert!(!errors.iter().any(|error| error.starts_with("BR-DEX-")));
+    }
+
+    #[test]
+    fn credit_note_tax_mismatch_is_reported() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cbc:TaxAmount currencyID=\"EUR\">22.04</cbc:TaxAmount>",
+            "<cbc:TaxAmount currencyID=\"EUR\">23.04</cbc:TaxAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.is_empty());
     }
 }
