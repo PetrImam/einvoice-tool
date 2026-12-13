@@ -12672,7 +12672,11 @@ mod peppol_italian_rule_tests {
             )
     }
 
-    fn add_non_vat_seller_company_id(xml: String, tax_scheme: &str, company_id: Option<&str>) -> String {
+    fn add_non_vat_seller_company_id(
+        xml: String,
+        tax_scheme: &str,
+        company_id: Option<&str>,
+    ) -> String {
         let company = company_id
             .map(|value| format!("<cbc:CompanyID>{value}</cbc:CompanyID>"))
             .unwrap_or_default();
@@ -12702,7 +12706,12 @@ mod peppol_italian_rule_tests {
         let no_non_vat = validate_detailed(&italian_peppol_invoice()).unwrap();
         assert!(!has_error(&no_non_vat, "IT-R-001"));
 
-        for value in ["1234567890", "abc12345678", "ABCD-12345678", "ABCDEFGHIJKLMNOPQ"] {
+        for value in [
+            "1234567890",
+            "abc12345678",
+            "ABCD-12345678",
+            "ABCDEFGHIJKLMNOPQ",
+        ] {
             let xml = add_non_vat_seller_company_id(italian_peppol_invoice(), "TAX", Some(value));
             let report = validate_detailed(&xml).unwrap();
             assert!(has_error(&report, "IT-R-001"), "{value}");
@@ -12727,17 +12736,16 @@ mod peppol_italian_rule_tests {
 
     #[test]
     fn it_r_001_applies_to_credit_notes() {
-        let xml = add_non_vat_seller_company_id(italian_peppol_credit_note(), "TAX", Some("123"));
+        let xml =
+            add_non_vat_seller_company_id(italian_peppol_credit_note(), "TAX", Some("123"));
         let report = validate_detailed(&xml).unwrap();
         assert!(has_error(&report, "IT-R-001"));
     }
 
     #[test]
     fn it_r_002_to_it_r_004_require_seller_address_elements() {
-        let missing_street = italian_peppol_invoice().replace(
-            "<cbc:StreetName>Via Roma 1</cbc:StreetName>",
-            "",
-        );
+        let missing_street = italian_peppol_invoice()
+            .replace("<cbc:StreetName>Via Roma 1</cbc:StreetName>", "");
         let report = validate_detailed(&missing_street).unwrap();
         assert!(has_error(&report, "IT-R-002"));
 
@@ -12756,8 +12764,14 @@ mod peppol_italian_rule_tests {
                 "<cbc:StreetName>Via Roma 1</cbc:StreetName>",
                 "<cbc:StreetName></cbc:StreetName>",
             )
-            .replace("<cbc:CityName>Berlin</cbc:CityName>", "<cbc:CityName></cbc:CityName>")
-            .replace("<cbc:PostalZone>10115</cbc:PostalZone>", "<cbc:PostalZone></cbc:PostalZone>");
+            .replace(
+                "<cbc:CityName>Berlin</cbc:CityName>",
+                "<cbc:CityName></cbc:CityName>",
+            )
+            .replace(
+                "<cbc:PostalZone>10115</cbc:PostalZone>",
+                "<cbc:PostalZone></cbc:PostalZone>",
+            );
         let report = validate_detailed(&empty_elements).unwrap();
         for code in ["IT-R-002", "IT-R-003", "IT-R-004"] {
             assert!(!has_error(&report, code), "{code}");
@@ -12773,8 +12787,14 @@ mod peppol_italian_rule_tests {
         }
 
         let non_italian = italian_peppol_invoice()
-            .replace("<cbc:CompanyID>IT123456789</cbc:CompanyID>", "<cbc:CompanyID>DE123456789</cbc:CompanyID>")
-            .replace("<cbc:IdentificationCode>IT</cbc:IdentificationCode>", "<cbc:IdentificationCode>DE</cbc:IdentificationCode>");
+            .replace(
+                "<cbc:CompanyID>IT123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>IT</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            );
         let non_italian = add_non_vat_seller_company_id(non_italian, "TAX", Some("123"));
         let report = validate_detailed(&non_italian).unwrap();
         for code in ["IT-R-001", "IT-R-002", "IT-R-003", "IT-R-004"] {
