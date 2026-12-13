@@ -14652,7 +14652,10 @@ mod peppol_common_rule_tests {
             "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
             "<cbc:CompanyID> BE0123456750 </cbc:CompanyID>",
         );
-        assert!(has_r062_warning(&invalid), "CreditNote invalid VAT must warn");
+        assert!(
+            has_r062_warning(&invalid),
+            "CreditNote invalid VAT must warn"
+        );
 
         let excluded = peppol_invoice().replace(
             "<cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
