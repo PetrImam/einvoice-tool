@@ -3200,30 +3200,44 @@ mod tests {
 
     #[test]
     fn peppol_invoice_requires_exactly_one_postal_address_and_country_code_per_party() {
-        let missing_seller_address = peppol_invoice_with_endpoint_ids(true, true).replace(
-            "<cac:PostalAddress>",
-            "<cac:RemovedPostalAddress>",
-        ).replace("</cac:PostalAddress>", "</cac:RemovedPostalAddress>");
+        let missing_seller_address = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cac:PostalAddress>", "<cac:RemovedPostalAddress>")
+            .replace("</cac:PostalAddress>", "</cac:RemovedPostalAddress>");
         let errors = validate(&missing_seller_address).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R225")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R225"))
+        );
 
         let missing_buyer_country_code = peppol_invoice_with_endpoint_ids(true, true).replace(
             "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>",
             "<cac:Country/>",
         );
         let errors = validate(&missing_buyer_country_code).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R218")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R218"))
+        );
     }
 
     #[test]
     fn peppol_credit_note_requires_seller_and_buyer_postal_addresses() {
-        let xml = VALID_CREDIT_NOTE.replace(
-            "<cac:PostalAddress>",
-            "<cac:RemovedPostalAddress>",
-        ).replace("</cac:PostalAddress>", "</cac:RemovedPostalAddress>");
+        let xml = VALID_CREDIT_NOTE
+            .replace("<cac:PostalAddress>", "<cac:RemovedPostalAddress>")
+            .replace("</cac:PostalAddress>", "</cac:RemovedPostalAddress>");
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R156")));
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R146")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R156"))
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R146"))
+        );
     }
 
     #[test]
