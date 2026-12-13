@@ -740,9 +740,8 @@ fn validate_peppol_greek_supplier_rules(
                 );
             }
         }
-
-
     }
+
     // GR-R-008-2 limits invoice URL references for a Greek sender whose
     // seller postal-country identifier is exactly GR.
     if party_postal_country(supplier).as_deref() == Some("GR") {
@@ -788,7 +787,6 @@ fn validate_peppol_greek_supplier_rules(
             );
         }
     }
-
 }
 
 fn validate_peppol_greek_invoice_id_rules(
@@ -11262,7 +11260,13 @@ mod peppol_greek_supplier_rule_tests {
         assert_eq!(party_postal_country(supplier).as_deref(), Some("GR"));
         assert_eq!(
             root.children()
-                .filter(|node| node.tag_name().name() == "AdditionalDocumentReference")
+                .filter(|node| {
+                    node.tag_name().name() == "AdditionalDocumentReference"
+                        && child(*node, "DocumentDescription")
+                            .map(xml_node_string_value)
+                            .as_deref()
+                            == Some("##INVOICE|URL##")
+                })
                 .count(),
             2
         );
