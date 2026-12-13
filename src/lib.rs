@@ -12228,6 +12228,46 @@ mod peppol_icelandic_rule_tests {
             )
     }
 
+    fn append_to_document_root(xml: String, fragment: &str) -> String {
+        if xml.contains("</Invoice>") {
+            xml.replacen("</Invoice>", &format!("{fragment}</Invoice>"), 1)
+        } else {
+            xml.replacen(
+                "</ubl:CreditNote>",
+                &format!("{fragment}</ubl:CreditNote>"),
+                1,
+            )
+        }
+    }
+
+    fn with_payment_means(xml: String, code: &str, account_id: Option<&str>) -> String {
+        let account = account_id
+            .map(|value| format!("<cac:PayeeFinancialAccount><cbc:ID>{value}</cbc:ID></cac:PayeeFinancialAccount>"))
+            .unwrap_or_default();
+        append_to_document_root(
+            xml,
+            &format!(
+                "<cac:PaymentMeans><cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode>{account}</cac:PaymentMeans>"
+            ),
+        )
+    }
+
+    fn with_eindagi(xml: String, id: Option<&str>) -> String {
+        let id_element = id
+            .map(|value| format!("<cbc:ID>{value}</cbc:ID>"))
+            .unwrap_or_default();
+        append_to_document_root(
+            xml,
+            &format!(
+                "<cac:AdditionalDocumentReference>{id_element}<cbc:DocumentDescription>EINDAGI</cbc:DocumentDescription></cac:AdditionalDocumentReference>"
+            ),
+        )
+    }
+
+    fn with_due_date(xml: String, date: &str) -> String {
+        append_to_document_root(xml, &format!("<cbc:DueDate>{date}</cbc:DueDate>"))
+    }
+
     fn has_error(report: &ValidationReport, code: &str) -> bool {
         report
             .errors()
@@ -12345,6 +12385,114 @@ mod peppol_icelandic_rule_tests {
         assert!(!has_error(&report, "IS-R-005"));
         assert!(has_error(&report, "IS-R-002"));
         assert!(!has_error(&report, "IS-R-003"));
+    }
+
+    #[test]
+    fn is_r_006_requires_12_character_account_for_payment_code_9() {
+        let valid = with_payment_means(icelandic_peppol_invoice(), "9", Some("123456789012"));
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "IS-R-006"));
+
+        let whitespace_normalized =
+            with_payment_means(icelandic_peppol_invoice(), "9", Some(" 123456789012 "));
+        let report = validate_detailed(&whitespace_normalized).unwrap();
+        assert!(!has_error(&report, "IS-R-006"));
+
+        let non_numeric = with_payment_means(icelandic_peppol_invoice(), "9", Some("ABCDEFGHIJKL"));
+        let report = validate_detailed(&non_numeric).unwrap();
+        assert!(!has_error(&report, "IS-R-006"));
+
+        let missing = with_payment_means(icelandic_peppol_invoice(), "9", None);
+        let report = validate_detailed(&missing).unwrap();
+        assert!(has_error(&report, "IS-R-006"));
+
+        let short = with_payment_means(icelandic_peppol_invoice(), "9", Some("12345678901"));
+        let report = validate_detailed(&short).unwrap();
+        assert!(has_error(&report, "IS-R-006"));
+    }
+
+    #[test]
+    fn is_r_007_requires_12_character_account_for_payment_code_42() {
+        let valid = with_payment_means(icelandic_peppol_invoice(), "42", Some("123456789012"));
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "IS-R-007"));
+
+        let missing = with_payment_means(icelandic_peppol_invoice(), "42", None);
+        let report = validate_detailed(&missing).unwrap();
+        assert!(has_error(&report, "IS-R-007"));
+
+        let short = with_payment_means(icelandic_peppol_invoice(), "42", Some("12345678901"));
+        let report = validate_detailed(&short).unwrap();
+        assert!(has_error(&report, "IS-R-007"));
+
+        let credit_note =
+            with_payment_means(icelandic_peppol_credit_note(), "42", Some("123456789012"));
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(!has_error(&report, "IS-R-007"));
+    }
+
+    #[test]
+    fn is_r_008_requires_eindagi_id_to_be_a_valid_iso_date() {
+        let valid = with_eindagi(icelandic_peppol_invoice(), Some("2024-02-29"));
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "IS-R-008"));
+
+        let invalid_calendar_date = with_eindagi(icelandic_peppol_invoice(), Some("2023-02-29"));
+        let report = validate_detailed(&invalid_calendar_date).unwrap();
+        assert!(has_error(&report, "IS-R-008"));
+
+        let invalid_format = with_eindagi(icelandic_peppol_invoice(), Some("2024/02/29"));
+        let report = validate_detailed(&invalid_format).unwrap();
+        assert!(has_error(&report, "IS-R-008"));
+
+        let missing_id = with_eindagi(icelandic_peppol_invoice(), None);
+        let report = validate_detailed(&missing_id).unwrap();
+        assert!(has_error(&report, "IS-R-008"));
+
+        let no_eindagi = validate_detailed(&icelandic_peppol_invoice()).unwrap();
+        assert!(!has_error(&no_eindagi, "IS-R-008"));
+    }
+
+    #[test]
+    fn is_r_009_requires_due_date_when_eindagi_reference_exists() {
+        let missing_due_date = with_eindagi(icelandic_peppol_invoice(), Some("2024-03-02"));
+        let report = validate_detailed(&missing_due_date).unwrap();
+        assert!(has_error(&report, "IS-R-009"));
+
+        let due_date = with_due_date(
+            with_eindagi(icelandic_peppol_invoice(), Some("2024-03-02")),
+            "2024-03-01",
+        );
+        let report = validate_detailed(&due_date).unwrap();
+        assert!(!has_error(&report, "IS-R-009"));
+
+        let no_eindagi = with_due_date(icelandic_peppol_invoice(), "2024-03-01");
+        let report = validate_detailed(&no_eindagi).unwrap();
+        assert!(!has_error(&report, "IS-R-009"));
+    }
+
+    #[test]
+    fn is_r_010_requires_eindagi_on_or_after_due_date() {
+        let same_date = with_due_date(
+            with_eindagi(icelandic_peppol_invoice(), Some("2024-03-01")),
+            "2024-03-01",
+        );
+        let report = validate_detailed(&same_date).unwrap();
+        assert!(!has_error(&report, "IS-R-010"));
+
+        let later_date = with_due_date(
+            with_eindagi(icelandic_peppol_invoice(), Some("2024-03-02")),
+            "2024-03-01",
+        );
+        let report = validate_detailed(&later_date).unwrap();
+        assert!(!has_error(&report, "IS-R-010"));
+
+        let earlier_date = with_due_date(
+            with_eindagi(icelandic_peppol_invoice(), Some("2024-02-29")),
+            "2024-03-01",
+        );
+        let report = validate_detailed(&earlier_date).unwrap();
+        assert!(has_error(&report, "IS-R-010"));
     }
 
     #[test]
