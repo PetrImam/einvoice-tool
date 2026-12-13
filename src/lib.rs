@@ -9279,10 +9279,7 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
 
     #[test]
     fn de_r_028_accepts_email_matching_the_published_expression() {
-        let xml = german_peppol_invoice().replace(
-            "accounts@example.de",
-            "billing.team@example.de",
-        );
+        let xml = german_peppol_invoice().replace("accounts@example.de", "billing.team@example.de");
         let report = validate_detailed(&xml).unwrap();
         assert!(
             !report
