@@ -182,8 +182,11 @@ quantity and unit price required for this calculation.
 
 BG-3 is optional (0..n): a commercial CreditNote with BT-3 code 381 does not
 have to reference a preceding invoice under XRechnung 3.0.2. A corrected
-invoice uses the Invoice syntax with InvoiceTypeCode 384 and must reference
-the original invoice or credit note; 384 is not a valid CreditNoteTypeCode.
+invoice uses the Invoice syntax with InvoiceTypeCode 384; the XRechnung
+implementation guidance recommends referencing the original invoice or credit
+note. The corresponding BR-DE-26 is warning-level, not fatal. Because this
+validator currently exposes errors but no warning/severity API, BR-DE-26 is
+not enforced as a fatal error. Code 384 is not a valid CreditNoteTypeCode.
 
 When a BillingReference group is supplied, it must contain exactly one
 InvoiceDocumentReference and that reference must contain exactly one
@@ -195,5 +198,7 @@ from negative amounts or from CreditNote code 381.
 - `negative/negative-09-credit-note-reference-missing-id.xml`: derived negative mutation with an empty BT-25 identifier.
 
 The positive/negative documents are controlled project-derived fixtures, not
-upstream KoSIT test-suite samples. KoSIT differential validation is used to
-check their scenario outcomes.
+upstream KoSIT test-suite samples. KoSIT accepts the positive reference fixture.
+The negative fixture is rejected by the UBL schema because its BT-25 identifier
+is empty; the Rust unit test separately checks that an empty BT-25 produces the
+validator's BG-3 error.
