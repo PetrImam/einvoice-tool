@@ -124,6 +124,7 @@ fn expected_namespace(name: &str) -> &'static str {
         | "InvoicePeriod"
         | "AdditionalDocumentReference"
         | "DocumentReference"
+        | "InvoiceDocumentReference"
         | "PartyTaxScheme"
         | "TaxRepresentativeParty"
         | "Delivery"
@@ -3480,31 +3481,45 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
         return warnings;
     };
 
-    let rule = match (
-        party_postal_country(supplier).as_deref(),
-        party_postal_country(customer).as_deref(),
-    ) {
-        (Some("DE"), Some("DE")) => Some("DE-R-026"),
-        (Some("SK"), Some("SK")) => Some("SK-R-001"),
-        _ => None,
-    };
-    let Some(rule) = rule else {
-        return warnings;
-    };
-
-    let has_preceding_invoice_reference = root.children().any(|node| {
+    let has_billing_reference = root.children().any(|node| {
         node.is_element()
             && node.tag_name().name() == "BillingReference"
             && node.tag_name().namespace() == Some(CAC_NS)
-            && child(node, "InvoiceDocumentReference").is_some()
     });
-    if !has_preceding_invoice_reference {
+    let has_invoice_document_reference = root.children().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "BillingReference"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && node.children().any(|reference| {
+                reference.is_element()
+                    && reference.tag_name().name() == "InvoiceDocumentReference"
+                    && reference.tag_name().namespace() == Some(CAC_NS)
+            })
+    });
+
+    // DE-R-026 uses the seller and buyer postal-address country variables
+    // and applies to both UBL Invoice and UBL CreditNote.
+    let supplier_is_de = party_postal_country(supplier).as_deref() == Some("DE");
+    let customer_is_de = party_postal_country(customer).as_deref() == Some("DE");
+    if supplier_is_de && customer_is_de && !has_invoice_document_reference {
         warnings.push(ValidationIssue {
             severity: ValidationSeverity::Warning,
-            code: Some(rule.to_string()),
-            message: format!(
-                "{rule}: для внутреннего исправленного документа типа 384 рекомендуется указать предыдущий счёт в BillingReference (BG-3)"
-            ),
+            code: Some("DE-R-026".to_string()),
+            message: "DE-R-026: для внутреннего исправленного документа типа 384 рекомендуется указать InvoiceDocumentReference в BillingReference (BG-3)".to_string(),
+        });
+    }
+
+    // SK-R-001 is UBL Invoice only. Unlike DE-R-026, its country variables
+    // use VAT-prefix-first fallback semantics, not postal countries alone.
+    if is_invoice
+        && supplier_country(root, supplier).as_deref() == Some("SK")
+        && customer_country(customer).as_deref() == Some("SK")
+        && !has_billing_reference
+    {
+        warnings.push(ValidationIssue {
+            severity: ValidationSeverity::Warning,
+            code: Some("SK-R-001".to_string()),
+            message: "SK-R-001: для внутреннего исправленного счёта типа 384 рекомендуется указать предыдущий счёт в BillingReference (BG-3)".to_string(),
         });
     }
 
@@ -3734,15 +3749,13 @@ mod tests {
 
     #[test]
     fn peppol_sk_r_001_warns_for_slovak_corrected_invoice_without_reference() {
-        let xml = peppol_invoice_with_endpoint_ids(true, true)
-            .replace(
-                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
-                "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
-            )
-            .replace(
-                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
-                "<cbc:IdentificationCode>SK</cbc:IdentificationCode>",
-            );
+        let xml = peppol_invoice_with_countries(
+            "384",
+            "SK1234567890",
+            "SK9876543210",
+            "SK",
+            "SK",
+        );
         let report = validate_detailed(&xml).unwrap();
         assert!(
             report
@@ -3792,7 +3805,7 @@ mod tests {
     }
 
     #[test]
-    fn peppol_sk_r_001_applies_to_credit_notes() {
+    fn peppol_sk_r_001_does_not_apply_to_credit_notes() {
         let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
             .replace(
                 "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
@@ -3804,7 +3817,7 @@ mod tests {
             );
         let report = validate_detailed(&xml).unwrap();
         assert!(
-            report
+            !report
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("SK-R-001"))
         );
