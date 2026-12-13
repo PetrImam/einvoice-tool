@@ -121,6 +121,8 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | Rule(s) | Official severity | Audit finding |
 |---|---|---|
 | GR-R-001-1–GR-R-001-4, GR-R-001-6–GR-R-001-7 | Fatal | Implemented: Greek sender Invoice/CreditNote ID must have six pipe-separated segments; segment 1 is a valid TIN matching supplier or tax representative VAT ID, segment 2 matches IssueDate, segment 3 is an XPath-compatible non-negative integer, and segments 5/6 are non-empty. GR-R-001-5 was removed in the November 2026 release and is not a target. |
+| GR-R-002 | Fatal | Implemented: Greek sender PartyName/Name must have non-zero raw string length on Invoice/CreditNote. Whitespace-only text passes because the published XPath does not normalize-space this field. |
+| GR-R-003 | Fatal | Implemented: each existing supplier PartyTaxScheme/CompanyID under a VAT TaxScheme must start exactly with EL and pass the published Greek TIN checksum. The rule does not itself require a VAT CompanyID to exist; TaxScheme ID is normalized before filtering. |
 | GR-R-002–GR-R-006 | Fatal | Not implemented: supplier registered name, Greek VAT/TIN, MARK number, buyer name and conditional buyer VAT. |
 | GR-R-008-2–GR-R-008-3 | Fatal | Not implemented: invoice URL cardinality and URI presence. |
 | GR-R-009–GR-R-010 | Fatal | Not implemented: Greek electronic-address TIN checks. |
@@ -165,7 +167,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-014 and DK-R-016–DK-R-017 are implemented, as are Greek GR-R-001-1–GR-R-001-4 and GR-R-001-6–GR-R-001-7. Remaining Greek rules, plus Iceland, Italy, Netherlands, and Norway, require separate country-focused work.
+5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-014 and DK-R-016–DK-R-017 are implemented, as are Greek GR-R-001-1–GR-R-001-4, GR-R-001-6–GR-R-001-7, and GR-R-002–GR-R-003. Remaining Greek rules, plus Iceland, Italy, Netherlands, and Norway, require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
