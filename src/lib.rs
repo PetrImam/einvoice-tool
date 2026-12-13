@@ -608,6 +608,15 @@ fn validate_vat_breakdowns(
             if taxable.currency.as_deref() != document_currency {
                 continue;
             }
+            if actual_groups
+                .iter()
+                .any(|(actual_key, _)| actual_key == &key)
+            {
+                errors.push(format!(
+                    "{context}: повторяется VAT breakdown для категории {} со ставкой {:?}",
+                    key.category, key.rate
+                ));
+            }
             if !add_vat_group(&mut actual_groups, key.clone(), taxable.amount_cents) {
                 errors.push(format!(
                     "{context}: переполнение при суммировании TaxableAmount"
@@ -1613,6 +1622,16 @@ mod tests {
         assert_eq!(rounded_vat_cents(-1, "50"), Some(-1));
         assert_eq!(rounded_vat_cents(1, "49"), Some(0));
         assert_eq!(rounded_vat_cents(10_000, "0"), Some(0));
+    }
+
+    #[test]
+    fn duplicate_vat_breakdown_for_same_category_and_rate_is_reported() {
+        let xml = VALID.replace(
+            "</cac:TaxTotal>",
+            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">0.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19.00</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("повторяется VAT breakdown")));
     }
 
     #[test]
