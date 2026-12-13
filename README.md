@@ -21,6 +21,15 @@ complete set of profile-specific business rules are not yet implemented.
 Exit code: 0 = valid document (warnings are non-blocking), 1 = validation
 errors, 2 = file or XML problem.
 
+### XML input safety limits
+
+For predictable resource use, all validation entry points accept XML documents
+up to **10 MiB** and at most **100,000 parsed XML nodes**. DTD declarations are
+rejected and external entity resolution is disabled. The Rust API, CLI, and
+WebAssembly interface use the same parser restrictions. The CLI reads no more
+than one byte beyond the configured size limit before rejecting an oversized
+file.
+
 The Rust library keeps the original `validate(&str)` API, which returns only
 blocking errors as `Result<Vec<String>, String>`. For structured findings,
 use `validate_detailed(&str)`, which returns a `ValidationReport` containing
