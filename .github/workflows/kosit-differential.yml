@@ -51,7 +51,10 @@ jobs:
             tests/fixtures/kosit/01.01a-INVOICE_ubl.xml \
             tests/fixtures/kosit/04.01a-INVOICE_ubl.xml \
             tests/fixtures/kosit/04.02a-INVOICE_ubl.xml \
-            tests/fixtures/kosit/05.01a-INVOICE_ubl.xml
+            tests/fixtures/kosit/05.01a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/negative/negative-01-missing-buyer-reference.xml \
+            tests/fixtures/kosit/negative/negative-02-missing-payment-means.xml \
+            tests/fixtures/kosit/negative/negative-03-missing-seller-contact.xml
 
       - name: Upload KoSIT validation reports
         if: always()
