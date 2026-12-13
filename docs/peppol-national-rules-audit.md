@@ -219,10 +219,17 @@ The implementation inventory now includes the country-specific rule families lis
 
 ## Netherlands (NL)
 
-| Rule(s) | Official severity | Audit finding |
+| Rule | Official severity | Audit finding |
 |---|---|---|
-| NL-R-001–NL-R-009 | Fatal | Not implemented: credit-note invoice reference, supplier/buyer/representative addresses and identifiers, payment means constraints, and order-line/document-order reference relationship. |
-
+| NL-R-001 | Fatal | Implemented: for a Dutch supplier CreditNote, the document must contain BillingReference/InvoiceDocumentReference/ID. The assertion checks element existence, not non-empty text. |
+| NL-R-002 | Fatal | Implemented: each existing supplier PostalAddress in Dutch supplier context must contain StreetName, CityName, and PostalZone elements. Element presence is tested exactly as in the official XPath. |
+| NL-R-003 | Fatal | Implemented: each existing seller PartyLegalEntity/CompanyID must have schemeID containing token 0106 or 0190 and a non-empty normalized value. The official assertion context does not independently require CompanyID to exist. |
+| NL-R-004 | Fatal | Implemented: for a Dutch supplier and Dutch customer, each existing buyer PostalAddress must contain StreetName, CityName, and PostalZone elements. |
+| NL-R-005 | Fatal | Implemented: for a Dutch supplier and Dutch customer, each existing buyer PartyLegalEntity/CompanyID must have schemeID containing token 0106 or 0190 and a non-empty normalized value. The official assertion context does not independently require CompanyID to exist. |
+| NL-R-006 | Fatal | Implemented: for a Dutch supplier, each existing tax-representative PostalAddress is checked when the representative country variable resolves to NL; StreetName, CityName, and PostalZone elements are required. |
+| NL-R-007 | Fatal | Implemented: for each LegalMonetaryTotal in Dutch supplier context, PaymentMeans is required only when the payable amount represents a customer-to-supplier payment. Invoice amounts less than or equal to zero and CreditNote amounts greater than or equal to zero are the official exceptions. |
+| NL-R-008 | Fatal | Implemented: for Dutch supplier and Dutch customer, every existing PaymentMeans must use normalized PaymentMeansCode 30, 48, 49, 57, 58, or 59. |
+| NL-R-009 | Fatal | Implemented: if any OrderLineReference/LineID exists in Dutch supplier context, document-level OrderReference/ID must exist. The assertion checks existence, not non-empty text. |
 ## Norway (NO)
 
 | Rule(s) | Official severity | Audit finding |
