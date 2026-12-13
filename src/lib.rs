@@ -865,7 +865,10 @@ fn xpath_decimal_sign(value: &str) -> Option<std::cmp::Ordering> {
     {
         return None;
     }
-    let is_zero = whole.bytes().chain(fraction.bytes()).all(|byte| byte == b'0');
+    let is_zero = whole
+        .bytes()
+        .chain(fraction.bytes())
+        .all(|byte| byte == b'0');
     Some(if is_zero {
         std::cmp::Ordering::Equal
     } else if negative {
@@ -914,12 +917,17 @@ fn validate_peppol_netherlands_rules(
     }
 
     let customer = find_path(root, &["AccountingCustomerParty", "Party"]);
-    let customer_is_nl = customer.is_some_and(|party| customer_country(party).as_deref() == Some("NL"));
+    let customer_is_nl =
+        customer.is_some_and(|party| customer_country(party).as_deref() == Some("NL"));
 
     // NL-R-001: the official context is CreditNoteTypeCode, and the test
     // requires the invoice-reference ID element to exist (not non-empty text).
     if is_credit_note
-        && find_path(root, &["BillingReference", "InvoiceDocumentReference", "ID"]).is_none()
+        && find_path(
+            root,
+            &["BillingReference", "InvoiceDocumentReference", "ID"],
+        )
+        .is_none()
     {
         errors.push(
             "NL-R-001: per una nota di credito olandese è richiesto il riferimento alla fattura precedente"
@@ -13402,8 +13410,8 @@ mod peppol_netherlands_rule_tests {
                 "<cbc:RegistrationName>[Buyer name]</cbc:RegistrationName><cbc:CompanyID schemeID=\"0190\">12345678901234567890</cbc:CompanyID>",
             )
             .replace(
-                "</cac:AccountingCustomerParty>",
-                "</cac:AccountingCustomerParty><cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-2026-001</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference><cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
+                "<cac:AccountingSupplierParty>",
+                "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-2026-001</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference><cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference><cac:AccountingSupplierParty>",
             )
     }
 
@@ -13417,8 +13425,8 @@ mod peppol_netherlands_rule_tests {
     fn nl_r_001_to_nl_r_009_accept_a_valid_dutch_invoice() {
         let report = validate_detailed(&dutch_peppol_invoice()).unwrap();
         for code in [
-            "NL-R-001", "NL-R-002", "NL-R-003", "NL-R-004", "NL-R-005", "NL-R-006",
-            "NL-R-007", "NL-R-008", "NL-R-009",
+            "NL-R-001", "NL-R-002", "NL-R-003", "NL-R-004", "NL-R-005", "NL-R-006", "NL-R-007",
+            "NL-R-008", "NL-R-009",
         ] {
             assert!(!has_error(&report, code), "unexpected {code}: {report:?}");
         }
@@ -13440,20 +13448,26 @@ mod peppol_netherlands_rule_tests {
 
     #[test]
     fn nl_r_002_and_nl_r_004_require_address_elements_for_selected_parties() {
-        let missing_seller_street = dutch_peppol_invoice()
-            .replace("<cbc:StreetName>Main Street 1</cbc:StreetName>", "");
+        let missing_seller_street =
+            dutch_peppol_invoice().replace("<cbc:StreetName>Main Street 1</cbc:StreetName>", "");
         let report = validate_detailed(&missing_seller_street).unwrap();
         assert!(has_error(&report, "NL-R-002"));
 
-        let missing_buyer_city = dutch_peppol_invoice()
-            .replace("<cbc:CityName>Hamburg</cbc:CityName>", "");
+        let missing_buyer_city =
+            dutch_peppol_invoice().replace("<cbc:CityName>Hamburg</cbc:CityName>", "");
         let report = validate_detailed(&missing_buyer_city).unwrap();
         assert!(has_error(&report, "NL-R-004"));
 
         let empty_elements = dutch_peppol_invoice()
-            .replace("<cbc:StreetName>Main Street 1</cbc:StreetName>", "<cbc:StreetName/>")
+            .replace(
+                "<cbc:StreetName>Main Street 1</cbc:StreetName>",
+                "<cbc:StreetName/>",
+            )
             .replace("<cbc:CityName>Berlin</cbc:CityName>", "<cbc:CityName/>")
-            .replace("<cbc:PostalZone>10115</cbc:PostalZone>", "<cbc:PostalZone/>");
+            .replace(
+                "<cbc:PostalZone>10115</cbc:PostalZone>",
+                "<cbc:PostalZone/>",
+            );
         let report = validate_detailed(&empty_elements).unwrap();
         assert!(!has_error(&report, "NL-R-002"));
     }
@@ -13465,13 +13479,17 @@ mod peppol_netherlands_rule_tests {
         let report = validate_detailed(&invalid_seller_scheme).unwrap();
         assert!(has_error(&report, "NL-R-003"));
 
-        let empty_seller_id = dutch_peppol_invoice()
-            .replace("schemeID=\"0106\">12345678", "schemeID=\"0106\"> </cbc:CompanyID>");
+        let empty_seller_id = dutch_peppol_invoice().replace(
+            "schemeID=\"0106\">12345678",
+            "schemeID=\"0106\"> </cbc:CompanyID>",
+        );
         let report = validate_detailed(&empty_seller_id).unwrap();
         assert!(has_error(&report, "NL-R-003"));
 
-        let invalid_buyer_scheme = dutch_peppol_invoice()
-            .replace("schemeID=\"0190\">12345678901234567890", "schemeID=\"0000\">12345678901234567890");
+        let invalid_buyer_scheme = dutch_peppol_invoice().replace(
+            "schemeID=\"0190\">12345678901234567890",
+            "schemeID=\"0000\">12345678901234567890",
+        );
         let report = validate_detailed(&invalid_buyer_scheme).unwrap();
         assert!(has_error(&report, "NL-R-005"));
     }
@@ -13556,8 +13574,14 @@ mod peppol_netherlands_rule_tests {
     #[test]
     fn dutch_rules_do_not_apply_to_non_dutch_sellers_or_xrechnung() {
         let non_dutch = dutch_peppol_invoice()
-            .replace("<cbc:CompanyID>NL123456789B01</cbc:CompanyID>", "<cbc:CompanyID>DE123456789</cbc:CompanyID>")
-            .replace("<cbc:IdentificationCode>NL</cbc:IdentificationCode>", "<cbc:IdentificationCode>DE</cbc:IdentificationCode>");
+            .replace(
+                "<cbc:CompanyID>NL123456789B01</cbc:CompanyID>",
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            );
         let report = validate_detailed(&non_dutch).unwrap();
         for code in [
             "NL-R-001", "NL-R-002", "NL-R-003", "NL-R-004", "NL-R-005", "NL-R-006",
