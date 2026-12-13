@@ -17,10 +17,11 @@ Primary references:
 
 ## Current implementation found in `src/lib.rs`
 
-Exact country-rule identifiers found at the audited revision:
+Initial source-audit revision: `ba9893a7b28fb54bd1c6d32b82f280a0e2423ae2`. The status table below is maintained as later implementation stages are completed:
 
 | Rule | Current status | Scope / notes |
 |---|---|---|
+| DK-R-002–DK-R-006 | Implemented | Fatal; Peppol UBL. DK-R-002 requires seller CompanyID when the seller postal country is exactly DK (Invoice/CreditNote); DK-R-003 checks TST classification version, DK-R-004 validates ZZZ non-VAT reason syntax, and DK-R-005/006 check allowed payment codes and bank/registration identifiers in DK/DK Invoice context. |
 | DE-R-001–DE-R-009 | Implemented | Fatal; Peppol UBL Invoice and CreditNote; both seller and buyer postal-address countries DE. Checks PaymentMeans, seller Contact, seller city/postal code/contact fields, and buyer city/postal code. |
 | DE-R-026 | Implemented | Warning; UBL Invoice and CreditNote; both postal countries DE; type code 384 without preceding invoice reference. |
 | SK-R-001 | Implemented | Warning; UBL Invoice only; type code 384; seller/buyer country variables resolve SK using the official VAT-prefix-first fallback. |
@@ -100,7 +101,11 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 
 | Rule(s) | Official severity | Audit finding |
 |---|---|---|
-| DK-R-002–DK-R-006 | Fatal | Not implemented: supplier CVR, Danish UNSPSC version, non-VAT tax reason syntax, allowed payment means, and account/registration account requirements. |
+| DK-R-002 | Fatal | Implemented: requires non-empty seller PartyLegalEntity/CompanyID (CVR) when the seller postal-country code is exactly DK. Applies to Invoice and CreditNote, regardless of buyer country. |
+| DK-R-003 | Fatal | Implemented: for DK/DK Invoice and CreditNote lines, when an ItemClassificationCode has listID=TST, at least one ItemClassificationCode on that line must have listVersionID 19.05.01, 19.0501, 26.08.01, or 26.0801, matching the published XPath node-set comparison. |
+| DK-R-004 | Fatal | Implemented: for every document-, line-, or price-level AllowanceCharge in DK/DK Invoice/CreditNote, ReasonCode=ZZZ requires either a four-character numeric reason in the 0–9999 range after XML normalize-space, or a reason containing # that neither starts nor ends with #. |
+| DK-R-005 | Fatal | Implemented: every Invoice PaymentMeans in DK/DK context must use one of 1, 10, 31, 42, 48, 49, 50, 58, 59, 93, or 97. The official rule context is Invoice-only. |
+| DK-R-006 | Fatal | Implemented: for DK/DK Invoice PaymentMeans code 31 or 42, both PayeeFinancialAccount/ID and PayeeFinancialAccount/FinancialInstitutionBranch/ID must be non-empty after XML normalize-space. |
 | DK-R-007 | Fatal | Partial overlap only: generic R-061 checks PaymentMandate/ID for codes 49/59, but DK-R-007 also requires PayerFinancialAccount/ID and has a narrower national context. |
 | DK-R-008–DK-R-011 | Fatal | Not implemented: Danish Giro/FIK PaymentID and account formatting. |
 | DK-R-013–DK-R-014 | Fatal | Not implemented: schemeID requirements for PartyIdentification and supplier CompanyID. |
@@ -156,7 +161,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are now implemented in selected batches. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
+5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-006 are also implemented. Remaining Denmark rules, plus Greece, Iceland, Italy, Netherlands, and Norway, require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
