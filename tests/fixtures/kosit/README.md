@@ -192,7 +192,7 @@ must not be repeated. The validator does not infer a requirement for BG-3
 from negative amounts or from CreditNote code 381.
 
 - `derived-credit-note-03-with-preceding-reference.xml`: derived positive CreditNote with one preceding invoice reference.
-- `negative/negative-09-credit-note-reference-missing-id.xml`: derived negative mutation with the BT-25 identifier removed.
+- `negative/negative-09-credit-note-reference-missing-id.xml`: derived negative mutation with an empty BT-25 identifier.
 
 The positive/negative documents are controlled project-derived fixtures, not
 upstream KoSIT test-suite samples. KoSIT differential validation is used to
