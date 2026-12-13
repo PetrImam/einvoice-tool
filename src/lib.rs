@@ -10220,10 +10220,7 @@ mod peppol_danish_rules_tests {
         let report = validate_detailed(&positive).unwrap();
         assert!(!has_error(&report, "DK-R-016"));
 
-        let cross_border = with_payable_amount(
-            danish_peppol_credit_note_with_buyer_nl(),
-            "-1.00",
-        );
+        let cross_border = with_payable_amount(danish_peppol_credit_note_with_buyer_nl(), "-1.00");
         let report = validate_detailed(&cross_border).unwrap();
         assert!(!has_error(&report, "DK-R-016"));
 
@@ -10238,18 +10235,15 @@ mod peppol_danish_rules_tests {
         let report = validate_detailed(&missing_company_id).unwrap();
         assert!(!has_error(&report, "DK-R-017"));
 
-        let missing_scheme =
-            add_buyer_company_id_with_scheme(danish_peppol_invoice(), None);
+        let missing_scheme = add_buyer_company_id_with_scheme(danish_peppol_invoice(), None);
         let report = validate_detailed(&missing_scheme).unwrap();
         assert!(has_error(&report, "DK-R-017"));
 
-        let wrong_scheme =
-            add_buyer_company_id_with_scheme(danish_peppol_invoice(), Some("9906"));
+        let wrong_scheme = add_buyer_company_id_with_scheme(danish_peppol_invoice(), Some("9906"));
         let report = validate_detailed(&wrong_scheme).unwrap();
         assert!(has_error(&report, "DK-R-017"));
 
-        let valid_scheme =
-            add_buyer_company_id_with_scheme(danish_peppol_invoice(), Some("0184"));
+        let valid_scheme = add_buyer_company_id_with_scheme(danish_peppol_invoice(), Some("0184"));
         let report = validate_detailed(&valid_scheme).unwrap();
         assert!(!has_error(&report, "DK-R-017"));
 
@@ -10266,10 +10260,8 @@ mod peppol_danish_rules_tests {
         let report = validate_detailed(&credit_note).unwrap();
         assert!(has_error(&report, "DK-R-017"));
 
-        let cross_border = add_buyer_company_id_with_scheme(
-            danish_peppol_invoice_with_buyer_nl(),
-            Some("9906"),
-        );
+        let cross_border =
+            add_buyer_company_id_with_scheme(danish_peppol_invoice_with_buyer_nl(), Some("9906"));
         let report = validate_detailed(&cross_border).unwrap();
         assert!(!has_error(&report, "DK-R-017"));
     }
