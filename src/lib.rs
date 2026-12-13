@@ -5134,9 +5134,18 @@ mod tests {
                 "58",
                 r#"<cac:PayeeFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayeeFinancialAccount>"#,
             ),
-            ("48", r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#),
-            ("54", r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#),
-            ("55", r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#),
+            (
+                "48",
+                r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#,
+            ),
+            (
+                "54",
+                r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#,
+            ),
+            (
+                "55",
+                r#"<cac:CardAccount><cbc:PrimaryAccountNumberID>1234</cbc:PrimaryAccountNumberID></cac:CardAccount>"#,
+            ),
             (
                 "59",
                 r#"<cac:PaymentMandate><cbc:ID>MANDATE-001</cbc:ID></cac:PaymentMandate>"#,
