@@ -4484,7 +4484,7 @@ mod tests {
     fn peppol_de_r_018_checks_text_split_by_xml_comments() {
         let invalid_after_comment = with_payment_terms_note(
             &peppol_invoice_with_endpoint_ids(true, true),
-            "#SKONTO#TAGE=14#PROZENT=2.00#\\n<!-- split -->#INVALID#\\n",
+            "#SKONTO#TAGE=14#PROZENT=2.00#\n<!-- split -->#INVALID#\n",
         );
         let errors = validate(&invalid_after_comment).unwrap();
         assert!(
@@ -4494,7 +4494,7 @@ mod tests {
 
         let valid_split_by_comment = with_payment_terms_note(
             &peppol_invoice_with_endpoint_ids(true, true),
-            "#SKON<!-- split -->TO#TAGE=14#PROZENT=2.00#\\n",
+            "#SKON<!-- split -->TO#TAGE=14#PROZENT=2.00#\n",
         );
         let errors = validate(&valid_split_by_comment).unwrap();
         assert!(
