@@ -1080,6 +1080,29 @@ mod tests {
     }
 
     #[test]
+    fn complete_monetary_totals_reconcile_with_allowance_charge_prepaid_and_rounding() {
+        let xml = VALID
+            .replace(
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">100.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">95.00</cbc:TaxExclusiveAmount>",
+            )
+            .replace(
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">119.00</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">114.00</cbc:TaxInclusiveAmount>",
+            )
+            .replace(
+                "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\"EUR\">110.01</cbc:PayableAmount>",
+            )
+            .replace(
+                "</cac:LegalMonetaryTotal>",
+                "<cbc:AllowanceTotalAmount currencyID=\"EUR\">10.00</cbc:AllowanceTotalAmount><cbc:ChargeTotalAmount currencyID=\"EUR\">5.00</cbc:ChargeTotalAmount><cbc:PrepaidAmount currencyID=\"EUR\">4.00</cbc:PrepaidAmount><cbc:PayableRoundingAmount currencyID=\"EUR\">0.01</cbc:PayableRoundingAmount></cac:LegalMonetaryTotal>",
+            );
+
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
     fn broken_xml_is_error() {
         assert!(validate("<Invoice>").is_err());
     }
