@@ -7015,12 +7015,8 @@ mod credit_note_tests {
         assert!(invoice_errors.iter().any(|error| error.contains("PEPPOL-EN16931-R061")));
 
         let invoice_with_mandate = invoice.replace(
-            "<cac:PaymentMandate>",
-            "<cac:PaymentMandate><cbc:ID>MANDATE-001</cbc:ID>",
-        );
-        let invoice_with_mandate = invoice_with_mandate.replace(
-            "</cac:PaymentMandate></cac:PaymentMeans>",
-            "</cac:PaymentMandate></cac:PaymentMeans>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentMandate><cbc:ID>MANDATE-001</cbc:ID></cac:PaymentMandate></cac:PaymentMeans>",
         );
         let mandate_errors = validate(&invoice_with_mandate).unwrap();
         assert!(!mandate_errors.iter().any(|error| error.contains("PEPPOL-EN16931-R061")));
