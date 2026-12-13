@@ -3777,21 +3777,33 @@ mod tests {
             "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxSubtotal/></cac:TaxTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R053")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R053"))
+        );
     }
 
     #[test]
     fn peppol_r054_requires_one_accounting_tax_total_only_when_tax_currency_exists() {
         let without_tax_currency = peppol_invoice_with_endpoint_ids(true, true);
         let errors = validate(&without_tax_currency).unwrap();
-        assert!(!errors.iter().any(|error| error.contains("PEPPOL-EN16931-R054")));
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R054"))
+        );
 
         let missing_accounting_total = without_tax_currency.replace(
             "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
             "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>USD</cbc:TaxCurrencyCode>",
         );
         let errors = validate(&missing_accounting_total).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R054")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R054"))
+        );
     }
 
     #[test]
@@ -3806,14 +3818,22 @@ mod tests {
                 "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">-19.00</cbc:TaxAmount></cac:TaxTotal>",
             );
         let errors = validate(&base).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R055")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R055"))
+        );
 
         let zero = base.replace(
             "<cbc:TaxAmount currencyID=\"USD\">-19.00</cbc:TaxAmount>",
             "<cbc:TaxAmount currencyID=\"USD\">0.00</cbc:TaxAmount>",
         );
         let errors = validate(&zero).unwrap();
-        assert!(!errors.iter().any(|error| error.contains("PEPPOL-EN16931-R055")));
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R055"))
+        );
     }
 
     #[test]
