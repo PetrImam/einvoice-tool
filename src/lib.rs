@@ -157,6 +157,32 @@ fn extract_money(node: Node) -> Option<Money> {
     })
 }
 
+fn validate_duplicate_monetary_elements(root: Node, errors: &mut Vec<String>) {
+    for parent in root.descendants().filter(|node| node.is_element()) {
+        let mut seen = std::collections::HashSet::new();
+        for child in parent.children().filter(|node| node.is_element()) {
+            let name = child.tag_name().name();
+            if name.ends_with("Amount") && !seen.insert((child.tag_name().namespace(), name)) {
+                errors.push(format!(
+                    "{}: повторяется денежный элемент {name}",
+                    parent.tag_name().name()
+                ));
+            }
+        }
+    }
+
+    for name in ["DocumentCurrencyCode", "TaxCurrencyCode"] {
+        let count = root.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == name
+                && node.tag_name().namespace() == Some(CBC_NS)
+        }).count();
+        if count > 1 {
+            errors.push(format!("{name}: элемент не должен повторяться"));
+        }
+    }
+}
+
 fn valid_currency_code(value: &str) -> bool {
     value.len() == 3 && value.bytes().all(|byte| byte.is_ascii_uppercase())
 }
@@ -496,10 +522,14 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let document_currency = find_path(root, &["DocumentCurrencyCode"])
         .and_then(|n| n.text())
         .map(str::trim);
+    validate_duplicate_monetary_elements(root, &mut errors);
     let tax_currency = find_path(root, &["TaxCurrencyCode"])
         .and_then(|n| n.text())
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
+        .map(str::trim);
+    if tax_currency.is_some_and(str::is_empty) {
+        errors.push("TaxCurrencyCode присутствует, но пуст".to_string());
+    }
+    let tax_currency = tax_currency.filter(|value| !value.is_empty());
     validate_currency_attributes(root, document_currency, tax_currency, &mut errors);
     let tax = match document_tax_amount(&tax_totals, document_currency) {
         Ok(amount) => amount,
@@ -937,6 +967,46 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("некорректный код валюты")));
+    }
+
+    #[test]
+    fn empty_tax_currency_code_is_reported() {
+        let xml = VALID.replace(
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode></cbc:TaxCurrencyCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("TaxCurrencyCode присутствует, но пуст")));
+    }
+
+    #[test]
+    fn duplicate_monetary_total_amount_is_reported() {
+        let xml = VALID.replace(
+            "</cac:LegalMonetaryTotal>",
+            "<cbc:PayableAmount currencyID=\\"EUR\\">119.00</cbc:PayableAmount></cac:LegalMonetaryTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("LegalMonetaryTotal: повторяется денежный элемент PayableAmount")));
+    }
+
+    #[test]
+    fn duplicate_tax_total_amount_is_reported() {
+        let xml = VALID.replace(
+            "</cac:TaxTotal>",
+            "<cbc:TaxAmount currencyID=\\"EUR\\">19.00</cbc:TaxAmount></cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("TaxTotal: повторяется денежный элемент TaxAmount")));
+    }
+
+    #[test]
+    fn duplicate_document_currency_code_is_reported() {
+        let xml = VALID.replace(
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:DocumentCurrencyCode>USD</cbc:DocumentCurrencyCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("DocumentCurrencyCode: элемент не должен повторяться")));
     }
 
     #[test]
