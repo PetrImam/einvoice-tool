@@ -12079,3 +12079,189 @@ mod peppol_greek_invoice_id_rule_tests {
         assert!(has_error(&report, "GR-R-001-1"));
     }
 }
+
+#[cfg(test)]
+mod peppol_icelandic_rule_tests {
+    use super::*;
+
+    fn icelandic_peppol_invoice() -> String {
+        VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>IS123456789</cbc:CompanyID>",
+            )
+            .replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>IS</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            )
+    }
+
+    fn icelandic_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>IS123456789</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>IS</cbc:IdentificationCode>",
+            )
+    }
+
+    fn has_error(report: &ValidationReport, code: &str) -> bool {
+        report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    fn add_seller_kennitala(xml: String, scheme_id: &str) -> String {
+        xml.replacen(
+            "</cac:PartyLegalEntity>",
+            &format!(
+                "<cbc:CompanyID schemeID=\\"{scheme_id}\\">1234567890</cbc:CompanyID></cac:PartyLegalEntity>"
+            ),
+            1,
+        )
+    }
+
+    fn add_buyer_kennitala(xml: String, scheme_id: &str) -> String {
+        let buyer_start = xml
+            .find("<cac:AccountingCustomerParty>")
+            .expect("fixture must contain buyer");
+        let insertion = xml[buyer_start..]
+            .find("</cac:PartyLegalEntity>")
+            .map(|offset| buyer_start + offset)
+            .expect("buyer PartyLegalEntity must exist");
+        let mut result = xml;
+        result.insert_str(
+            insertion,
+            &format!("<cbc:CompanyID schemeID=\\"{scheme_id}\\">1234567890</cbc:CompanyID>"),
+        );
+        result
+    }
+
+    fn change_buyer_country(xml: String, country: &str) -> String {
+        let buyer_start = xml
+            .find("<cac:AccountingCustomerParty>")
+            .expect("fixture must contain buyer");
+        let old = "<cbc:IdentificationCode>IS</cbc:IdentificationCode>";
+        let country_start = xml[buyer_start..]
+            .find(old)
+            .map(|offset| buyer_start + offset)
+            .expect("buyer Icelandic country must exist");
+        let mut result = xml;
+        result.replace_range(
+            country_start..country_start + old.len(),
+            &format!("<cbc:IdentificationCode>{country}</cbc:IdentificationCode>"),
+        );
+        result
+    }
+
+    #[test]
+    fn is_r_002_requires_seller_legal_identifier_scheme_0196() {
+        let missing = validate_detailed(&icelandic_peppol_invoice()).unwrap();
+        assert!(has_error(&missing, "IS-R-002"));
+
+        let valid = add_seller_kennitala(icelandic_peppol_invoice(), "0196");
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "IS-R-002"));
+
+        let wrong_scheme = add_seller_kennitala(icelandic_peppol_invoice(), "9906");
+        let report = validate_detailed(&wrong_scheme).unwrap();
+        assert!(has_error(&report, "IS-R-002"));
+    }
+
+    #[test]
+    fn is_r_002_and_is_r_003_apply_to_credit_notes() {
+        let valid = add_seller_kennitala(icelandic_peppol_credit_note(), "0196");
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "IS-R-002"));
+        assert!(!has_error(&report, "IS-R-003"));
+    }
+
+    #[test]
+    fn is_r_003_requires_seller_street_and_postal_zone_elements() {
+        let missing_street = icelandic_peppol_invoice().replace(
+            "<cbc:StreetName>[Seller address line 1]</cbc:StreetName>",
+            "",
+        );
+        let report = validate_detailed(&missing_street).unwrap();
+        assert!(has_error(&report, "IS-R-003"));
+
+        let missing_postal = icelandic_peppol_invoice().replace(
+            "<cbc:PostalZone>12345</cbc:PostalZone>",
+            "",
+        );
+        let report = validate_detailed(&missing_postal).unwrap();
+        assert!(has_error(&report, "IS-R-003"));
+
+        let empty_elements = icelandic_peppol_invoice()
+            .replace(
+                "<cbc:StreetName>[Seller address line 1]</cbc:StreetName>",
+                "<cbc:StreetName></cbc:StreetName>",
+            )
+            .replace("<cbc:PostalZone>12345</cbc:PostalZone>", "<cbc:PostalZone></cbc:PostalZone>");
+        let report = validate_detailed(&empty_elements).unwrap();
+        assert!(!has_error(&report, "IS-R-003"));
+    }
+
+    #[test]
+    fn is_r_004_and_is_r_005_require_buyer_kennitala_and_address_only_for_is_is() {
+        let missing_id = validate_detailed(&icelandic_peppol_invoice()).unwrap();
+        assert!(has_error(&missing_id, "IS-R-004"));
+        assert!(!has_error(&missing_id, "IS-R-005"));
+
+        let valid_id = add_buyer_kennitala(icelandic_peppol_invoice(), "0196");
+        let report = validate_detailed(&valid_id).unwrap();
+        assert!(!has_error(&report, "IS-R-004"));
+
+        let missing_street = icelandic_peppol_invoice().replace(
+            "<cbc:StreetName>[Buyer address line 1]</cbc:StreetName>",
+            "",
+        );
+        let report = validate_detailed(&missing_street).unwrap();
+        assert!(has_error(&report, "IS-R-005"));
+
+        let cross_border = change_buyer_country(icelandic_peppol_invoice(), "NO");
+        let report = validate_detailed(&cross_border).unwrap();
+        assert!(!has_error(&report, "IS-R-004"));
+        assert!(!has_error(&report, "IS-R-005"));
+        assert!(has_error(&report, "IS-R-002"));
+        assert!(!has_error(&report, "IS-R-003"));
+    }
+
+    #[test]
+    fn is_r_001_is_a_nonblocking_warning_for_non_380_or_381_type_codes() {
+        let valid = validate_detailed(&icelandic_peppol_invoice()).unwrap();
+        assert!(!valid
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("IS-R-001")));
+
+        let invalid = icelandic_peppol_invoice().replace(
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+            "<cbc:InvoiceTypeCode>389</cbc:InvoiceTypeCode>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(report
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("IS-R-001")));
+        assert!(!report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some("IS-R-001")));
+
+        let credit_note = icelandic_peppol_credit_note();
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(!report
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("IS-R-001")));
+    }
+}
+
