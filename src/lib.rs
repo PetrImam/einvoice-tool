@@ -11036,10 +11036,8 @@ mod peppol_greek_supplier_rule_tests {
         let report = validate_detailed(&no_vat_scheme).unwrap();
         assert!(!has_error(&report, "GR-R-003"));
 
-        let no_company_id = greek_peppol_invoice().replace(
-            "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
-            "",
-        );
+        let no_company_id =
+            greek_peppol_invoice().replace("<cbc:CompanyID>EL123456783</cbc:CompanyID>", "");
         let report = validate_detailed(&no_company_id).unwrap();
         assert!(!has_error(&report, "GR-R-003"));
     }
