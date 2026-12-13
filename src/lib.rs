@@ -591,6 +591,34 @@ fn validate_profile_buyer_reference(
     }
 }
 
+fn validate_peppol_endpoint_addresses(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    // R010/R020 test for the presence of the EndpointID element in both
+    // UBL Invoice and UBL CreditNote. R008 separately rejects empty elements.
+    if find_path(root, &["AccountingCustomerParty", "Party", "EndpointID"]).is_none() {
+        errors.push(
+            "PEPPOL-EN16931-R010: отсутствует электронный адрес покупателя (EndpointID)"
+                .to_string(),
+        );
+    }
+    if find_path(root, &["AccountingSupplierParty", "Party", "EndpointID"]).is_none() {
+        errors.push(
+            "PEPPOL-EN16931-R020: отсутствует электронный адрес продавца (EndpointID)"
+                .to_string(),
+        );
+    }
+}
+
 fn validate_billing_references(root: Node, errors: &mut Vec<String>) {
     // BG-3 is optional (0..n). If a BillingReference is supplied, it must
     // identify exactly one preceding invoice document (BR-55 / Peppol R166).
@@ -1730,6 +1758,7 @@ fn validate_document(root: Node) -> Vec<String> {
         validate_invoice_type_code(root, &profile, &mut errors);
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
+    validate_peppol_endpoint_addresses(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
 
     // 2. Document lines (InvoiceLine or CreditNoteLine).
@@ -2385,6 +2414,66 @@ mod tests {
             "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
         );
         assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    fn peppol_invoice_with_endpoint_ids(seller: bool, buyer: bool) -> String {
+        let xml = VALID.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        );
+        let seller_endpoint = if seller {
+            "<cbc:EndpointID schemeID=\"EM\">seller@example.test</cbc:EndpointID>\n      "
+        } else {
+            ""
+        };
+        let buyer_endpoint = if buyer {
+            "<cbc:EndpointID schemeID=\"EM\">buyer@example.test</cbc:EndpointID>\n      "
+        } else {
+            ""
+        };
+        xml.replace(
+            "<cac:AccountingSupplierParty>\n    <cac:Party>\n",
+            &format!("<cac:AccountingSupplierParty>\n    <cac:Party>\n      {seller_endpoint}"),
+        )
+        .replace(
+            "<cac:AccountingCustomerParty>\n    <cac:Party>\n",
+            &format!("<cac:AccountingCustomerParty>\n    <cac:Party>\n      {buyer_endpoint}"),
+        )
+    }
+
+    #[test]
+    fn peppol_r010_and_r020_accept_invoice_with_both_endpoint_ids() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true);
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("R010") || error.contains("R020")),
+            "both endpoint IDs should satisfy R010/R020: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_r010_and_r020_reject_missing_buyer_or_seller_endpoint_id() {
+        let missing_buyer = peppol_invoice_with_endpoint_ids(true, false);
+        let errors = validate(&missing_buyer).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R010")),
+            "missing buyer EndpointID must trigger R010: {errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R020")),
+            "present seller EndpointID must satisfy R020: {errors:?}"
+        );
+
+        let missing_seller = peppol_invoice_with_endpoint_ids(false, true);
+        let errors = validate(&missing_seller).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R020")),
+            "missing seller EndpointID must trigger R020: {errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R010")),
+            "present buyer EndpointID must satisfy R010: {errors:?}"
+        );
     }
 
     fn peppol_invoice_with_countries(
@@ -4197,6 +4286,51 @@ mod credit_note_tests {
         assert!(
             validate(VALID_CREDIT_NOTE).unwrap().is_empty(),
             "valid derived CreditNote should pass"
+        );
+    }
+
+    #[test]
+    fn peppol_r010_and_r020_accept_credit_note_with_both_endpoint_ids() {
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("R010") || error.contains("R020")),
+            "both credit-note endpoint IDs should satisfy R010/R020: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_r010_and_r020_reject_missing_credit_note_endpoint_ids() {
+        let missing_buyer = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE.replace(
+                "<cbc:EndpointID schemeID=\"EM\">buyer@info.de</cbc:EndpointID>",
+                "",
+            ),
+        );
+        let errors = validate(&missing_buyer).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R010")),
+            "missing buyer EndpointID must trigger R010 on CreditNote: {errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R020")),
+            "present seller EndpointID must satisfy R020 on CreditNote: {errors:?}"
+        );
+
+        let missing_seller = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE.replace(
+                "<cbc:EndpointID schemeID=\"EM\">seller@email.de</cbc:EndpointID>",
+                "",
+            ),
+        );
+        let errors = validate(&missing_seller).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R020")),
+            "missing seller EndpointID must trigger R020 on CreditNote: {errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R010")),
+            "present buyer EndpointID must satisfy R010 on CreditNote: {errors:?}"
         );
     }
 
