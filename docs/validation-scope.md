@@ -83,8 +83,11 @@ buyer and seller Party/EndpointID elements on both UBL Invoice and UBL
 CreditNote. PEPPOL-EN16931-R008 also rejects every leaf element whose text
 content is empty or consists only of XML whitespace on both document types;
 container elements with child elements are not treated as empty. R008 is
-scoped to the detected Peppol profile. These checks cover only the currently
-encoded subset of Peppol rules.
+scoped to the detected Peppol profile. PEPPOL-EN16931-R007 is enforced through
+exact profile detection: only the approved Billing 01 and Billing with Response
+ProfileID values are recognized with the Peppol Billing CustomizationID; an
+unknown process identifier is reported as R007 for Invoice and CreditNote.
+These checks cover only the currently encoded subset of Peppol rules.
 
 ### Warnings
 
