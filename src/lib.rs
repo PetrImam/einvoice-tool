@@ -5728,6 +5728,65 @@ fn is_valid_luxembourg_vat(value: &str) -> bool {
     base % 89 == check_digits
 }
 
+
+// PEPPOL-COMMON-R059: Luxembourg Register of Legal Persons (Matricule).
+// The official Schematron applies this to EndpointID, PartyIdentification/ID,
+// and any CompanyID carrying schemeID 0240 in Invoice and CreditNote.
+fn is_valid_luxembourg_matricule(value: &str) -> bool {
+    let value = normalize_xml_space(value);
+    let bytes = value.as_bytes();
+    if bytes.len() != 11 || !bytes.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+
+    let legal_form = (bytes[4] - b'0') * 10 + (bytes[5] - b'0');
+    if !(20..=99).contains(&legal_form) {
+        return false;
+    }
+
+    const WEIGHTS: [u32; 10] = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+    let weighted_sum: u32 = bytes[..10]
+        .iter()
+        .zip(WEIGHTS)
+        .map(|(digit, weight)| u32::from(digit - b'0') * weight)
+        .sum();
+    let remainder = weighted_sum % 11;
+    let expected = if remainder == 0 { 0 } else { 11 - remainder };
+    let alternative = if remainder == 0 {
+        1
+    } else if remainder == 1 {
+        0
+    } else {
+        12 - remainder
+    };
+    let check_digit = u32::from(bytes[10] - b'0');
+
+    if legal_form == 24 {
+        check_digit == expected || check_digit == alternative
+    } else {
+        check_digit == expected
+    }
+}
+
+fn is_peppol_r059_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0240")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
 fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
     let mut warnings = Vec::new();
     let customization_id = optional_text(root, &["CustomizationID"]);
@@ -5798,6 +5857,22 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                     ),
                 });
             }
+        }
+    }
+
+    // R059 uses the document-wide Schematron context. In particular,
+    // CompanyID is checked wherever it occurs with schemeID=0240; the rule
+    // is not restricted to the legal-entity or VAT tax-scheme branch.
+    for identifier in root.descendants().filter(|node| is_peppol_r059_identifier(*node)) {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        if !is_valid_luxembourg_matricule(&value) {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("PEPPOL-COMMON-R059".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R059: люксембургский Matricule {value:?} должен содержать 11 цифр, код правовой формы 20–99 и контрольную цифру MOD-11"
+                ),
+            });
         }
     }
 
@@ -14303,6 +14378,75 @@ mod peppol_common_rule_tests {
             .unwrap()
             .warnings()
             .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R058"))
+    }
+
+    fn has_r059_warning(xml: &str) -> bool {
+        validate_detailed(xml)
+            .unwrap()
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R059"))
+    }
+
+    #[test]
+    fn peppol_common_r059_validates_mod11_and_legal_form_type() {
+        assert!(is_valid_luxembourg_matricule("19912345672"));
+        assert!(!is_valid_luxembourg_matricule("19912345673"));
+        assert!(!is_valid_luxembourg_matricule("19919345672"));
+        assert!(!is_valid_luxembourg_matricule("1991234567"));
+        assert!(!is_valid_luxembourg_matricule("19912A45672"));
+        assert!(!is_valid_luxembourg_matricule("1991234567x"));
+
+        // Legal form 24 permits the published alternative check digit.
+        assert!(is_valid_luxembourg_matricule("19912412345"));
+        assert!(is_valid_luxembourg_matricule("19912412346"));
+        assert!(!is_valid_luxembourg_matricule("19912412347"));
+    }
+
+    #[test]
+    fn peppol_common_r059_checks_all_identifier_contexts_and_warns_only() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0240\">19912345673</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0240\">19912345673</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0240\">19912345673</cbc:CompanyID></cac:PartyLegalEntity><cac:PartyTaxScheme><cbc:CompanyID schemeID=\"0240\">19912345673</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report.warnings().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R059")).count(),
+            4,
+            "EndpointID, PartyIdentification/ID, and both CompanyID occurrences must be checked"
+        );
+        assert!(
+            !report.issues.iter().any(|issue| {
+                issue.code.as_deref() == Some("PEPPOL-COMMON-R059")
+                    && issue.severity == ValidationSeverity::Error
+            }),
+            "R059 is a warning in the 2026-Q4 release"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r059_checks_buyer_and_credit_note() {
+        let mut invoice = peppol_invoice();
+        let buyer_start = invoice.find("<cac:AccountingCustomerParty>").unwrap();
+        let buyer_close = invoice[buyer_start..]
+            .find("</cac:Party>")
+            .map(|offset| buyer_start + offset)
+            .expect("buyer Party exists");
+        invoice.insert_str(
+            buyer_close,
+            "<cac:PartyIdentification><cbc:ID schemeID=\"0240\">19912345673</cbc:ID></cac:PartyIdentification>",
+        );
+        assert!(has_r059_warning(&invoice), "buyer identifier must be checked");
+
+        let credit_note = peppol_credit_note().replace(
+            "</cac:Party>",
+            "<cbc:EndpointID schemeID=\"0240\">19912345673</cbc:EndpointID></cac:Party>",
+        );
+        assert!(
+            has_r059_warning(&credit_note),
+            "CreditNote identifier must be checked"
+        );
     }
 
     #[test]
