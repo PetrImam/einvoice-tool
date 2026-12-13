@@ -11,7 +11,7 @@ A rule is marked implemented only after its published context, test, severity, d
 | Rule | Official 2026-Q4 behavior | Project status |
 |---|---|---|
 | PEPPOL-COMMON-R058 | Luxembourg VAT identifier: LU plus eight digits; final two digits equal the first six digits modulo 89. Applies to VAT PartyTaxScheme/CompanyID for seller, buyer, and tax representative on Invoice and CreditNote. | Implemented as a non-blocking warning. Regression tests cover valid/invalid check digits, seller/buyer/tax representative contexts, Invoice/CreditNote, XML outer-whitespace normalization, and VAT scheme scoping. |
-| PEPPOL-COMMON-R059 | Luxembourg Register of Legal Persons (schemeID 0240) format/check digit across endpoint, party, tax, and legal-entity identifiers. | Not yet audited/implemented. |
+| PEPPOL-COMMON-R059 | Luxembourg Register of Legal Persons (Matricule, schemeID 0240): exactly 11 ASCII digits; digits 5–6 are a legal-form code from 20 through 99; weighted MOD-11 check digit over the first 10 digits using weights 5,4,3,2,7,6,5,4,3,2. Legal-form code 24 also accepts the published alternative check digit. The Schematron context selects EndpointID, PartyIdentification/ID, and CompanyID carrying schemeID 0240, for seller and buyer on Invoice and CreditNote. | Implemented as a non-blocking warning. Regression tests cover MOD-11, invalid length/non-digits/legal-form code, both accepted check digits for legal-form code 24, EndpointID, PartyIdentification/ID, CompanyID under legal-entity and tax-scheme groups, buyer context, and CreditNote. |
 
 ## Remaining inventory
 
