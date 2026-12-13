@@ -3087,6 +3087,26 @@ fn is_valid_peppol_iban(value: &str) -> bool {
     remainder == 1
 }
 
+fn matches_peppol_absolute_url(value: &str) -> bool {
+    // Match the official XR-URL-REGEX exactly:
+    // ^([a-zA-Z])([a-zA-Z0-9+.-])+:.*  after XPath normalize-space().
+    let normalized = value
+        .split(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let Some(colon) = normalized.find(':') else {
+        return false;
+    };
+    let scheme = &normalized[..colon];
+    let mut bytes = scheme.bytes();
+    bytes.next().is_some_and(|first| first.is_ascii_alphabetic())
+        && scheme.len() >= 2
+        && bytes.all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-')
+        })
+}
+
 fn validate_peppol_german_attachment_filenames(root: Node, errors: &mut Vec<String>) {
     // DE-R-022 applies to filenames of embedded supporting documents.
     // The rule's prose explicitly requires case-insensitive uniqueness.
@@ -3158,6 +3178,37 @@ fn validate_peppol_german_domestic_rules(
         && party_postal_country(customer).as_deref() == Some("DE");
     if !german_domestic {
         return;
+    }
+
+    // DE-R-T02 (fatal in Peppol BIS 3.1.0 / 2026-Q4) applies to each
+    // external document reference in German domestic Invoice/CreditNote.
+    // The published XPath uses normalize-space() and XR-URL-REGEX; this is
+    // intentionally a regex-shape check, not a network request or full URL parser.
+    for external_reference in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AdditionalDocumentReference"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .filter_map(|reference| child(reference, "Attachment"))
+        .filter_map(|attachment| child(attachment, "ExternalReference"))
+    {
+        let uri = child(external_reference, "URI");
+        let value = uri
+            .map(|node| {
+                node.descendants()
+                    .filter(|descendant| descendant.is_text())
+                    .filter_map(|descendant| descendant.text())
+                    .collect::<String>()
+            })
+            .unwrap_or_default();
+        if !matches_peppol_absolute_url(&value) {
+            errors.push(
+                "DE-R-T02: BT-124 (External document location) должен содержать абсолютный URL с допустимой схемой"
+                    .to_string(),
+            );
+        }
     }
 
     // DE-R-023-1..DE-R-025-2: each German domestic PaymentMeans group must
@@ -9240,6 +9291,13 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
         )
     }
 
+    fn add_external_document_uri(xml: String, uri: &str, root_close: &str) -> String {
+        let reference = format!(
+            "<cac:AdditionalDocumentReference><cbc:ID>SUPPORT-URL-1</cbc:ID><cac:Attachment><cac:ExternalReference><cbc:URI>{uri}</cbc:URI></cac:ExternalReference></cac:Attachment></cac:AdditionalDocumentReference>"
+        );
+        xml.replace(root_close, &format!("{reference}{root_close}"))
+    }
+
     #[test]
     fn de_r_027_warns_for_fewer_than_three_telephone_digits_without_blocking() {
         let xml = german_peppol_invoice().replace(
@@ -9416,4 +9474,85 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
                 .any(|issue| matches!(issue.code.as_deref(), Some("DE-R-030" | "DE-R-031")))
         );
     }
+    #[test]
+    fn de_r_t02_rejects_relative_or_invalid_scheme_urls_on_german_invoices() {
+        for uri in [
+            "www.example.de/invoice.pdf",
+            "/documents/invoice.pdf",
+            "//example.de/invoice.pdf",
+            "1https://example.de/invoice.pdf",
+            "a:document.pdf",
+        ] {
+            let xml = add_external_document_uri(german_peppol_invoice(), uri, "</Invoice>");
+            let report = validate_detailed(&xml).unwrap();
+            assert!(
+                report
+                    .errors()
+                    .any(|issue| issue.code.as_deref() == Some("DE-R-T02")),
+                "{uri}"
+            );
+        }
+    }
+
+    #[test]
+    fn de_r_t02_accepts_absolute_urls_and_normalizes_xml_whitespace() {
+        for uri in [
+            "https://example.de/documents/invoice.pdf",
+            "ftp://example.de/invoice.pdf",
+            "urn:example:invoice:123",
+            "  https://example.de/invoice.pdf  ",
+        ] {
+            let xml = add_external_document_uri(german_peppol_invoice(), uri, "</Invoice>");
+            let report = validate_detailed(&xml).unwrap();
+            assert!(
+                !report
+                    .errors()
+                    .any(|issue| issue.code.as_deref() == Some("DE-R-T02")),
+                "{uri}"
+            );
+        }
+    }
+
+    #[test]
+    fn de_r_t02_applies_to_german_credit_notes() {
+        let xml = add_external_document_uri(
+            german_peppol_credit_note(),
+            "relative/document.pdf",
+            "</ubl:CreditNote>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-T02"))
+        );
+    }
+
+    #[test]
+    fn de_r_t02_does_not_apply_outside_german_domestic_peppol_context() {
+        let non_german = add_external_document_uri(
+            german_peppol_invoice().replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>NL</cbc:IdentificationCode>"),
+            "relative/document.pdf",
+            "</Invoice>",
+        );
+        let report = validate_detailed(&non_german).unwrap();
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-T02"))
+        );
+
+        let non_peppol = add_external_document_uri(
+            VALID_XRECHNUNG.to_string(),
+            "relative/document.pdf",
+            "</Invoice>",
+        );
+        let report = validate_detailed(&non_peppol).unwrap();
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-T02"))
+        );
+    }
+
 }
