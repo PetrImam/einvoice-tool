@@ -1440,6 +1440,58 @@ fn validate_peppol_not_subject_vat_breakdown_exclusivity(
     }
 }
 
+fn validate_peppol_vat_breakdown_rate_presence(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    // EN 16931 BR-48: every VAT TaxSubtotal requires BT-119 (Percent),
+    // except category O (not subject to VAT). This applies to Invoice
+    // and CreditNote. The line and allowance/charge rate rules are
+    // validated separately by validate_tax_category_node.
+    for subtotal in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "TaxTotal"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .flat_map(|total| {
+            total.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "TaxSubtotal"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+        })
+    {
+        let Some(category) = child(subtotal, "TaxCategory") else {
+            continue;
+        };
+        let is_vat = child(category, "TaxScheme")
+            .and_then(|scheme| optional_text(scheme, &["ID"]))
+            .is_some_and(|value| value.eq_ignore_ascii_case("VAT"));
+        if !is_vat {
+            continue;
+        }
+
+        if optional_text(category, &["ID"]).as_deref() != Some("O")
+            && child(category, "Percent").is_none()
+        {
+            errors.push(
+                "BR-48: VAT breakdown должен содержать ставку VAT Percent (BT-119), кроме категории O"
+                    .to_string(),
+            );
+        }
+    }
+}
+
 fn validate_vat_breakdowns(
     root: Node,
     lines: &[Node],
@@ -4915,6 +4967,31 @@ mod tests {
     }
 
     #[test]
+    fn peppol_br_48_requires_vat_breakdown_rate_for_invoice_and_credit_note() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent>",
+                "<cac:TaxCategory><cbc:ID>AE</cbc:ID>",
+            );
+        let invoice_errors = validate(&invoice).unwrap();
+        assert!(
+            invoice_errors.iter().any(|error| error.starts_with("BR-48:")),
+            "Peppol Invoice VAT breakdown without Percent must fail BR-48: {invoice_errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replacen("<cbc:ID>S</cbc:ID>", "<cbc:ID>AE</cbc:ID>", 1)
+                .replacen("<cbc:Percent>7</cbc:Percent>", "", 1),
+        );
+        let credit_note_errors = validate(&credit_note).unwrap();
+        assert!(
+            credit_note_errors.iter().any(|error| error.starts_with("BR-48:")),
+            "Peppol CreditNote VAT breakdown without Percent must fail BR-48: {credit_note_errors:?}"
+        );
+    }
+
+    #[test]
     fn peppol_br_o_11_rejects_not_subject_vat_breakdown_mixed_with_other_categories() {
         let mixed_subtotal = "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>";
         let not_subject = VALID
@@ -4937,6 +5014,10 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(!errors.iter().any(|error| error.starts_with("BR-O-11:")));
+        assert!(
+            !errors.iter().any(|error| error.starts_with("BR-48:")),
+            "BR-48 must allow category O without Percent: {errors:?}"
+        );
     }
 
     #[test]
