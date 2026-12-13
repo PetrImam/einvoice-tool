@@ -9925,6 +9925,55 @@ mod peppol_danish_rules_tests {
         xml.replacen("<cac:Item>", &format!("{allowance}<cac:Item>"), 1)
     }
 
+    fn with_payment_means(xml: String, replacement: &str) -> String {
+        let start = xml
+            .find("<cac:PaymentMeans>")
+            .expect("fixture must contain PaymentMeans");
+        let closing = "</cac:PaymentMeans>";
+        let end = xml[start..]
+            .find(closing)
+            .expect("fixture must close PaymentMeans")
+            + start
+            + closing.len();
+        format!("{}{}{}", &xml[..start], replacement, &xml[end..])
+    }
+
+    fn payment_means_49(mandate_id: Option<&str>, payer_account_id: Option<&str>) -> String {
+        let mandate = match (mandate_id, payer_account_id) {
+            (None, None) => "<cac:PaymentMandate/>".to_string(),
+            (Some(mandate), None) => {
+                format!("<cac:PaymentMandate><cbc:ID>{mandate}</cbc:ID></cac:PaymentMandate>")
+            }
+            (None, Some(account)) => format!(
+                "<cac:PaymentMandate><cac:PayerFinancialAccount><cbc:ID>{account}</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>"
+            ),
+            (Some(mandate), Some(account)) => format!(
+                "<cac:PaymentMandate><cbc:ID>{mandate}</cbc:ID><cac:PayerFinancialAccount><cbc:ID>{account}</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>"
+            ),
+        };
+        format!(
+            "<cac:PaymentMeans><cbc:PaymentMeansCode>49</cbc:PaymentMeansCode>{mandate}</cac:PaymentMeans>"
+        )
+    }
+
+    fn with_payment_code_id_and_account(
+        xml: String,
+        code: &str,
+        payment_id: &str,
+        account_id: &str,
+    ) -> String {
+        xml.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            &format!(
+                "<cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode><cbc:PaymentID>{payment_id}</cbc:PaymentID>"
+            ),
+        )
+        .replace(
+            "<cbc:ID>DE02120300000000202051</cbc:ID>",
+            &format!("<cbc:ID>{account_id}</cbc:ID>"),
+        )
+    }
+
     fn has_error(report: &ValidationReport, code: &str) -> bool {
         report
             .errors()
@@ -10068,6 +10117,204 @@ mod peppol_danish_rules_tests {
             );
             let report = validate_detailed(&with_branch).unwrap();
             assert!(!has_error(&report, "DK-R-006"), "{code}");
+        }
+    }
+
+    #[test]
+    fn dk_r_007_requires_mandate_and_payer_account_for_code_49() {
+        let missing = with_payment_means(
+            danish_peppol_invoice(),
+            &payment_means_49(None, None),
+        );
+        let report = validate_detailed(&missing).unwrap();
+        assert!(has_error(&report, "DK-R-007"));
+
+        let missing_account = with_payment_means(
+            danish_peppol_invoice(),
+            &payment_means_49(Some("MANDATE-49"), None),
+        );
+        let report = validate_detailed(&missing_account).unwrap();
+        assert!(has_error(&report, "DK-R-007"));
+
+        let valid = with_payment_means(
+            danish_peppol_invoice(),
+            &payment_means_49(Some("MANDATE-49"), Some("1234567890")),
+        );
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "DK-R-007"));
+    }
+
+    #[test]
+    fn dk_r_008_validates_giro_payment_id_prefix_and_account_digits() {
+        for (payment_id, account_id) in [
+            ("01#", "1234567"),
+            ("04#1234567890123456", "12345678"),
+            ("15#1234567890123456", "7654321"),
+        ] {
+            let xml = with_payment_code_id_and_account(
+                danish_peppol_invoice(),
+                "50",
+                payment_id,
+                account_id,
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "DK-R-008"), "{payment_id} / {account_id}");
+        }
+
+        for (payment_id, account_id) in [
+            ("00#1234567890123456", "1234567"),
+            ("01#", "123456"),
+            ("01#", "123456A"),
+        ] {
+            let xml = with_payment_code_id_and_account(
+                danish_peppol_invoice(),
+                "50",
+                payment_id,
+                account_id,
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_error(&report, "DK-R-008"), "{payment_id} / {account_id}");
+        }
+    }
+
+    #[test]
+    fn dk_r_009_requires_sixteen_character_instruction_id_for_giro_04_and_15_prefixes() {
+        for payment_id in [
+            "04#1234567890123456",
+            "15#1234567890123456",
+        ] {
+            let xml = with_payment_code_id_and_account(
+                danish_peppol_invoice(),
+                "50",
+                payment_id,
+                "12345678",
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "DK-R-009"), "{payment_id}");
+        }
+
+        for payment_id in [
+            "04#123456789012345",
+            "15#12345678901234567",
+        ] {
+            let xml = with_payment_code_id_and_account(
+                danish_peppol_invoice(),
+                "50",
+                payment_id,
+                "12345678",
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_error(&report, "DK-R-009"), "{payment_id}");
+        }
+    }
+
+    #[test]
+    fn dk_r_010_validates_fik_prefix_and_eight_character_account() {
+        for payment_id in [
+            "71#123456789012345",
+            "73#",
+            "75#1234567890123456",
+        ] {
+            let xml = with_payment_code_id_and_account(
+                danish_peppol_invoice(),
+                "93",
+                payment_id,
+                "12345678",
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "DK-R-010"), "{payment_id}");
+        }
+
+        for (payment_id, account_id) in [
+            ("70#123456789012345", "12345678"),
+            ("71#123456789012345", "1234567"),
+            ("71#123456789012345", "123456789"),
+        ] {
+            let xml = with_payment_code_id_and_account(
+                danish_peppol_invoice(),
+                "93",
+                payment_id,
+                account_id,
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_error(&report, "DK-R-010"), "{payment_id} / {account_id}");
+        }
+    }
+
+    #[test]
+    fn dk_r_011_validates_instruction_id_length_for_fik_71_and_75_prefixes() {
+        for payment_id in [
+            "71#123456789012345",
+            "71#1234567890123456",
+            "75#123456789012345",
+            "75#1234567890123456",
+        ] {
+            let xml = with_payment_code_id_and_account(
+                danish_peppol_invoice(),
+                "93",
+                payment_id,
+                "12345678",
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "DK-R-011"), "{payment_id}");
+        }
+
+        for payment_id in [
+            "71#12345678901234",
+            "75#12345678901234567",
+        ] {
+            let xml = with_payment_code_id_and_account(
+                danish_peppol_invoice(),
+                "93",
+                payment_id,
+                "12345678",
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_error(&report, "DK-R-011"), "{payment_id}");
+        }
+
+        let three_digit_prefix = with_payment_code_id_and_account(
+            danish_peppol_invoice(),
+            "93",
+            "73#",
+            "12345678",
+        );
+        let report = validate_detailed(&three_digit_prefix).unwrap();
+        assert!(!has_error(&report, "DK-R-011"));
+    }
+
+    #[test]
+    fn dk_r_007_to_r_011_are_invoice_only_and_domestic_only() {
+        let credit_note = with_payment_code_id_and_account(
+            danish_peppol_credit_note(),
+            "50",
+            "invalid",
+            "123",
+        );
+        let report = validate_detailed(&credit_note).unwrap();
+        for code in ["DK-R-007", "DK-R-008", "DK-R-009", "DK-R-010", "DK-R-011"] {
+            assert!(!has_error(&report, code), "{code}");
+        }
+
+        let mut cross_border = with_payment_code_id_and_account(
+            danish_peppol_invoice(),
+            "50",
+            "invalid",
+            "123",
+        );
+        let country_tag = "<cbc:IdentificationCode>DK</cbc:IdentificationCode>";
+        let first_country = cross_border.find(country_tag).unwrap();
+        let second_country = cross_border[first_country + country_tag.len()..]
+            .find(country_tag)
+            .map(|offset| first_country + country_tag.len() + offset)
+            .unwrap();
+        cross_border.replace_range(
+            second_country..second_country + country_tag.len(),
+            "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
+        );
+        let report = validate_detailed(&cross_border).unwrap();
+        for code in ["DK-R-007", "DK-R-008", "DK-R-009", "DK-R-010", "DK-R-011"] {
+            assert!(!has_error(&report, code), "{code}");
         }
     }
 
