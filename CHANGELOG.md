@@ -11,7 +11,9 @@ changes are grouped under `Unreleased`. The project is currently version
 - Exact profile detection for generic EN 16931 UBL, XRechnung 3.0 Standard,
   XRechnung 3.0 Extension, and Peppol BIS Billing 3.0.
 - Peppol PEPPOL-EN16931-P0112 country restrictions for UBL Invoice type codes
-  326, 384, and 389, based on the first VAT identifier prefix for each party.
+  326, 384, and 389. Codes 326 and 389 require German seller and buyer postal
+  countries; code 384 also permits Slovak seller and buyer countries using the
+  official VAT/tax-representative/postal-country fallback sequence.
 - VAT category/rate checks, VAT breakdown calculations, taxable-base
   reconciliation, and checked monetary arithmetic.
 - Selected XRechnung Standard and Extension business rules, including
