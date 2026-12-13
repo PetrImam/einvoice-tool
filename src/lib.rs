@@ -852,6 +852,251 @@ fn is_valid_icelandic_xs_date(value: &str) -> bool {
     (1..=days_in_month).contains(&day)
 }
 
+fn xpath_decimal_sign(value: &str) -> Option<std::cmp::Ordering> {
+    let normalized = normalize_xml_space(value);
+    let (negative, raw) = match normalized.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, normalized.strip_prefix('+').unwrap_or(&normalized)),
+    };
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    if (whole.is_empty() && fraction.is_empty())
+        || !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let is_zero = whole.bytes().chain(fraction.bytes()).all(|byte| byte == b'0');
+    Some(if is_zero {
+        std::cmp::Ordering::Equal
+    } else if negative {
+        std::cmp::Ordering::Less
+    } else {
+        std::cmp::Ordering::Greater
+    })
+}
+
+fn has_nl_company_identifier_scheme(company_id: Node) -> bool {
+    let has_allowed_scheme = company_id.attribute("schemeID").is_some_and(|schemes| {
+        schemes
+            .split_ascii_whitespace()
+            .any(|scheme| matches!(scheme, "0106" | "0190"))
+    });
+    let has_value = !normalize_xml_space(&xml_node_string_value(company_id)).is_empty();
+    has_allowed_scheme && has_value
+}
+
+fn validate_peppol_netherlands_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    let supplier_is_nl = supplier_country(root, supplier).as_deref() == Some("NL");
+    if !supplier_is_nl {
+        return;
+    }
+
+    let customer = find_path(root, &["AccountingCustomerParty", "Party"]);
+    let customer_is_nl = customer.is_some_and(|party| customer_country(party).as_deref() == Some("NL"));
+
+    // NL-R-001: the official context is CreditNoteTypeCode, and the test
+    // requires the invoice-reference ID element to exist (not non-empty text).
+    if is_credit_note
+        && find_path(root, &["BillingReference", "InvoiceDocumentReference", "ID"]).is_none()
+    {
+        errors.push(
+            "NL-R-001: per una nota di credito olandese è richiesto il riferimento alla fattura precedente"
+                .to_string(),
+        );
+    }
+
+    // NL-R-002: the Schematron context selects existing seller PostalAddress
+    // groups; each selected group must contain all three child elements.
+    for address in supplier.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PostalAddress"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        if child(address, "StreetName").is_none()
+            || child(address, "CityName").is_none()
+            || child(address, "PostalZone").is_none()
+        {
+            errors.push(
+                "NL-R-002: l'indirizzo del fornitore olandese deve contenere StreetName, CityName e PostalZone"
+                    .to_string(),
+            );
+        }
+    }
+
+    // NL-R-003: only existing PartyLegalEntity/CompanyID elements are in
+    // the official assertion context; schemeID must contain 0106 or 0190.
+    for company_id in supplier
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyLegalEntity"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .filter_map(|legal_entity| child(legal_entity, "CompanyID"))
+    {
+        if !has_nl_company_identifier_scheme(company_id) {
+            errors.push(
+                "NL-R-003: CompanyID dell'entità legale del fornitore deve avere schemeID 0106 o 0190 e un valore non vuoto"
+                    .to_string(),
+            );
+        }
+    }
+
+    if customer_is_nl {
+        if let Some(customer) = customer {
+            // NL-R-004: the assertion runs for each existing buyer PostalAddress.
+            for address in customer.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PostalAddress"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                if child(address, "StreetName").is_none()
+                    || child(address, "CityName").is_none()
+                    || child(address, "PostalZone").is_none()
+                {
+                    errors.push(
+                        "NL-R-004: l'indirizzo del cliente olandese deve contenere StreetName, CityName e PostalZone"
+                            .to_string(),
+                    );
+                }
+            }
+
+            // NL-R-005: like NL-R-003, this checks every existing CompanyID.
+            for company_id in customer
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "PartyLegalEntity"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .filter_map(|legal_entity| child(legal_entity, "CompanyID"))
+            {
+                if !has_nl_company_identifier_scheme(company_id) {
+                    errors.push(
+                        "NL-R-005: CompanyID dell'entità legale del cliente deve avere schemeID 0106 o 0190 e un valore non vuoto"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
+    // NL-R-006: taxRepresentativeCountryIsNL uses the representative's VAT
+    // country prefix with postal-country fallback, like the general country
+    // variable family. The assertion context selects existing addresses.
+    if let Some(representative) = find_path(root, &["TaxRepresentativeParty"]) {
+        let representative_is_nl = party_vat_country_prefix(representative)
+            .or_else(|| party_postal_country(representative))
+            .as_deref()
+            == Some("NL");
+        if representative_is_nl {
+            for address in representative.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PostalAddress"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                if child(address, "StreetName").is_none()
+                    || child(address, "CityName").is_none()
+                    || child(address, "PostalZone").is_none()
+                {
+                    errors.push(
+                        "NL-R-006: l'indirizzo del rappresentante fiscale olandese deve contenere StreetName, CityName e PostalZone"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
+    // NL-R-007: payment is required only when the payable amount represents
+    // a customer-to-supplier payment. The XPath sign exception differs for
+    // Invoice and CreditNote and is intentionally evaluated per monetary total.
+    for monetary_total in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "LegalMonetaryTotal"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let payable_sign = child(monetary_total, "PayableAmount")
+            .and_then(|amount| amount.text())
+            .and_then(xpath_decimal_sign);
+        let no_customer_payment = match (is_invoice, is_credit_note, payable_sign) {
+            (true, false, Some(sign)) => sign != std::cmp::Ordering::Greater,
+            (false, true, Some(sign)) => sign != std::cmp::Ordering::Less,
+            _ => false,
+        };
+        if !no_customer_payment
+            && !root.children().any(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PaymentMeans"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+        {
+            errors.push(
+                "NL-R-007: per un pagamento dal cliente al fornitore olandese è richiesto PaymentMeans"
+                    .to_string(),
+            );
+        }
+    }
+
+    // NL-R-008: every PaymentMeans in the NL/NL context must use one of the
+    // six explicitly permitted payment means codes.
+    if customer_is_nl {
+        for payment_means in root.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PaymentMeans"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let code = child(payment_means, "PaymentMeansCode")
+                .map(xml_node_string_value)
+                .map(|value| normalize_xml_space(&value))
+                .unwrap_or_default();
+            if !matches!(code.as_str(), "30" | "48" | "49" | "57" | "58" | "59") {
+                errors.push(
+                    "NL-R-008: il codice PaymentMeansCode per operazioni NL/NL deve essere 30, 48, 49, 57, 58 o 59"
+                        .to_string(),
+                );
+            }
+        }
+    }
+
+    // NL-R-009: each line-level order reference requires the document-level
+    // OrderReference/ID element to exist; its text need not be non-empty.
+    let has_order_line_reference = root.descendants().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "OrderLineReference"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && child(node, "LineID").is_some()
+    });
+    if has_order_line_reference && find_path(root, &["OrderReference", "ID"]).is_none() {
+        errors.push(
+            "NL-R-009: se è presente OrderLineReference/LineID è richiesto OrderReference/ID a livello documento"
+                .to_string(),
+        );
+    }
+}
+
 fn validate_peppol_italian_rules(root: Node, profile: &ProfileDetection, errors: &mut Vec<String>) {
     if !matches!(
         profile,
@@ -4881,6 +5126,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_greek_supplier_rules(root, &profile, &mut errors);
     validate_peppol_icelandic_rules(root, &profile, &mut errors);
     validate_peppol_italian_rules(root, &profile, &mut errors);
+    validate_peppol_netherlands_rules(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
