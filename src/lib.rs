@@ -11206,7 +11206,7 @@ mod peppol_greek_supplier_rule_tests {
         let mut result = xml;
         result.insert_str(
             insertion,
-            &format!("<cbc:EndpointID schemeID=\\"{scheme_id}\\">{value}</cbc:EndpointID>"),
+            &format!("<cbc:EndpointID schemeID=\"{scheme_id}\">{value}</cbc:EndpointID>"),
         );
         result
     }
@@ -11222,7 +11222,7 @@ mod peppol_greek_supplier_rule_tests {
         let mut result = xml;
         result.insert_str(
             insertion,
-            &format!("<cbc:EndpointID schemeID=\\"{scheme_id}\\">{value}</cbc:EndpointID>"),
+            &format!("<cbc:EndpointID schemeID=\"{scheme_id}\">{value}</cbc:EndpointID>"),
         );
         result
     }
@@ -11394,8 +11394,8 @@ mod peppol_greek_supplier_rule_tests {
     #[test]
     fn gr_r_009_applies_to_credit_notes_and_not_other_profiles() {
         let credit_note = greek_peppol_credit_note().replace(
-            "<cbc:EndpointID schemeID=\\"EM\\">seller@email.de</cbc:EndpointID>",
-            "<cbc:EndpointID schemeID=\\"9933\\">123456783</cbc:EndpointID>",
+            "<cbc:EndpointID schemeID=\"EM\">seller@email.de</cbc:EndpointID>",
+            "<cbc:EndpointID schemeID=\"9933\">123456783</cbc:EndpointID>",
         );
         let report = validate_detailed(&credit_note).unwrap();
         assert!(!has_error(&report, "GR-R-009"));
@@ -11431,8 +11431,8 @@ mod peppol_greek_supplier_rule_tests {
     #[test]
     fn gr_r_010_applies_to_credit_notes() {
         let credit_note = greek_peppol_credit_note().replace(
-            "<cbc:EndpointID schemeID=\\"EM\\">buyer@info.de</cbc:EndpointID>",
-            "<cbc:EndpointID schemeID=\\"9933\\">123456783</cbc:EndpointID>",
+            "<cbc:EndpointID schemeID=\"EM\">buyer@info.de</cbc:EndpointID>",
+            "<cbc:EndpointID schemeID=\"9933\">123456783</cbc:EndpointID>",
         );
         let report = validate_detailed(&credit_note).unwrap();
         assert!(!has_error(&report, "GR-R-010"));
