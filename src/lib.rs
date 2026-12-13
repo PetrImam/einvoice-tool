@@ -5836,6 +5836,26 @@ fn is_valid_gln(value: &str) -> bool {
     u32::from(bytes[12] - b'0') == expected_check_digit
 }
 
+// PEPPOL-COMMON-R041: Norwegian organization number, scheme 0192.
+fn is_peppol_r041_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0192")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
 fn is_peppol_r040_identifier(node: Node) -> bool {
     if !node.is_element()
         || node.tag_name().namespace() != Some(CBC_NS)
@@ -5872,6 +5892,22 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
         && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
     if !is_invoice && !is_credit_note {
         return errors;
+    }
+
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r041_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        if !is_valid_norwegian_organization_number(&value) {
+            errors.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: Some("PEPPOL-COMMON-R041".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R041: норвежский организационный номер {value:?} должен содержать 9 цифр и иметь корректную контрольную цифру MOD-11"
+                ),
+            });
+        }
     }
 
     for identifier in root
@@ -14535,6 +14571,77 @@ mod peppol_common_rule_tests {
             .unwrap()
             .warnings()
             .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R062"))
+    }
+
+    #[test]
+    fn peppol_common_r041_validates_norwegian_mod11_number() {
+        assert!(is_valid_norwegian_organization_number("745707327"));
+        assert!(!is_valid_norwegian_organization_number("745707328"));
+        assert!(!is_valid_norwegian_organization_number("74570732"));
+        assert!(!is_valid_norwegian_organization_number("7457073270"));
+        assert!(!is_valid_norwegian_organization_number("74570732A"));
+        assert!(!is_valid_norwegian_organization_number("000000000"));
+    }
+
+    #[test]
+    fn peppol_common_r041_checks_all_three_contexts_and_is_fatal() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0192\">745707328</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0192\">745707328</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0192\">745707328</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R041"))
+                .count(),
+            3,
+            "EndpointID, PartyIdentification/ID, and CompanyID must all be checked"
+        );
+        assert_eq!(
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R041"))
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn peppol_common_r041_checks_credit_note_and_ignores_other_schemes() {
+        let mut invalid = peppol_credit_note();
+        let seller_close = invalid.find("</cac:Party>").expect("seller Party exists");
+        invalid.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0192\">745707328</cbc:EndpointID>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_error(&report, "PEPPOL-COMMON-R041"), "{report:?}");
+
+        let mut unrelated = peppol_invoice();
+        let seller_close = unrelated.find("</cac:Party>").expect("seller Party exists");
+        unrelated.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0193\">745707328</cbc:EndpointID>",
+        );
+        let report = validate_detailed(&unrelated).unwrap();
+        assert!(
+            !report.issues.iter().any(|issue| {
+                issue.code.as_deref() == Some("PEPPOL-COMMON-R041")
+            }),
+            "{report:?}"
+        );
+
+        let mut valid = peppol_invoice();
+        let seller_close = valid.find("</cac:Party>").expect("seller Party exists");
+        valid.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0192\"> 745707327 </cbc:EndpointID>",
+        );
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "PEPPOL-COMMON-R041"), "{report:?}");
     }
 
     #[test]
