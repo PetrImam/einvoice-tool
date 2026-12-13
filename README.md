@@ -23,6 +23,9 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 
 - Required fields (invoice number, date, type code, currency, buyer
   reference, seller and buyer names, invoice lines)
+- XRechnung Standard/Extension mandatory fields: seller and buyer city/post code,
+  seller contact name/phone/email, payment instructions, and conditional seller
+  tax identifier or tax representative (BR-DE-1..9, BR-DE-16)
 - Totals: sum of lines, amount without tax, tax, amount with tax, amount
   payable (including prepaid amounts and rounding)
 - Third-party payments in the XRechnung `extension` profile
