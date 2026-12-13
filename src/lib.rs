@@ -3874,40 +3874,25 @@ mod tests {
     fn peppol_sk_r_002_to_r_007_warn_for_missing_domestic_invoice_address_fields() {
         let cases = [
             ("SK-R-002", None),
-            (
-                "SK-R-003",
-                Some("<cbc:CityName>Berlin</cbc:CityName>"),
-            ),
-            (
-                "SK-R-004",
-                Some("<cbc:PostalZone>10115</cbc:PostalZone>"),
-            ),
+            ("SK-R-003", Some("<cbc:CityName>Berlin</cbc:CityName>")),
+            ("SK-R-004", Some("<cbc:PostalZone>10115</cbc:PostalZone>")),
             ("SK-R-005", None),
-            (
-                "SK-R-006",
-                Some("<cbc:CityName>Hamburg</cbc:CityName>"),
-            ),
-            (
-                "SK-R-007",
-                Some("<cbc:PostalZone>20095</cbc:PostalZone>"),
-            ),
+            ("SK-R-006", Some("<cbc:CityName>Hamburg</cbc:CityName>")),
+            ("SK-R-007", Some("<cbc:PostalZone>20095</cbc:PostalZone>")),
         ];
 
         for (code, missing_element) in cases {
-            let mut xml = peppol_invoice_with_countries(
-                "380",
-                "SK1234567890",
-                "SK9876543210",
-                "SK",
-                "SK",
-            );
+            let mut xml =
+                peppol_invoice_with_countries("380", "SK1234567890", "SK9876543210", "SK", "SK");
             if let Some(element) = missing_element {
                 xml = xml.replacen(element, "", 1);
             }
 
             let report = validate_detailed(&xml).unwrap();
             assert!(
-                report.warnings().any(|issue| issue.code.as_deref() == Some(code)),
+                report
+                    .warnings()
+                    .any(|issue| issue.code.as_deref() == Some(code)),
                 "{code} must warn when its address element is absent"
             );
             assert!(
@@ -3935,12 +3920,7 @@ mod tests {
         }
         let report = validate_detailed(&xml).unwrap();
         for code in [
-            "SK-R-002",
-            "SK-R-003",
-            "SK-R-004",
-            "SK-R-005",
-            "SK-R-006",
-            "SK-R-007",
+            "SK-R-002", "SK-R-003", "SK-R-004", "SK-R-005", "SK-R-006", "SK-R-007",
         ] {
             assert!(
                 report.warnings().any(|issue| issue.code.as_deref() == Some(code)),
@@ -3952,20 +3932,12 @@ mod tests {
 
     #[test]
     fn peppol_sk_r_002_to_r_007_do_not_warn_for_non_domestic_postal_countries() {
-        let xml = peppol_invoice_with_countries(
-            "380",
-            "SK1234567890",
-            "SK9876543210",
-            "SK",
-            "CZ",
-        );
+        let xml = peppol_invoice_with_countries("380", "SK1234567890", "SK9876543210", "SK", "CZ");
         let report = validate_detailed(&xml).unwrap();
-        assert!(
-            !report.warnings().any(|issue| matches!(
-                issue.code.as_deref(),
-                Some("SK-R-002" | "SK-R-003" | "SK-R-004" | "SK-R-005" | "SK-R-006" | "SK-R-007")
-            ))
-        );
+        assert!(!report.warnings().any(|issue| matches!(
+            issue.code.as_deref(),
+            Some("SK-R-002" | "SK-R-003" | "SK-R-004" | "SK-R-005" | "SK-R-006" | "SK-R-007")
+        )));
     }
 
     #[test]
