@@ -409,3 +409,30 @@ also implemented:
 - **DK-R-017:** in Danish domestic UBL Invoice and CreditNote, if the buyer
   `PartyLegalEntity/CompanyID` exists, its `schemeID` must normalize to
   exactly `0184`. If CompanyID is absent, DK-R-017 does not fire.
+
+
+### Greek Peppol invoice identifier rules — selected UBL subset
+
+For a Peppol UBL Invoice or CreditNote, the Greek invoice-ID rules apply when
+the general supplier-country variable resolves to `GR` or `EL`. That
+variable uses the seller VAT prefix first, then the tax-representative VAT
+prefix, then the seller postal country.
+
+The implemented fatal rules are:
+
+- **GR-R-001-1:** the document `cbc:ID` must contain exactly six
+  pipe-separated segments.
+- **GR-R-001-2:** segment 1 must have nine normalized characters, pass the
+  Greek TIN checksum, and exactly match the nine-digit portion of either the
+  seller VAT CompanyID or tax representative VAT CompanyID.
+- **GR-R-001-3:** segment 2 must match the UBL IssueDate using the published
+  date pattern and slash-token comparisons (`DD/MM/YYYY`).
+- **GR-R-001-4:** segment 3 must cast to `xs:integer` and be at least zero.
+  The published XPath therefore accepts zero, despite the rule's prose saying
+  “positive integer”.
+- **GR-R-001-6** and **GR-R-001-7:** segments 5 and 6 must have non-zero raw
+  string length. These assertions do not trim whitespace, so a whitespace-only
+  segment is non-empty under the published XPath.
+
+GR-R-001-5 is absent from the November 2026 rules and is not implemented.
+This batch does not claim complete Greek Peppol conformance.
