@@ -8,6 +8,53 @@ const CREDIT_NOTE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Credi
 const CBC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 const CAC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
 
+/// Severity assigned to a validation finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValidationSeverity {
+    /// A blocking violation. A document with errors is not valid.
+    Error,
+    /// A non-blocking recommendation or warning.
+    Warning,
+}
+
+/// One structured validation finding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationIssue {
+    pub severity: ValidationSeverity,
+    /// Business-rule identifier, when the finding is tied to a known rule.
+    pub code: Option<String>,
+    pub message: String,
+}
+
+/// Complete validation result. Warnings do not make a document invalid.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ValidationReport {
+    pub issues: Vec<ValidationIssue>,
+}
+
+impl ValidationReport {
+    /// Returns true when no blocking errors were reported.
+    pub fn is_valid(&self) -> bool {
+        !self.issues.iter().any(|issue| issue.severity == ValidationSeverity::Error)
+    }
+
+    pub fn error_count(&self) -> usize {
+        self.issues.iter().filter(|issue| issue.severity == ValidationSeverity::Error).count()
+    }
+
+    pub fn warning_count(&self) -> usize {
+        self.issues.iter().filter(|issue| issue.severity == ValidationSeverity::Warning).count()
+    }
+
+    pub fn errors(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.issues.iter().filter(|issue| issue.severity == ValidationSeverity::Error)
+    }
+
+    pub fn warnings(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.issues.iter().filter(|issue| issue.severity == ValidationSeverity::Warning)
+    }
+}
+
 fn expected_namespace(name: &str) -> &'static str {
     match name {
         "AccountingSupplierParty"
@@ -1930,12 +1977,171 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     Ok(errors)
 }
 
+
+fn extract_rule_code(message: &str) -> Option<String> {
+    let candidate = message.split(':').next()?.trim();
+    if candidate.starts_with("BR-") || candidate.starts_with("PEPPOL-") {
+        Some(candidate.to_string())
+    } else if candidate.starts_with('R')
+        && candidate.len() > 1
+        && candidate[1..].bytes().all(|byte| byte.is_ascii_digit())
+    {
+        Some(candidate.to_string())
+    } else {
+        None
+    }
+}
+
+fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
+    let mut warnings = Vec::new();
+    let customization_id = optional_text(root, &["CustomizationID"]);
+    let profile_id = optional_text(root, &["ProfileID"]);
+    let profile = detect_profile(customization_id.as_deref(), profile_id.as_deref());
+
+    let is_invoice = root.tag_name().name() == "Invoice"
+        && root.tag_name().namespace() == Some(INVOICE_NS);
+    if !is_invoice {
+        return warnings;
+    }
+
+    if matches!(
+        profile,
+        ProfileDetection::Detected(
+            ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension
+        )
+    ) {
+        let type_code = optional_text(root, &["InvoiceTypeCode"]);
+        let has_preceding_reference = root.children().any(|node| {
+            node.is_element()
+                && node.tag_name().name() == "BillingReference"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        });
+        if type_code.as_deref() == Some("384") && !has_preceding_reference {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("BR-DE-26".to_string()),
+                message: "InvoiceTypeCode 384 (Corrected invoice): рекомендуется указать исходный документ в BillingReference (BG-3)".to_string(),
+            });
+        }
+    }
+
+    if matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+    ) {
+        // BR-DEX-02 is a SHOULD rule: compare each parent line only with
+        // its direct SubInvoiceLine children, never with all descendants.
+        for parent_line in root.descendants().filter(|node| {
+            node.is_element()
+                && matches!(node.tag_name().name(), "InvoiceLine" | "SubInvoiceLine")
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let children: Vec<Node> = parent_line
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "SubInvoiceLine"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .collect();
+            if children.is_empty() {
+                continue;
+            }
+
+            let Some(parent_amount) = child(parent_line, "LineExtensionAmount")
+                .and_then(|node| node.text())
+                .and_then(|value| parse_cents(value.trim()))
+            else {
+                continue;
+            };
+
+            let mut child_sum = 0_i64;
+            let mut amounts_valid = true;
+            for child_line in children {
+                let Some(amount) = child(child_line, "LineExtensionAmount")
+                    .and_then(|node| node.text())
+                    .and_then(|value| parse_cents(value.trim()))
+                else {
+                    amounts_valid = false;
+                    break;
+                };
+                let Some(sum) = child_sum.checked_add(amount) else {
+                    amounts_valid = false;
+                    break;
+                };
+                child_sum = sum;
+            }
+
+            if amounts_valid && parent_amount != child_sum {
+                let identifier = optional_text(parent_line, &["ID"])
+                    .map(|value| format!(" (ID {value})"))
+                    .unwrap_or_default();
+                warnings.push(ValidationIssue {
+                    severity: ValidationSeverity::Warning,
+                    code: Some("BR-DEX-02".to_string()),
+                    message: format!(
+                        "Сумма LineExtensionAmount родительской строки{identifier} ({}) не равна сумме непосредственных SubInvoiceLine ({})",
+                        fmt(parent_amount),
+                        fmt(child_sum)
+                    ),
+                });
+            }
+        }
+    }
+
+    warnings
+}
+
+/// Performs validation and returns blocking errors separately from warnings.
+///
+/// The legacy validate API remains unchanged and returns only blocking
+/// findings as strings. Use this API when callers need severity and rule IDs.
+pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
+    let errors = validate(text)?;
+    let document = Document::parse(text)
+        .map_err(|error| format!("Это не корректный XML: {error}"))?;
+    let root = document.root_element();
+
+    let mut issues: Vec<ValidationIssue> = errors
+        .into_iter()
+        .map(|message| ValidationIssue {
+            severity: ValidationSeverity::Error,
+            code: extract_rule_code(&message),
+            message,
+        })
+        .collect();
+    issues.extend(collect_xrechnung_warnings(root));
+
+    Ok(ValidationReport { issues })
+}
+
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn validate_js(text: &str) -> String {
-    match validate(text) {
-        Err(e) => format!("Ошибка: {e}"),
-        Ok(errors) if errors.is_empty() => "OK: поля и суммы в порядке".to_string(),
-        Ok(errors) => format!("{}\nОшибок: {}", errors.join("\n"), errors.len()),
+    match validate_detailed(text) {
+        Err(error) => format!("Ошибка: {error}"),
+        Ok(report) if report.issues.is_empty() => "OK: поля и суммы в порядке".to_string(),
+        Ok(report) => {
+            let mut lines: Vec<String> = report
+                .issues
+                .iter()
+                .map(|issue| {
+                    let severity = match issue.severity {
+                        ValidationSeverity::Error => "ОШИБКА",
+                        ValidationSeverity::Warning => "ПРЕДУПРЕЖДЕНИЕ",
+                    };
+                    let code = issue.code.as_deref()
+                        .map(|code| format!("[{code}] "))
+                        .unwrap_or_default();
+                    format!("{severity}: {code}{}", issue.message)
+                })
+                .collect();
+            lines.push(format!(
+                "Ошибок: {}; предупреждений: {}",
+                report.error_count(),
+                report.warning_count()
+            ));
+            lines.join("\n")
+        }
     }
 }
 
@@ -1985,6 +2191,43 @@ mod tests {
             errors
                 .iter()
                 .any(|error| error.contains("BR-04") && error.contains("ровно один раз"))
+        );
+    }
+
+
+    #[test]
+    fn detailed_report_keeps_legacy_errors_and_adds_br_de_26_warning() {
+        let xml = VALID.replace(
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+            "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+        );
+
+        // Compatibility API continues to return only blocking findings.
+        assert!(validate(&xml).unwrap().is_empty());
+
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.is_valid());
+        assert_eq!(report.error_count(), 0);
+        assert_eq!(report.warning_count(), 1);
+        let warning = report.warnings().next().unwrap();
+        assert_eq!(warning.code.as_deref(), Some("BR-DE-26"));
+        assert_eq!(warning.severity, ValidationSeverity::Warning);
+    }
+
+    #[test]
+    fn detailed_report_marks_br_de_26_only_when_xrechnung_is_detected() {
+        let xml = VALID
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017",
+            )
+            .replace(
+                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+                "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+            );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report.warnings().any(|warning| warning.code.as_deref() == Some("BR-DE-26"))
         );
     }
 
@@ -3419,6 +3662,24 @@ mod kosit_official_fixtures_tests {
     #[test]
     fn accepts_kosit_standard_business_case_01_01() {
         assert_official_fixture_is_accepted("01.01a-INVOICE_ubl.xml", STANDARD_01_01);
+    }
+
+
+    #[test]
+    fn detailed_report_emits_br_dex_02_as_warning_for_subline_mismatch() {
+        let xml = EXTENSION_04_01.replace(
+            "<cbc:LineExtensionAmount currencyID=\"EUR\">335.79</cbc:LineExtensionAmount>",
+            "<cbc:LineExtensionAmount currencyID=\"EUR\">335.80</cbc:LineExtensionAmount>",
+        );
+        assert_ne!(xml, EXTENSION_04_01, "fixture mutation must match exactly");
+
+        let report = validate_detailed(&xml).unwrap();
+        let warnings: Vec<&ValidationIssue> = report
+            .warnings()
+            .filter(|warning| warning.code.as_deref() == Some("BR-DEX-02"))
+            .collect();
+        assert!(!warnings.is_empty(), "expected BR-DEX-02 warning");
+        assert!(warnings.iter().all(|warning| warning.severity == ValidationSeverity::Warning));
     }
 
     #[test]
