@@ -3873,39 +3873,27 @@ mod tests {
     #[test]
     fn peppol_sk_r_002_to_r_007_warn_for_missing_domestic_invoice_address_fields() {
         let cases = [
-            (
-                "SK-R-002",
-                "<cac:PostalAddress>\\n        <cbc:CityName>Berlin</cbc:CityName>",
-                "<cac:PostalAddress>\\n        <cbc:CityName>Berlin</cbc:CityName>",
-            ),
+            ("SK-R-002", None),
             (
                 "SK-R-003",
-                "<cbc:CityName>Berlin</cbc:CityName>",
-                "<cbc:CityName>Berlin</cbc:CityName>",
+                Some("<cbc:CityName>Berlin</cbc:CityName>"),
             ),
             (
                 "SK-R-004",
-                "<cbc:PostalZone>10115</cbc:PostalZone>",
-                "<cbc:PostalZone>10115</cbc:PostalZone>",
+                Some("<cbc:PostalZone>10115</cbc:PostalZone>"),
             ),
-            (
-                "SK-R-005",
-                "<cac:PostalAddress>\\n        <cbc:CityName>Hamburg</cbc:CityName>",
-                "<cac:PostalAddress>\\n        <cbc:CityName>Hamburg</cbc:CityName>",
-            ),
+            ("SK-R-005", None),
             (
                 "SK-R-006",
-                "<cbc:CityName>Hamburg</cbc:CityName>",
-                "<cbc:CityName>Hamburg</cbc:CityName>",
+                Some("<cbc:CityName>Hamburg</cbc:CityName>"),
             ),
             (
                 "SK-R-007",
-                "<cbc:PostalZone>20095</cbc:PostalZone>",
-                "<cbc:PostalZone>20095</cbc:PostalZone>",
+                Some("<cbc:PostalZone>20095</cbc:PostalZone>"),
             ),
         ];
 
-        for (code, needle, replacement) in cases {
+        for (code, missing_element) in cases {
             let mut xml = peppol_invoice_with_countries(
                 "380",
                 "SK1234567890",
@@ -3913,20 +3901,8 @@ mod tests {
                 "SK",
                 "SK",
             );
-            if code == "SK-R-002" || code == "SK-R-005" {
-                let position = if code == "SK-R-002" { 0 } else { 1 };
-                let matches: Vec<usize> = xml.match_indices(needle).map(|(i, _)| i).collect();
-                let index = *matches.get(position).expect("postal address fixture");
-                xml.replace_range(index..index + needle.len(), replacement);
-            } else {
-                let unique = match code {
-                    "SK-R-003" => "<cbc:CityName>Berlin</cbc:CityName>",
-                    "SK-R-004" => "<cbc:PostalZone>10115</cbc:PostalZone>",
-                    "SK-R-006" => "<cbc:CityName>Hamburg</cbc:CityName>",
-                    "SK-R-007" => "<cbc:PostalZone>20095</cbc:PostalZone>",
-                    _ => unreachable!(),
-                };
-                xml = xml.replace(unique, "");
+            if let Some(element) = missing_element {
+                xml = xml.replacen(element, "", 1);
             }
 
             let report = validate_detailed(&xml).unwrap();
@@ -3939,6 +3915,33 @@ mod tests {
                 "{code} is a warning in November 2026, not a blocking error"
             );
         }
+    }
+
+    #[test]
+    fn peppol_sk_r_002_to_r_007_apply_to_domestic_credit_notes() {
+        let mut xml = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        xml = xml.replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>SK</cbc:IdentificationCode>",
+        );
+        xml = xml.replace("<cbc:StreetName>", "<cbc:StreetName>");
+        xml = xml.replace("<cbc:CityName>", "<cbc:CityName>");
+        xml = xml.replace("<cbc:PostalZone>", "<cbc:PostalZone>");
+        let report = validate_detailed(&xml).unwrap();
+        for code in [
+            "SK-R-002",
+            "SK-R-003",
+            "SK-R-004",
+            "SK-R-005",
+            "SK-R-006",
+            "SK-R-007",
+        ] {
+            assert!(
+                report.warnings().any(|issue| issue.code.as_deref() == Some(code)),
+                "{code} must also apply to domestic credit notes"
+            );
+        }
+        assert!(report.is_valid());
     }
 
     #[test]
