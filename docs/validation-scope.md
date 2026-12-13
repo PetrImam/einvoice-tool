@@ -23,7 +23,9 @@ Profile identification uses exact BT-24 (CustomizationID) and BT-23
 - Generic EN 16931 UBL syntax binding.
 - XRechnung 3.0 Standard.
 - XRechnung 3.0 Extension.
-- Peppol BIS Billing 3.0, including the two supported process identifiers.
+- Peppol BIS Billing 3.0, including the standard Billing 01 and Billing with
+  Response identifiers and the two temporary French regulated/non-regulated
+  process identifiers introduced in the November 2026 release.
 
 Whitespace surrounding XML identifier text is trimmed. Identifiers are
 otherwise compared exactly. Missing, duplicate, unsupported, and mismatched
