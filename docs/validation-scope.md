@@ -182,6 +182,7 @@ The detailed API emits the following non-blocking recommendations:
 - DE-R-026: Peppol UBL Invoice or CreditNote, type code 384, with German
   seller and buyer postal countries, without a preceding invoice reference
   (BG-3).
+- DE-R-017: Peppol UBL Invoice or CreditNote with both seller and buyer German postal countries, when BT-3 is outside 326, 380, 384, 389, 381, 875, 876, or 877.
 - SK-R-001: Peppol UBL Invoice only, type code 384, when the seller and buyer
   country variables both resolve to SK using VAT-prefix-first fallback
   semantics, without a root-level BillingReference (BG-3).
@@ -266,7 +267,7 @@ published UBL Schematron. They do not infer domestic status from VAT prefixes.
 
 For detected Peppol BIS Billing 3.0 UBL Invoice and UBL CreditNote, the
 validator implements the fatal German domestic rules DE-R-001 through
-DE-R-009. The rules activate only when both the seller and buyer
+DE-R-016 and the non-blocking warning DE-R-017. The rules activate only when both the seller and buyer
 PostalAddress/Country/IdentificationCode values normalize to `DE`, matching
 the official `$supplierCountryIsDE` and `$customerCountryIsDE` Schematron
 variables. VAT identifier prefixes do not activate this condition.
@@ -295,3 +296,19 @@ Both rules apply to Invoice and CreditNote only when the seller and buyer
 postal-address country codes are DE. A missing Delivery, DeliveryLocation, or
 Address group does not itself trigger DE-R-010/011; the rules validate fields
 inside an existing Address context.
+
+The next German domestic rules are also implemented for Peppol UBL Invoice
+and CreditNote when both postal-address country codes are DE:
+
+- DE-R-014 requires non-empty TaxCategory/Percent (BT-119) for every
+  document-level TaxSubtotal, including VAT category O. This is separate from
+  generic BR-48, which exempts category O.
+- DE-R-015 requires non-empty BuyerReference (BT-10); OrderReference alone
+  does not satisfy this national rule.
+- DE-R-016 requires at least one seller PartyTaxScheme CompanyID (BT-31/BT-32)
+  or the TaxRepresentativeParty group (BG-11) when any line or document-level
+  allowance/charge VAT category is S, Z, E, AE, K, G, L, or M. This follows the
+  published national assertion and does not apply the generic VAT-scheme filter.
+- DE-R-017 reports a non-blocking warning when BT-3 is outside the shared
+  UNTDID 1001 subset 326, 380, 384, 389, 381, 875, 876, and 877. It does not
+  make the detailed validation report invalid.
