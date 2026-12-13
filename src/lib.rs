@@ -4247,7 +4247,11 @@ mod tests {
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>L</cbc:ID>");
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>L</cbc:ID>")
+            .replace(
+                "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+                "<cbc:CompanyID/>",
+            );
         let errors = validate(&credit_note).unwrap();
         assert!(
             errors.iter().any(|error| error.starts_with("DE-R-016:")),
