@@ -5705,11 +5705,9 @@ fn extract_rule_code(message: &str) -> Option<String> {
 // values under a VAT PartyTaxScheme that start with LU after XML-space
 // normalization and case folding.
 // PEPPOL-COMMON-R062: Belgian VAT identifiers in VAT PartyTaxScheme groups.
-fn is_valid_belgian_vat(value: &str) -> bool {
-    let normalized = normalize_xml_space(value).to_ascii_uppercase();
-    let Some(number) = normalized.strip_prefix("BE") else {
-        return false;
-    };
+// Belgian enterprise number checksum used by OpenPeppol u:mod97-0208.
+// The final two digits equal 97 minus the first eight digits modulo 97.
+fn is_valid_belgian_enterprise_number(number: &str) -> bool {
     if number.len() != 10 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
         return false;
     }
@@ -5717,8 +5715,6 @@ fn is_valid_belgian_vat(value: &str) -> bool {
         return false;
     }
 
-    // The official u:mod97-0208 helper calculates 97 - (first 8 digits mod 97)
-    // and compares it with the final two digits.
     let Some(base) = number
         .get(..8)
         .and_then(|digits| digits.parse::<u32>().ok())
@@ -5732,6 +5728,14 @@ fn is_valid_belgian_vat(value: &str) -> bool {
         return false;
     };
     97 - (base % 97) == check_digits
+}
+
+fn is_valid_belgian_vat(value: &str) -> bool {
+    let normalized = normalize_xml_space(value).to_ascii_uppercase();
+    let Some(number) = normalized.strip_prefix("BE") else {
+        return false;
+    };
+    is_valid_belgian_enterprise_number(number)
 }
 
 fn is_valid_luxembourg_vat(value: &str) -> bool {
@@ -5837,6 +5841,26 @@ fn is_valid_gln(value: &str) -> bool {
 }
 
 // PEPPOL-COMMON-R042: Danish CVR identifier, scheme 0184.
+// PEPPOL-COMMON-R043: Belgian enterprise number, scheme 0208.
+fn is_peppol_r043_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0208")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
 fn is_peppol_r042_identifier(node: Node) -> bool {
     if !node.is_element()
         || node.tag_name().namespace() != Some(CBC_NS)
@@ -5920,6 +5944,22 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
         && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
     if !is_invoice && !is_credit_note {
         return errors;
+    }
+
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r043_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        if !is_valid_belgian_enterprise_number(&value) {
+            errors.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: Some("PEPPOL-COMMON-R043".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R043: бельгийский enterprise number {value:?} должен содержать 10 цифр, начинаться с 0 или 1 и иметь корректную контрольную цифру MOD-97"
+                ),
+            });
+        }
     }
 
     for identifier in root
@@ -14617,6 +14657,110 @@ mod peppol_common_rule_tests {
             .unwrap()
             .warnings()
             .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R062"))
+    }
+
+    #[test]
+    fn peppol_common_r043_validates_belgian_enterprise_number_format_and_mod97() {
+        assert!(is_valid_belgian_enterprise_number("0123456749"));
+        assert!(is_valid_belgian_enterprise_number("1123456749"));
+        assert!(!is_valid_belgian_enterprise_number("0123456750"));
+        assert!(!is_valid_belgian_enterprise_number("2123456749"));
+        assert!(!is_valid_belgian_enterprise_number("123456749"));
+        assert!(!is_valid_belgian_enterprise_number("012345674"));
+        assert!(!is_valid_belgian_enterprise_number("01234567A9"));
+        assert!(!is_valid_belgian_enterprise_number(" 0123456749 "));
+        assert!(!is_valid_belgian_enterprise_number(""));
+    }
+
+    #[test]
+    fn peppol_common_r043_checks_all_three_contexts_and_is_fatal() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0208\">0123456750</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0208\">2123456749</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0208\">012345674</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R043"))
+                .count(),
+            3,
+            "EndpointID, PartyIdentification/ID, and CompanyID must all be checked"
+        );
+        assert_eq!(
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R043"))
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn peppol_common_r043_checks_credit_note_and_ignores_other_schemes_and_contexts() {
+        let mut invalid = peppol_credit_note();
+        let seller_close = invalid.find("</cac:Party>").expect("seller Party exists");
+        invalid.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0208\">0123456750</cbc:EndpointID>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R043")),
+            "{report:?}"
+        );
+
+        let mut unrelated_scheme = peppol_invoice();
+        let seller_close = unrelated_scheme.find("</cac:Party>").expect("seller Party exists");
+        unrelated_scheme.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0209\">0123456750</cbc:EndpointID>",
+        );
+        let report = validate_detailed(&unrelated_scheme).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R043")),
+            "{report:?}"
+        );
+
+        let mut unrelated_context = peppol_invoice();
+        let seller_close = unrelated_context.find("</cac:Party>").expect("seller Party exists");
+        unrelated_context.insert_str(
+            seller_close,
+            "<cbc:ID schemeID=\"0208\">0123456750</cbc:ID>",
+        );
+        let report = validate_detailed(&unrelated_context).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R043")),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r043_accepts_valid_number_in_all_three_contexts() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0208\"> 0123456749 </cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0208\">1123456749</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0208\">0123456749</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R043")),
+            "{report:?}"
+        );
     }
 
     #[test]
