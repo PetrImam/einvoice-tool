@@ -106,6 +106,28 @@ fn cents(root: Node, path: &[&str]) -> Option<i64> {
     parse_cents(text)
 }
 
+fn optional_cents(
+    root: Node,
+    path: &[&str],
+    label: &str,
+    errors: &mut Vec<String>,
+) -> Result<Option<i64>, ()> {
+    let Some(node) = find_path(root, path) else {
+        return Ok(None);
+    };
+
+    let amount = node.text().and_then(|value| parse_cents(value.trim()));
+    match amount {
+        Some(value) => Ok(Some(value)),
+        None => {
+            errors.push(format!(
+                "{label}: поле присутствует, но содержит некорректную денежную сумму"
+            ));
+            Err(())
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Money {
     amount_cents: i64,
@@ -486,10 +508,38 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             None
         }
     };
-    let allowance = cents(root, &["LegalMonetaryTotal", "AllowanceTotalAmount"]).unwrap_or(0);
-    let charge = cents(root, &["LegalMonetaryTotal", "ChargeTotalAmount"]).unwrap_or(0);
-    let prepaid = cents(root, &["LegalMonetaryTotal", "PrepaidAmount"]).unwrap_or(0);
-    let rounding = cents(root, &["LegalMonetaryTotal", "PayableRoundingAmount"]).unwrap_or(0);
+    let allowance_result = optional_cents(
+        root,
+        &["LegalMonetaryTotal", "AllowanceTotalAmount"],
+        "AllowanceTotalAmount",
+        &mut errors,
+    );
+    let charge_result = optional_cents(
+        root,
+        &["LegalMonetaryTotal", "ChargeTotalAmount"],
+        "ChargeTotalAmount",
+        &mut errors,
+    );
+    let prepaid_result = optional_cents(
+        root,
+        &["LegalMonetaryTotal", "PrepaidAmount"],
+        "PrepaidAmount",
+        &mut errors,
+    );
+    let rounding_result = optional_cents(
+        root,
+        &["LegalMonetaryTotal", "PayableRoundingAmount"],
+        "PayableRoundingAmount",
+        &mut errors,
+    );
+    let optional_totals_valid = allowance_result.is_ok()
+        && charge_result.is_ok()
+        && prepaid_result.is_ok()
+        && rounding_result.is_ok();
+    let allowance = allowance_result.ok().flatten().unwrap_or(0);
+    let charge = charge_result.ok().flatten().unwrap_or(0);
+    let prepaid = prepaid_result.ok().flatten().unwrap_or(0);
+    let rounding = rounding_result.ok().flatten().unwrap_or(0);
     let is_extension = find_path(root, &["CustomizationID"])
         .and_then(|n| n.text())
         .map(|t| t.contains("extension"))
@@ -502,14 +552,19 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                 && n.tag_name().name() == "PrepaidPayment"
                 && n.tag_name().namespace() == Some(CAC_NS)
         }) {
-            if let Some(v) = cents(p, &["PaidAmount"]) {
-                match third_party.checked_add(v) {
+            match optional_cents(p, &["PaidAmount"], "PrepaidPayment/PaidAmount", &mut errors) {
+                Ok(Some(v)) => match third_party.checked_add(v) {
                     Some(sum) => third_party = sum,
                     None => {
                         errors.push("Переполнение при суммировании сторонних платежей".to_string());
                         third_party_ok = false;
                     }
+                },
+                Ok(None) => {
+                    errors.push("PrepaidPayment: отсутствует обязательный PaidAmount".to_string());
+                    third_party_ok = false;
                 }
+                Err(()) => third_party_ok = false,
             }
         }
     }
@@ -547,7 +602,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             }
         }
     }
-    if let (Some(a), Some(b)) = (line_total, net) {
+    if optional_totals_valid {
+        if let (Some(a), Some(b)) = (line_total, net) {
         match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
             Some(expected) => {
                 if b != expected {
@@ -563,6 +619,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             ),
         }
     }
+    }
+
     if let (Some(n), Some(t), Some(g)) = (net, tax, gross) {
         match n.checked_add(t) {
             Some(expected) => {
@@ -580,7 +638,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         }
     }
     if let (Some(g), Some(p)) = (gross, payable) {
-        if third_party_ok {
+        if third_party_ok && optional_totals_valid {
             match g.checked_sub(prepaid)
                 .and_then(|v| v.checked_add(rounding))
                 .and_then(|v| v.checked_add(third_party))
@@ -716,6 +774,55 @@ mod tests {
             );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.contains("Переполнение при расчёте PayableAmount")));
+    }
+
+    #[test]
+    fn absent_optional_monetary_fields_are_treated_as_zero() {
+        assert!(validate(VALID).unwrap().is_empty());
+    }
+
+    #[test]
+    fn malformed_optional_monetary_fields_are_reported() {
+        let xml = VALID.replace(
+            "</cac:LegalMonetaryTotal>",
+            "<cbc:AllowanceTotalAmount currencyID=\\\"EUR\\\">bad</cbc:AllowanceTotalAmount><cbc:ChargeTotalAmount currencyID=\\\"EUR\\\"></cbc:ChargeTotalAmount><cbc:PrepaidAmount currencyID=\\\"EUR\\\">oops</cbc:PrepaidAmount><cbc:PayableRoundingAmount currencyID=\\\"EUR\\\">x</cbc:PayableRoundingAmount></cac:LegalMonetaryTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("AllowanceTotalAmount") && error.contains("некорректную денежную сумму")));
+        assert!(errors.iter().any(|error| error.contains("ChargeTotalAmount") && error.contains("некорректную денежную сумму")));
+        assert!(errors.iter().any(|error| error.contains("PrepaidAmount") && error.contains("некорректную денежную сумму")));
+        assert!(errors.iter().any(|error| error.contains("PayableRoundingAmount") && error.contains("некорректную денежную сумму")));
+        assert!(!errors.iter().any(|error| error.contains("TaxExclusiveAmount (") || error.contains("Сумма к оплате (")));
+    }
+
+    #[test]
+    fn malformed_extension_prepaid_payment_is_not_ignored() {
+        let xml = VALID
+            .replace(
+                "<cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+            )
+            .replace(
+                "<cac:TaxTotal>",
+                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\\\"EUR\\\">invalid</cbc:PaidAmount></cac:PrepaidPayment><cac:TaxTotal>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PrepaidPayment/PaidAmount") && error.contains("некорректную денежную сумму")));
+    }
+
+    #[test]
+    fn extension_prepaid_payment_without_paid_amount_is_reported() {
+        let xml = VALID
+            .replace(
+                "<cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+            )
+            .replace(
+                "<cac:TaxTotal>",
+                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID></cac:PrepaidPayment><cac:TaxTotal>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("отсутствует обязательный PaidAmount")));
     }
 
     #[test]
