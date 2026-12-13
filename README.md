@@ -3,13 +3,14 @@
 ![CI](https://github.com/PetrImam/einvoice-tool/actions/workflows/ci.yml/badge.svg)
 **Try it online (nothing is uploaded):** https://petrimam.github.io/einvoice-tool/
 
-Fast, offline validator for European e-invoices, written in Rust.
+Fast, offline validator for European e-invoices, written in Rust. It currently
+supports UBL Invoice and UBL CreditNote document structures.
 
 ## Status
 
 Early prototype. Checks required fields, totals, and basic VAT category/rate
 consistency, VAT breakdown calculations, and taxable-base reconciliation for
-UBL invoices (XRechnung-style). It is **not** a full EN 16931 or XRechnung
+UBL Invoice and UBL CreditNote documents (XRechnung-style). It is **not** a full EN 16931 or XRechnung
 validator: national VAT deviations, VAT exemption reason code lists, and the
 complete set of profile-specific business rules are not yet implemented.
 
@@ -21,8 +22,12 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 
 ## What is checked
 
-- Required fields (invoice number, date, type code, currency, buyer
-  reference, seller and buyer names, invoice lines)
+- Required fields (document number, date, document type code, currency, buyer
+  reference, seller and buyer names, InvoiceLine or CreditNoteLine)
+- UBL CreditNote uses its own root namespace, CreditNoteTypeCode and
+  CreditNoteLine; shared VAT and monetary-total checks are reused
+- XRechnung Extension rules are restricted to UBL Invoice; CreditNote is
+  validated with the supported Standard / EN 16931 profiles
 - XRechnung Standard/Extension mandatory fields: seller and buyer city/post code,
   seller contact name/phone/email, payment instructions, and conditional seller
   tax identifier or tax representative (BR-DE-1..9, BR-DE-16)
@@ -43,7 +48,7 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 
 ## Roadmap
 
-- [x] Read UBL invoice, check required fields
+- [x] Read UBL Invoice and CreditNote, check required fields
 - [x] Check totals (VAT category checks still to do)
 - [ ] Complete VAT code lists, VAT exemption reasons, and national deviations
 - [ ] Factur-X / ZUGFeRD (CII format)
