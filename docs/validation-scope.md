@@ -173,15 +173,25 @@ also checked for Peppol Invoice and CreditNote documents:
 
 ### Warnings
 
-The detailed API currently emits only these non-blocking XRechnung warnings:
+The detailed API emits the following non-blocking recommendations:
 
-- BR-DE-26: corrected invoice (type code 384) without a root-level
+- BR-DE-26: XRechnung corrected invoice (type code 384) without a root-level
   BillingReference.
-- BR-DEX-02: parent/sub-invoice-line amount difference in the supported
-  Extension structure.
+- BR-DEX-02: XRechnung Extension parent/sub-invoice-line amount difference
+  in the supported Extension structure.
+- DE-R-026: Peppol UBL Invoice or CreditNote, type code 384, with German
+  seller and buyer postal countries, without a preceding invoice reference
+  (BG-3).
+- SK-R-001: Peppol UBL Invoice or CreditNote, type code 384, with Slovak
+  seller and buyer postal countries, without a preceding invoice reference
+  (BG-3).
 
-Warnings do not make a report invalid and do not cause the CLI to return exit
-code 1. Other recommendation-level and warning rules are not yet implemented.
+The Peppol country rules are warnings in the November 2026 release and are
+not blocking validation errors. The checks use postal-address country codes
+for both parties and require a root-level BillingReference containing an
+InvoiceDocumentReference. Warnings do not make a report invalid and do not
+cause the CLI to return exit code 1. Other recommendation-level and warning
+rules are not yet implemented.
 
 ## XML safety and resource limits
 
