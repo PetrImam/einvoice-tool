@@ -312,7 +312,9 @@ and CreditNote when both postal-address country codes are DE:
 - DE-R-017 reports a non-blocking warning when BT-3 is outside the shared
   UNTDID 1001 subset 326, 380, 384, 389, 381, 875, 876, and 877. It does not
   make the detailed validation report invalid.
-- DE-R-019 emits a non-blocking warning when a German domestic Peppol UBL Invoice/CreditNote uses PaymentMeansCode 58 and PayeeFinancialAccount/ID (BT-84) is missing or fails the published IBAN validation. Code 30 is explicitly skipped by the assertion.\n- DE-R-020 emits a non-blocking warning when a German domestic Peppol UBL Invoice/CreditNote uses PaymentMeansCode 59 and PaymentMandate/PayerFinancialAccount/ID (BT-91) is missing or fails the published IBAN validation.\n- DE-R-018 validates Skonto entries in the first `cbc:Note` of each
+- DE-R-019 emits a non-blocking warning when a German domestic Peppol UBL Invoice/CreditNote uses PaymentMeansCode 58 and PayeeFinancialAccount/ID (BT-84) is missing or fails the published IBAN validation. Code 30 is explicitly skipped by the assertion.
+- DE-R-020 emits a non-blocking warning when a German domestic Peppol UBL Invoice/CreditNote uses PaymentMeansCode 59 and PaymentMandate/PayerFinancialAccount/ID (BT-91) is missing or fails the published IBAN validation.
+- DE-R-018 validates Skonto entries in the first `cbc:Note` of each
   `cac:PaymentTerms` group. Each entry must use the exact uppercase format
   `#SKONTO#TAGE=N#PROZENT=N.NN#` with optional
   `#BASISBETRAG=N.NN#` (negative base amounts are permitted), and each Skonto
