@@ -685,8 +685,7 @@ fn validate_peppol_greek_supplier_rules(
                     .is_some_and(|byte| (b'1'..=b'9').contains(byte))
                 {
                     errors.push(
-                        "GR-R-004-2: MARK ID должен начинаться с положительной цифры"
-                            .to_string(),
+                        "GR-R-004-2: MARK ID должен начинаться с положительной цифры".to_string(),
                     );
                 }
             }
@@ -730,11 +729,10 @@ fn validate_peppol_greek_supplier_rules(
                 })
                 .collect();
 
-            let valid_buyer_vat = vat_company_ids.len() == 1
-                && {
-                    let value = xml_node_string_value(vat_company_ids[0]);
-                    value.starts_with("EL") && is_valid_greek_tin(&value[2..])
-                };
+            let valid_buyer_vat = vat_company_ids.len() == 1 && {
+                let value = xml_node_string_value(vat_company_ids[0]);
+                value.starts_with("EL") && is_valid_greek_tin(&value[2..])
+            };
             if !valid_buyer_vat {
                 errors.push(
                     "GR-R-006: для греческого покупателя требуется ровно один действительный VAT CompanyID с префиксом EL"
@@ -11241,8 +11239,10 @@ mod peppol_greek_supplier_rule_tests {
 
     #[test]
     fn gr_r_006_applies_to_greek_credit_notes() {
-        let xml = greek_peppol_credit_note()
-            .replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>GR</cbc:IdentificationCode>");
+        let xml = greek_peppol_credit_note().replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>GR</cbc:IdentificationCode>",
+        );
         let valid = with_buyer_vat_id(xml, "EL123456783");
         let report = validate_detailed(&valid).unwrap();
         assert!(!has_error(&report, "GR-R-006"));
