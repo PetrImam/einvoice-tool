@@ -2514,17 +2514,19 @@ mod tests {
 
     #[test]
     fn peppol_r002_rejects_multiple_document_notes_on_credit_note_outside_germany() {
-        let xml = as_peppol_credit_note(
-            &VALID_CREDIT_NOTE
-                .replace(
-                    "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
-                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
-                )
-                .replace(
-                    "</cbc:DocumentCurrencyCode>",
-                    "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
-                ),
-        );
+        let xml = include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml")
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+            )
+            .replace(
+                "</cbc:DocumentCurrencyCode>",
+                "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
+            );
         let errors = validate(&xml).unwrap();
         assert!(
             errors
