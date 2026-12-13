@@ -74,8 +74,8 @@ jobs:
           cat "$output_file"
 
           # KoSIT returns the number of rejected documents as its exit code.
-          # Seven derived negative fixtures are expected to be rejected.
-          if [ "$validator_status" -ne 7 ]; then
+          # Eight derived negative fixtures are expected to be rejected.
+          if [ "$validator_status" -ne 8 ]; then
             echo "::error::Unexpected KoSIT exit code: $validator_status (expected 8)"
             exit 1
           fi
@@ -86,7 +86,7 @@ jobs:
           fi
 
           # KoSIT wraps long paths across multiple terminal lines. Check all
-          # fourteen filenames and the fourteen acceptance states in input order,
+          # sixteen filenames and the sixteen acceptance states in input order,
           # rather than assuming each table row fits on one physical line.
           for filename in \
             "01.01a-INVOICE_ubl.xml" \
