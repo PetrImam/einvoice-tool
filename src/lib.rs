@@ -11,6 +11,7 @@ mod profile;
 /// Supported profile detection results and helper.
 pub use profile::{ProfileDetection, ProfileKind, detect_profile};
 
+use profile::PEPPOL_CUSTOMIZATION_ID;
 use roxmltree::{Document, Node};
 
 const INVOICE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
@@ -1752,6 +1753,14 @@ fn validate_document(root: Node) -> Vec<String> {
         ProfileDetection::DuplicateProfileId => {
             errors.push("ProfileID (BT-23) не должен повторяться".to_string())
         }
+        ProfileDetection::MismatchedIdentifiers
+            if customization_id.as_deref().map(str::trim) == Some(PEPPOL_CUSTOMIZATION_ID) =>
+        {
+            errors.push(
+                "PEPPOL-EN16931-R007: Business process MUST have an approved identifier"
+                    .to_string(),
+            )
+        }
         ProfileDetection::MismatchedIdentifiers => errors.push(
             "CustomizationID и ProfileID не образуют поддерживаемую комбинацию профиля".to_string(),
         ),
@@ -2426,6 +2435,19 @@ mod tests {
     #[test]
     fn valid_invoice_passes() {
         assert!(validate(VALID).unwrap().is_empty());
+    }
+
+    #[test]
+    fn peppol_r007_rejects_unapproved_invoice_business_process() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
+            "urn:example:unapproved-process",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R007")),
+            "unknown Peppol process identifier must trigger R007: {errors:?}"
+        );
     }
 
     #[test]
@@ -4367,6 +4389,19 @@ mod credit_note_tests {
         assert!(
             validate(VALID_CREDIT_NOTE).unwrap().is_empty(),
             "valid derived CreditNote should pass"
+        );
+    }
+
+    #[test]
+    fn peppol_r007_rejects_unapproved_credit_note_business_process() {
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
+            "urn:example:unapproved-process",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R007")),
+            "unknown Peppol process identifier must trigger R007 on CreditNote: {errors:?}"
         );
     }
 
