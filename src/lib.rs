@@ -2527,7 +2527,9 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R002")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R002")),
             "R002 must apply to CreditNote document-level notes: {errors:?}"
         );
     }
@@ -2540,7 +2542,9 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R002")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R002")),
             "R002 must allow one document-level note: {errors:?}"
         );
     }
