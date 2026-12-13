@@ -9229,8 +9229,16 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
             "<cbc:Telephone>12</cbc:Telephone>",
         );
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-027")));
-        assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-027")));
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-027"))
+        );
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-027"))
+        );
     }
 
     #[test]
@@ -9240,7 +9248,11 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
             "<cbc:Telephone>+49 (0)30</cbc:Telephone>",
         );
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-027")));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-027"))
+        );
     }
 
     #[test]
@@ -9251,8 +9263,17 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
                 &format!("<cbc:ElectronicMail>{email}</cbc:ElectronicMail>"),
             );
             let report = validate_detailed(&xml).unwrap();
-            assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-028")), "{email}");
-            assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-028")));
+            assert!(
+                report
+                    .warnings()
+                    .any(|issue| issue.code.as_deref() == Some("DE-R-028")),
+                "{email}"
+            );
+            assert!(
+                !report
+                    .errors()
+                    .any(|issue| issue.code.as_deref() == Some("DE-R-028"))
+            );
         }
     }
 
@@ -9263,15 +9284,27 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
             "billing.team@example.de",
         );
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-028")));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-028"))
+        );
     }
 
     #[test]
     fn de_r_030_requires_sepa_creditor_identifier_when_direct_debit_is_present() {
         let xml = german_peppol_direct_debit_invoice();
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-030")));
-        assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-031")));
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-030"))
+        );
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-031"))
+        );
     }
 
     #[test]
