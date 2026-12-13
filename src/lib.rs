@@ -14339,8 +14339,8 @@ mod peppol_common_rule_tests {
             "<cac:PartyTaxScheme><cbc:CompanyID>LU12345614</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
         );
         xml = xml.replace(
-            "</ubl:Invoice>",
-            "<cac:TaxRepresentativeParty><cac:PartyTaxScheme><cbc:CompanyID>LU12345615</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty></ubl:Invoice>",
+            "</Invoice>",
+            "<cac:TaxRepresentativeParty><cac:PartyTaxScheme><cbc:CompanyID>LU12345615</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty></Invoice>",
         );
 
         let report = validate_detailed(&xml).unwrap();
