@@ -634,6 +634,155 @@ fn validate_peppol_document_notes(
     }
 }
 
+fn is_peppol_document_or_line_allowance_charge(root: Node, node: Node) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if parent == root {
+        return true;
+    }
+    matches!(
+        parent.tag_name().name(),
+        "InvoiceLine" | "CreditNoteLine"
+    ) && parent.tag_name().namespace() == Some(CAC_NS)
+        && parent.parent() == Some(root)
+}
+
+fn validate_peppol_allowance_charge_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    // R040-R043 apply to document- and line-level AllowanceCharge groups,
+    // but not to the separate price-level discount group.
+    for (index, allowance) in root
+        .descendants()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AllowanceCharge"
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && is_peppol_document_or_line_allowance_charge(root, *node)
+        })
+        .enumerate()
+    {
+        let context = format!("AllowanceCharge {}", index + 1);
+        let multiplier = child(allowance, "MultiplierFactorNumeric");
+        let base_amount = child(allowance, "BaseAmount");
+        let amount = child(allowance, "Amount");
+
+        if multiplier.is_some() && base_amount.is_none() {
+            errors.push(format!(
+                "PEPPOL-EN16931-R041: {context}: при наличии MultiplierFactorNumeric требуется BaseAmount"
+            ));
+        }
+        if base_amount.is_some() && multiplier.is_none() {
+            errors.push(format!(
+                "PEPPOL-EN16931-R042: {context}: при наличии BaseAmount требуется MultiplierFactorNumeric"
+            ));
+        }
+
+        if let (Some(base_node), Some(multiplier_node)) = (base_amount, multiplier) {
+            let base = base_node
+                .text()
+                .and_then(|value| parse_decimal_scaled(value.trim()));
+            let percentage = multiplier_node
+                .text()
+                .and_then(|value| parse_decimal_scaled(value.trim()));
+            let actual_cents = match amount {
+                Some(node) => node
+                    .text()
+                    .and_then(|value| parse_cents(value.trim())),
+                None => Some(0),
+            };
+
+            match (base, percentage, actual_cents) {
+                (Some((base_value, base_scale)), Some((percent_value, percent_scale)), Some(actual)) => {
+                    let denominator = base_scale.checked_mul(percent_scale);
+                    let expected_numerator = base_value.checked_mul(percent_value);
+                    let actual_numerator = denominator
+                        .and_then(|denominator| i128::from(actual).checked_mul(denominator));
+                    let difference = expected_numerator
+                        .zip(actual_numerator)
+                        .and_then(|(expected, actual)| actual.checked_sub(expected))
+                        .and_then(i128::checked_abs);
+                    let tolerance = denominator.and_then(|value| value.checked_mul(2));
+
+                    match (difference, tolerance) {
+                        (Some(difference), Some(tolerance)) if difference <= tolerance => {}
+                        (Some(_), Some(_)) => errors.push(format!(
+                            "PEPPOL-EN16931-R040: {context}: Amount должен соответствовать BaseAmount × MultiplierFactorNumeric / 100 с допуском 0.02"
+                        )),
+                        _ => errors.push(format!(
+                            "PEPPOL-EN16931-R040: {context}: невозможно безопасно рассчитать сумму скидки/надбавки"
+                        )),
+                    }
+                }
+                _ => errors.push(format!(
+                    "PEPPOL-EN16931-R040: {context}: BaseAmount, MultiplierFactorNumeric или Amount содержит некорректное значение"
+                )),
+            }
+        }
+
+        let indicator = child(allowance, "ChargeIndicator")
+            .and_then(|node| node.text())
+            .map(|value| value.trim_matches([' ', '\t', '\n', '\r']));
+        if !matches!(indicator, Some("true" | "false")) {
+            errors.push(format!(
+                "PEPPOL-EN16931-R043: {context}: ChargeIndicator должен быть true или false"
+            ));
+        }
+    }
+
+    // R044 and R046 apply only to the allowance group nested under cac:Price.
+    for price in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "Price"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let Some(allowance) = child(price, "AllowanceCharge") else {
+            continue;
+        };
+        let indicator = child(allowance, "ChargeIndicator")
+            .and_then(|node| node.text())
+            .map(|value| value.trim_matches([' ', '\t', '\n', '\r']));
+        if indicator != Some("false") {
+            errors.push(
+                "PEPPOL-EN16931-R044: Price/AllowanceCharge ChargeIndicator должен быть false"
+                    .to_string(),
+            );
+        }
+
+        if child(allowance, "BaseAmount").is_some() {
+            let price_amount = child(price, "PriceAmount")
+                .and_then(|node| node.text())
+                .and_then(|value| parse_cents(value.trim()));
+            let gross_amount = child(allowance, "BaseAmount")
+                .and_then(|node| node.text())
+                .and_then(|value| parse_cents(value.trim()));
+            let discount_amount = child(allowance, "Amount")
+                .and_then(|node| node.text())
+                .and_then(|value| parse_cents(value.trim()));
+            let expected = gross_amount.zip(discount_amount).and_then(|(gross, discount)| {
+                gross.checked_sub(discount)
+            });
+
+            if price_amount.is_none() || expected.is_none() || price_amount != expected {
+                errors.push(
+                    "PEPPOL-EN16931-R046: PriceAmount должен равняться BaseAmount минус Amount на уровне цены"
+                        .to_string(),
+                );
+            }
+        }
+    }
+}
+
 fn validate_peppol_endpoint_addresses(
     root: Node,
     profile: &ProfileDetection,
@@ -1845,6 +1994,7 @@ fn validate_document(root: Node) -> Vec<String> {
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
+    validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
     validate_peppol_no_empty_elements(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
