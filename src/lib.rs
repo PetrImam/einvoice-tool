@@ -1,5 +1,5 @@
 mod profile;
-pub use profile::{detect_profile, ProfileDetection, ProfileKind};
+pub use profile::{ProfileDetection, ProfileKind, detect_profile};
 
 use roxmltree::{Document, Node};
 
@@ -370,15 +370,14 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let profile = detect_profile(customization_id.as_deref(), profile_id.as_deref());
     match &profile {
         ProfileDetection::Detected(_) => {}
-        ProfileDetection::MissingCustomizationId => errors.push(
-            "Не хватает идентификатора спецификации CustomizationID (BT-24)".to_string(),
-        ),
-        ProfileDetection::MissingProfileId => errors.push(
-            "Не хватает идентификатора бизнес-процесса ProfileID (BT-23)".to_string(),
-        ),
-        ProfileDetection::UnsupportedCustomizationId(value) => errors.push(format!(
-            "Неподдерживаемый CustomizationID (BT-24): {value}"
-        )),
+        ProfileDetection::MissingCustomizationId => errors
+            .push("Не хватает идентификатора спецификации CustomizationID (BT-24)".to_string()),
+        ProfileDetection::MissingProfileId => {
+            errors.push("Не хватает идентификатора бизнес-процесса ProfileID (BT-23)".to_string())
+        }
+        ProfileDetection::UnsupportedCustomizationId(value) => {
+            errors.push(format!("Неподдерживаемый CustomizationID (BT-24): {value}"))
+        }
         ProfileDetection::MismatchedIdentifiers => errors.push(
             "CustomizationID и ProfileID не образуют поддерживаемую комбинацию профиля".to_string(),
         ),
