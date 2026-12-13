@@ -2591,7 +2591,8 @@ mod xrechnung_extension_fields_tests {
     #[test]
     fn third_party_payment_currency_must_match_invoice_currency() {
         let payment = "<cac:PrepaidPayment><cbc:ID>Rent</cbc:ID><cbc:PaidAmount currencyID=\"USD\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment>";
-        let xml = as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let xml =
+            as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
         let errors = validate(&xml).unwrap();
         assert!(
             errors
