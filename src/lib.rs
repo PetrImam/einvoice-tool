@@ -811,7 +811,7 @@ fn validate_peppol_allowance_charge_rules(
 
         let indicator = child(allowance, "ChargeIndicator")
             .and_then(|node| node.text())
-            .map(|value| value.trim_matches(|character| matches!(character as u32, 9 | 10 | 13 | 32)))
+            .map(|value| value.trim_matches(|character| matches!(character, ' ' | '\t' | '\n' | '\r')));
         if !matches!(indicator, Some("true" | "false")) {
             errors.push(format!(
                 "PEPPOL-EN16931-R043: {context}: ChargeIndicator должен быть true или false"
@@ -3117,7 +3117,7 @@ fn validate_peppol_german_domestic_rules(
     }) {
         let payment_code = child(payment_means, "PaymentMeansCode")
             .and_then(|code| code.text())
-            .map(|value| value.trim_matches(|character| matches!(character, ' ' | '\\t' | '\\n' | '\\r')))
+            .map(|value| value.trim_matches(|character| matches!(character as u32, 9 | 10 | 13 | 32)))
             .unwrap_or("");
 
         match payment_code {
