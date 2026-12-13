@@ -2943,34 +2943,98 @@ fn validate_peppol_german_domestic_rules(
 
     // DE-R-002: the seller contact group itself is mandatory.
     let supplier_contact = find_path(supplier, &["Contact"]);
-    let Some(supplier_contact) = supplier_contact else {
+    if let Some(supplier_contact) = supplier_contact {
+        // DE-R-005..DE-R-007 apply only when the Contact context exists.
+        for (element, code, label) in [
+            ("Name", "DE-R-005", "имя контактного лица продавца (BT-41)"),
+            (
+                "Telephone",
+                "DE-R-006",
+                "телефон контактного лица продавца (BT-42)",
+            ),
+            (
+                "ElectronicMail",
+                "DE-R-007",
+                "электронная почта контактного лица продавца (BT-43)",
+            ),
+        ] {
+            if !has_text(supplier_contact, &[element]) {
+                errors.push(format!("{code}: требуется {label}"));
+            }
+        }
+    } else {
         errors.push(
             "DE-R-002: для внутреннего немецкого документа требуется контакт продавца (BG-6)"
                 .to_string(),
         );
-        return validate_peppol_german_party_address_rules(root, supplier, customer, errors);
-    };
-
-    // DE-R-005..DE-R-007 apply only when the Contact context exists.
-    for (element, code, label) in [
-        ("Name", "DE-R-005", "имя контактного лица продавца (BT-41)"),
-        (
-            "Telephone",
-            "DE-R-006",
-            "телефон контактного лица продавца (BT-42)",
-        ),
-        (
-            "ElectronicMail",
-            "DE-R-007",
-            "электронная почта контактного лица продавца (BT-43)",
-        ),
-    ] {
-        if !has_text(supplier_contact, &[element]) {
-            errors.push(format!("{code}: требуется {label}"));
-        }
     }
 
     validate_peppol_german_party_address_rules(root, supplier, customer, errors);
+
+    // DE-R-014: unlike generic BR-48, the German rule requires BT-119
+    // for every document VAT breakdown, including category O.
+    for subtotal in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "TaxTotal"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .flat_map(|total| {
+            total.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "TaxSubtotal"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+        })
+    {
+        let has_rate = child(subtotal, "TaxCategory")
+            .is_some_and(|category| has_text(category, &["Percent"]));
+        if !has_rate {
+            errors.push(
+                "DE-R-014: для немецкого внутреннего документа требуется ставка НДС в VAT breakdown (BT-119)"
+                    .to_string(),
+            );
+        }
+    }
+
+    // DE-R-015 specifically requires BuyerReference; OrderReference does
+    // not satisfy this national rule even though generic Peppol R003 allows it.
+    if !has_text(root, &["BuyerReference"]) {
+        errors.push(
+            "DE-R-015: для немецкого внутреннего документа требуется BuyerReference (BT-10)"
+                .to_string(),
+        );
+    }
+
+    // DE-R-016 covers the exact VAT category set and contexts published by
+    // the November 2026 UBL Schematron: line categories and document-level
+    // allowance/charge categories. No TaxScheme filter is applied here.
+    const DE_R_016_VAT_CODES: &[&str] = &["S", "Z", "E", "AE", "K", "G", "L", "M"];
+    let has_de_r_016_category = root.children().any(|node| {
+        if !node.is_element() || node.tag_name().namespace() != Some(CAC_NS) {
+            return false;
+        }
+        match node.tag_name().name() {
+            "AllowanceCharge" => child(node, "TaxCategory")
+                .and_then(|category| optional_text(category, &["ID"]))
+                .is_some_and(|code| DE_R_016_VAT_CODES.contains(&code.as_str())),
+            "InvoiceLine" | "CreditNoteLine" => child(node, "Item")
+                .and_then(|item| child(item, "ClassifiedTaxCategory"))
+                .and_then(|category| optional_text(category, &["ID"]))
+                .is_some_and(|code| DE_R_016_VAT_CODES.contains(&code.as_str())),
+            _ => false,
+        }
+    });
+    let seller_has_bt31_or_bt32 =
+        peppol_party_has_company_id(root, &["AccountingSupplierParty", "Party"], false);
+    let has_tax_representative = child(root, "TaxRepresentativeParty").is_some();
+    if has_de_r_016_category && !seller_has_bt31_or_bt32 && !has_tax_representative {
+        errors.push(
+            "DE-R-016: при указанных немецких VAT-категориях требуется Seller VAT ID, налоговый регистрационный номер или TaxRepresentativeParty"
+                .to_string(),
+        );
+    }
 }
 
 fn validate_peppol_german_party_address_rules(
@@ -3666,11 +3730,31 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
         }
     }
 
+    // DE-R-017 is a non-blocking recommendation for German domestic
+    // UBL invoices and credit notes. The published November 2026 list is
+    // shared by both document types.
+    let german_domestic = party_postal_country(supplier).as_deref() == Some("DE")
+        && party_postal_country(customer).as_deref() == Some("DE");
     let type_code_name = if is_credit_note {
         "CreditNoteTypeCode"
     } else {
         "InvoiceTypeCode"
     };
+    if german_domestic {
+        const DE_R_017_ALLOWED_CODES: &[&str] =
+            &["326", "380", "384", "389", "381", "875", "876", "877"];
+        let type_code = optional_text(root, &[type_code_name]).unwrap_or_default();
+        if !DE_R_017_ALLOWED_CODES.contains(&type_code.as_str()) {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("DE-R-017".to_string()),
+                message: format!(
+                    "DE-R-017: тип немецкого внутреннего документа {type_code:?} не входит в рекомендуемый список UNTDID 1001"
+                ),
+            });
+        }
+    }
+
     if optional_text(root, &[type_code_name]).as_deref() != Some("384") {
         return warnings;
     }
@@ -4053,6 +4137,164 @@ mod tests {
         assert!(
             !errors.iter().any(|error| error.starts_with("DE-R-")),
             "national Peppol rules must not run for XRechnung: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_014_requires_rate_for_every_german_vat_breakdown() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let missing_rate = base
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>")
+            .replacen("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent> </cbc:Percent>", 1);
+        let errors = validate(&missing_rate).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-014:")),
+            "DE-R-014 also applies to category O and requires non-empty BT-119: {errors:?}"
+        );
+
+        let non_german = base.replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+        );
+        let missing_rate_non_german =
+            non_german.replacen("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent/>", 1);
+        let errors = validate(&missing_rate_non_german).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-014:")),
+            "DE-R-014 must not apply outside DE/DE postal context: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replacen("<cbc:Percent>7</cbc:Percent>", "<cbc:Percent/>", 1);
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-014:")),
+            "DE-R-014 must also apply to German domestic CreditNote: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_015_requires_buyer_reference_not_order_reference() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cbc:BuyerReference>04011000-12345-34</cbc:BuyerReference>",
+            "<cbc:BuyerReference> </cbc:BuyerReference><cac:OrderReference><cbc:ID>PO-123</cbc:ID></cac:OrderReference>",
+        );
+        let errors = validate(&invoice).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-015:")),
+            "OrderReference must not satisfy DE-R-015: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>",
+            "<cbc:BuyerReference/>",
+        );
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-015:")),
+            "DE-R-015 must apply to CreditNote: {errors:?}"
+        );
+
+        let non_german = invoice.replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+        );
+        let errors = validate(&non_german).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-015:")),
+            "DE-R-015 must not apply outside DE/DE postal context: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_016_requires_seller_tax_identifier_for_supported_categories() {
+        let seller_tax_scheme = "<cac:PartyTaxScheme>\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>\n      ";
+        let missing_identifier = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>L</cbc:ID>")
+            .replace(seller_tax_scheme, "");
+        let errors = validate(&missing_identifier).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-016:")),
+            "category L must trigger DE-R-016 when seller BT-31/BT-32 and BG-11 are absent: {errors:?}"
+        );
+
+        let with_seller_identifier = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>L</cbc:ID>");
+        let errors = validate(&with_seller_identifier).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-016:")),
+            "seller tax registration satisfies DE-R-016: {errors:?}"
+        );
+
+        let with_tax_representative = missing_identifier.replace(
+            "</Invoice>",
+            "<cac:TaxRepresentativeParty><cac:Party/></cac:TaxRepresentativeParty></Invoice>",
+        );
+        let errors = validate(&with_tax_representative).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-016:")),
+            "presence of BG-11 is an alternative under the official assertion: {errors:?}"
+        );
+
+        let non_german = missing_identifier.replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+        );
+        let errors = validate(&non_german).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-016:")),
+            "DE-R-016 must not apply outside DE/DE postal context: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>L</cbc:ID>");
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-016:")),
+            "DE-R-016 must apply to CreditNote when the seller identifier is absent: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_017_is_a_non_blocking_warning_for_unlisted_german_type_codes() {
+        let invoice = peppol_invoice_with_countries("999", "DE123456789", "DE987654321", "DE", "DE");
+        let report = validate_detailed(&invoice).unwrap();
+        assert!(
+            report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-017")),
+            "unlisted German invoice type code must produce DE-R-017 warning"
+        );
+        assert!(
+            report.errors().all(|issue| issue.code.as_deref() != Some("DE-R-017")),
+            "DE-R-017 must never be a blocking error"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>", "<cbc:CreditNoteTypeCode>999</cbc:CreditNoteTypeCode>");
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(
+            report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-017")),
+            "unlisted German CreditNote type code must produce DE-R-017 warning"
+        );
+        assert!(
+            report.errors().all(|issue| issue.code.as_deref() != Some("DE-R-017")),
+            "CreditNote DE-R-017 must remain non-blocking"
+        );
+
+        let allowed = peppol_invoice_with_endpoint_ids(true, true);
+        let report = validate_detailed(&allowed).unwrap();
+        assert!(
+            report.warnings().all(|issue| issue.code.as_deref() != Some("DE-R-017")),
+            "allowed German type code 380 must not warn"
+        );
+
+        let non_german = invoice.replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+        );
+        let report = validate_detailed(&non_german).unwrap();
+        assert!(
+            report.warnings().all(|issue| issue.code.as_deref() != Some("DE-R-017")),
+            "DE-R-017 must not warn outside DE/DE postal context"
         );
     }
 
