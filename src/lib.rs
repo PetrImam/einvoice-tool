@@ -3445,6 +3445,72 @@ fn extract_rule_code(message: &str) -> Option<String> {
     }
 }
 
+fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue> {
+    let mut warnings = Vec::new();
+    let customization_id = optional_text(root, &["CustomizationID"]);
+    let profile_id = optional_text(root, &["ProfileID"]);
+    if !matches!(
+        detect_profile(customization_id.as_deref(), profile_id.as_deref()),
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return warnings;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return warnings;
+    }
+
+    let type_code_name = if is_credit_note {
+        "CreditNoteTypeCode"
+    } else {
+        "InvoiceTypeCode"
+    };
+    if optional_text(root, &[type_code_name]).as_deref() != Some("384") {
+        return warnings;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return warnings;
+    };
+    let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
+        return warnings;
+    };
+
+    let rule = match (
+        party_postal_country(supplier).as_deref(),
+        party_postal_country(customer).as_deref(),
+    ) {
+        (Some("DE"), Some("DE")) => Some("DE-R-026"),
+        (Some("SK"), Some("SK")) => Some("SK-R-001"),
+        _ => None,
+    };
+    let Some(rule) = rule else {
+        return warnings;
+    };
+
+    let has_preceding_invoice_reference = root.children().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "BillingReference"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && child(node, "InvoiceDocumentReference").is_some()
+    });
+    if !has_preceding_invoice_reference {
+        warnings.push(ValidationIssue {
+            severity: ValidationSeverity::Warning,
+            code: Some(rule.to_string()),
+            message: format!(
+                "{rule}: для внутреннего исправленного документа типа 384 рекомендуется указать предыдущий счёт в BillingReference (BG-3)"
+            ),
+        });
+    }
+
+    warnings
+}
+
 fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
     let mut warnings = Vec::new();
     let customization_id_count = root
@@ -3587,6 +3653,7 @@ pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
             message,
         })
         .collect();
+    issues.extend(collect_peppol_billing_reference_warnings(root));
     issues.extend(collect_xrechnung_warnings(root));
 
     Ok(ValidationReport { issues })
@@ -3645,6 +3712,62 @@ mod tests {
             "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
             "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
         )
+    }
+
+    #[test]
+    fn peppol_de_r_026_warns_for_german_corrected_invoice_without_reference() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>");
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-026")));
+        assert!(report.is_valid(), "a recommendation must not invalidate the document");
+    }
+
+    #[test]
+    fn peppol_sk_r_001_warns_for_slovak_corrected_invoice_without_reference() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>")
+            .replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>SK</cbc:IdentificationCode>");
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("SK-R-001")));
+        assert!(report.is_valid(), "a recommendation must not invalidate the document");
+    }
+
+    #[test]
+    fn peppol_corrected_invoice_reference_suppresses_country_warning() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>")
+            .replace(
+                "    <cac:AccountingSupplierParty>",
+                "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-OLD</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+            );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.warnings().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001"))));
+    }
+
+    #[test]
+    fn peppol_corrected_invoice_warning_requires_domestic_postal_country_pair() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>")
+            .replacen("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>SK</cbc:IdentificationCode>", 1);
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.warnings().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001"))));
+    }
+
+    #[test]
+    fn peppol_sk_r_001_applies_to_credit_notes() {
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>", "<cbc:CreditNoteTypeCode>384</cbc:CreditNoteTypeCode>")
+            .replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>SK</cbc:IdentificationCode>");
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("SK-R-001")));
+    }
+
+    #[test]
+    fn peppol_country_reference_warning_does_not_apply_to_other_document_types() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true);
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.warnings().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001"))));
     }
 
     #[test]
