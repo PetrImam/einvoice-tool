@@ -4218,7 +4218,7 @@ fn validate_peppol_swedish_rules(root: Node, profile: &ProfileDetection, errors:
                 continue;
             }
 
-            if value.chars().count() != 14 {
+            if normalize_xml_space(&value).chars().count() != 14 {
                 errors.push(
                     "SE-R-001: шведский VAT-номер поставщика должен содержать 14 символов"
                         .to_string(),
@@ -13210,6 +13210,13 @@ mod peppol_swedish_rule_tests {
         );
         let report = validate_detailed(&bad_vat_length).unwrap();
         assert!(has_error(&report, "SE-R-001"));
+
+        let normalized_vat = swedish_peppol_invoice().replace(
+            "<cbc:CompanyID>SE556016068001</cbc:CompanyID>",
+            "<cbc:CompanyID>SE556016068001 </cbc:CompanyID>",
+        );
+        let report = validate_detailed(&normalized_vat).unwrap();
+        assert!(!has_error(&report, "SE-R-001"));
 
         let bad_vat_digits = swedish_peppol_invoice().replace(
             "<cbc:CompanyID>SE556016068001</cbc:CompanyID>",
