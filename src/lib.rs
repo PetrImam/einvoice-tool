@@ -2892,6 +2892,111 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     Ok(validate_document(document.root_element()))
 }
 
+fn is_xml_whitespace_only(value: &str) -> bool {
+    value
+        .chars()
+        .all(|character| matches!(character, ' ' | '\\t' | '\\r' | '\\n'))
+}
+
+fn is_skonto_integer(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn is_skonto_decimal(value: &str, allow_negative: bool) -> bool {
+    let value = value.strip_prefix('-').filter(|_| allow_negative).unwrap_or(value);
+    let Some((whole, fraction)) = value.split_once('.') else {
+        return false;
+    };
+    is_skonto_integer(whole)
+        && fraction.len() == 2
+        && fraction.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn is_valid_german_skonto_line(line: &str) -> bool {
+    let segments: Vec<&str> = line.split('#').collect();
+    if !(segments.len() == 5 || segments.len() == 6)
+        || segments[0] != ""
+        || segments[1] != "SKONTO"
+        || segments[segments.len() - 1] != ""
+    {
+        return false;
+    }
+
+    let days = segments[2].strip_prefix("TAGE=").unwrap_or("");
+    let percentage = segments[3].strip_prefix("PROZENT=").unwrap_or("");
+    if !is_skonto_integer(days) || !is_skonto_decimal(percentage, false) {
+        return false;
+    }
+
+    segments.len() == 5
+        || segments[4]
+            .strip_prefix("BASISBETRAG=")
+            .is_some_and(|amount| is_skonto_decimal(amount, true))
+}
+
+fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
+    // DE-R-018 checks only the first cbc:Note in each PaymentTerms group.
+    // It does not require Skonto to be present; it validates Skonto entries
+    // when a line in BT-20 starts with '#', matching the published Schematron.
+    let notes = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PaymentTerms"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .filter_map(|payment_terms| {
+            payment_terms.children().find(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "Note"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+        });
+
+    for note in notes {
+        let value = note.text().unwrap_or("");
+        let mut last_skonto_line_needs_newline = false;
+        let mut has_skonto_line = false;
+
+        for line in value.split('\n') {
+            let normalized = line.trim_matches([' ', '\\t', '\\r', '\\n']);
+            if !normalized.starts_with('#') {
+                continue;
+            }
+
+            has_skonto_line = true;
+            last_skonto_line_needs_newline = !line.ends_with('\r') && !value_line_has_following_newline(value, line, 0);
+            if !is_valid_german_skonto_line(normalized) {
+                errors.push(
+                    "DE-R-018: запись Skonto в PaymentTerms/Note (BT-20) не соответствует официальному формату Peppol"
+                        .to_string(),
+                );
+                return;
+            }
+        }
+
+        if has_skonto_line {
+            // XPath tokenize(..., '#.+#')[last()] must begin with optional
+            // XML whitespace followed by a line break after the final entry.
+            let last_entry_end = value.rfind('#').map(|index| index + 1);
+            let suffix = last_entry_end.map(|index| &value[index..]).unwrap_or("");
+            let has_required_line_break = suffix
+                .strip_prefix(' ')
+                .or_else(|| suffix.strip_prefix('\\t'))
+                .map(|rest| rest.trim_start_matches([' ', '\\t', '\\r']).starts_with('\n'))
+                .unwrap_or_else(|| suffix.starts_with('\n'));
+            if !has_required_line_break {
+                errors.push(
+                    "DE-R-018: полная запись Skonto должна завершаться XML-переносом строки"
+                        .to_string(),
+                );
+                return;
+            }
+        }
+        let _ = last_skonto_line_needs_newline;
+    }
+}
+
 fn validate_peppol_german_domestic_rules(
     root: Node,
     profile: &ProfileDetection,
@@ -2970,6 +3075,7 @@ fn validate_peppol_german_domestic_rules(
     }
 
     validate_peppol_german_party_address_rules(root, supplier, customer, errors);
+    validate_peppol_german_skonto(root, errors);
 
     // DE-R-014: unlike generic BR-48, the German rule requires BT-119
     // for every document VAT breakdown, including category O.
