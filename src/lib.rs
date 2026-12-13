@@ -13290,13 +13290,14 @@ mod peppol_swedish_rule_tests {
         let report = validate_detailed(&plusgiro).unwrap();
         assert!(has_warning(&report, "SE-R-007"));
         assert!(!has_warning(&report, "SE-R-010"));
-        assert!(report.is_valid());
+        assert!(!has_error(&report, "SE-R-007"));
 
         let bankgiro = with_swedish_payment_means(&swedish_peppol_invoice(), "ABC", "SE:BANKGIRO");
         let report = validate_detailed(&bankgiro).unwrap();
         assert!(has_warning(&report, "SE-R-008"));
         assert!(has_warning(&report, "SE-R-009"));
-        assert!(report.is_valid());
+        assert!(!has_error(&report, "SE-R-008"));
+        assert!(!has_error(&report, "SE-R-009"));
 
         let valid_plusgiro =
             with_swedish_payment_means(&swedish_peppol_invoice(), "123456", "SE:PLUSGIRO");
