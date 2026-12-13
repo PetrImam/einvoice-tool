@@ -294,6 +294,25 @@ fn optional_text(node: Node, path: &[&str]) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn validate_credit_note_type_code(root: Node, errors: &mut Vec<String>) {
+    // EN 16931 BR-CL-01: CreditNoteTypeCode has its own UNTDID 1001 subset.
+    // These values are not interchangeable with InvoiceTypeCode values.
+    const ALLOWED_CREDIT_NOTE_CODES: &[&str] = &[
+        "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503",
+        "532",
+    ];
+
+    if let Some(code) = optional_text(root, &["CreditNoteTypeCode"]) {
+        if code.chars().any(char::is_whitespace)
+            || !ALLOWED_CREDIT_NOTE_CODES.contains(&code.as_str())
+        {
+            errors.push(format!(
+                "BR-CL-01: CreditNoteTypeCode (BT-3) не входит в допустимый список UNTDID 1001 для UBL CreditNote: {code}"
+            ));
+        }
+    }
+}
+
 fn extract_tax_subtotals(total: Node) -> Vec<TaxSubtotalData> {
     total
         .children()
@@ -1178,6 +1197,9 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         if !has_text(root, p) {
             errors.push(format!("Не хватает: {label}"));
         }
+    }
+    if is_credit_note {
+        validate_credit_note_type_code(root, &mut errors);
     }
 
     // 2. Document lines (InvoiceLine or CreditNoteLine).
@@ -3094,6 +3116,38 @@ mod credit_note_tests {
             VALID_CREDIT_NOTE.replace("<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>", "");
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("BT-3")));
+    }
+
+    #[test]
+    fn rejects_invoice_type_code_380_in_credit_note() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "<cbc:CreditNoteTypeCode>380</cbc:CreditNoteTypeCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BR-CL-01")));
+    }
+
+    #[test]
+    fn rejects_corrected_invoice_code_384_in_credit_note() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "<cbc:CreditNoteTypeCode>384</cbc:CreditNoteTypeCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BR-CL-01")));
+    }
+
+    #[test]
+    fn accepts_factored_credit_note_code_396() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "<cbc:CreditNoteTypeCode>396</cbc:CreditNoteTypeCode>",
+        );
+        assert!(
+            validate(&xml).unwrap().is_empty(),
+            "396 is in the EN 16931 UBL CreditNoteTypeCode list"
+        );
     }
 
     #[test]
