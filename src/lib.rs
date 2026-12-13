@@ -13584,8 +13584,8 @@ mod peppol_netherlands_rule_tests {
             );
         let report = validate_detailed(&non_dutch).unwrap();
         for code in [
-            "NL-R-001", "NL-R-002", "NL-R-003", "NL-R-004", "NL-R-005", "NL-R-006",
-            "NL-R-007", "NL-R-008", "NL-R-009",
+            "NL-R-001", "NL-R-002", "NL-R-003", "NL-R-004", "NL-R-005", "NL-R-006", "NL-R-007",
+            "NL-R-008", "NL-R-009",
         ] {
             assert!(!has_error(&report, code), "{code}");
         }
