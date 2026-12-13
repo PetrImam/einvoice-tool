@@ -2445,7 +2445,9 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R007")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R007")),
             "unknown Peppol process identifier must trigger R007: {errors:?}"
         );
     }
@@ -4400,7 +4402,9 @@ mod credit_note_tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R007")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R007")),
             "unknown Peppol process identifier must trigger R007 on CreditNote: {errors:?}"
         );
     }
