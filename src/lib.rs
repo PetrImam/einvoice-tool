@@ -2956,15 +2956,15 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
         let mut has_skonto_line = false;
         let mut last_skonto_line_has_newline = false;
 
-        for raw_line in value.split_inclusive('\\n') {
+        for raw_line in value.split_inclusive('\n') {
             let normalized =
-                raw_line.trim_matches(|character| matches!(character, ' ' | '\\t' | '\\r' | '\\n'));
+                raw_line.trim_matches(|character| matches!(character, ' ' | '\t' | '\r' | '\n'));
             if !normalized.starts_with('#') {
                 continue;
             }
 
             has_skonto_line = true;
-            last_skonto_line_has_newline = raw_line.ends_with('\\n');
+            last_skonto_line_has_newline = raw_line.ends_with('\n');
             if !is_valid_german_skonto_line(normalized) {
                 errors.push(
                     "DE-R-018: запись Skonto в PaymentTerms/Note (BT-20) не соответствует официальному формату Peppol"
@@ -4427,7 +4427,7 @@ mod tests {
     fn peppol_de_r_018_accepts_valid_skonto_formats_for_invoice_and_credit_note() {
         let invoice = with_payment_terms_note(
             &peppol_invoice_with_endpoint_ids(true, true),
-            "#SKONTO#TAGE=14#PROZENT=2.00#\\n#SKONTO#TAGE=28#PROZENT=1.25#BASISBETRAG=-357.93#\\n",
+            "#SKONTO#TAGE=14#PROZENT=2.00#\n#SKONTO#TAGE=28#PROZENT=1.25#BASISBETRAG=-357.93#\n",
         );
         let errors = validate(&invoice).unwrap();
         assert!(
@@ -4437,7 +4437,7 @@ mod tests {
 
         let credit_note = with_payment_terms_note(
             &as_peppol_credit_note(VALID_CREDIT_NOTE),
-            "#SKONTO#TAGE=10#PROZENT=0.50#BASISBETRAG=100.00#\\n",
+            "#SKONTO#TAGE=10#PROZENT=0.50#BASISBETRAG=100.00#\n",
         );
         let errors = validate(&credit_note).unwrap();
         assert!(
@@ -4449,15 +4449,15 @@ mod tests {
     #[test]
     fn peppol_de_r_018_rejects_malformed_skonto_segments_and_missing_line_break() {
         for invalid_note in [
-            "#skonto#TAGE=14#PROZENT=2.00#\\n",
-            "#SKONTO#TAGE=14#PROZENT=2#\\n",
-            "#SKONTO#TAGE=14#PROZENT=2,00#\\n",
-            "#SKONTO#TAGE=14#PROZENT=+2.00#\\n",
-            "#SKONTO#TAGE=14#PROZENT=2.00#BASISBETRAG=10#\\n",
-            "#SKONTO#TAGE=14#PROZENT=2.00#EXTRA=1#\\n",
+            "#skonto#TAGE=14#PROZENT=2.00#\n",
+            "#SKONTO#TAGE=14#PROZENT=2#\n",
+            "#SKONTO#TAGE=14#PROZENT=2,00#\n",
+            "#SKONTO#TAGE=14#PROZENT=+2.00#\n",
+            "#SKONTO#TAGE=14#PROZENT=2.00#BASISBETRAG=10#\n",
+            "#SKONTO#TAGE=14#PROZENT=2.00#EXTRA=1#\n",
             "#SKONTO#TAGE=14#PROZENT=2.00#",
-            "#SKONTO#TAGE=14#PROZENT=2.00#\\n#SKONTO#TAGE=21#PROZENT=1.00#",
-            "#SKONTO#TAGE=14 #PROZENT=2.00#\\n",
+            "#SKONTO#TAGE=14#PROZENT=2.00#\n#SKONTO#TAGE=21#PROZENT=1.00#",
+            "#SKONTO#TAGE=14 #PROZENT=2.00#\n",
         ] {
             let invoice = with_payment_terms_note(
                 &peppol_invoice_with_endpoint_ids(true, true),
@@ -4483,7 +4483,7 @@ mod tests {
             "ordinary payment terms without Skonto must not trigger DE-R-018: {errors:?}"
         );
 
-        let malformed = "#SKONTO#TAGE=14#PROZENT=2#\\n";
+        let malformed = "#SKONTO#TAGE=14#PROZENT=2#\n";
         let non_german = with_payment_terms_note(
             &peppol_invoice_with_endpoint_ids(true, true).replace(
                 "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
