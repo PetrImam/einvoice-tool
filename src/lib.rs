@@ -3530,6 +3530,39 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
     let danish_domestic = danish_supplier && customer_postal_country == "DK";
 
     if danish_domestic {
+        // DK-R-016: a Danish domestic CreditNote cannot have a negative
+        // PayableAmount. The published assertion does not apply to Invoice.
+        if is_credit_note {
+            let payable_amount = find_path(root, &["LegalMonetaryTotal", "PayableAmount"])
+                .and_then(|node| node.text())
+                .map(normalize_xml_space)
+                .unwrap_or_default();
+            if payable_amount
+                .parse::<f64>()
+                .is_ok_and(|amount| amount < 0.0)
+            {
+                errors.push(
+                    "DK-R-016: датская внутренняя CreditNote не может иметь отрицательный PayableAmount"
+                        .to_string(),
+                );
+            }
+        }
+
+        // DK-R-017: if the buyer CompanyID exists in a DK/DK transaction,
+        // its schemeID must normalize to exactly 0184.
+        if let Some(company_id) = find_path(customer, &["PartyLegalEntity", "CompanyID"]) {
+            let scheme_id = company_id
+                .attribute("schemeID")
+                .map(normalize_xml_space)
+                .unwrap_or_default();
+            if scheme_id != "0184" {
+                errors.push(
+                    "DK-R-017: CompanyID датского покупателя должен иметь schemeID=0184"
+                        .to_string(),
+                );
+            }
+        }
+
         // DK-R-013: every PartyIdentification group with a cbc:ID must have
         // a non-empty schemeID. The rule applies to both parties and documents.
         for party in [supplier, customer] {
@@ -9987,6 +10020,37 @@ mod peppol_danish_rules_tests {
         )
     }
 
+    fn add_buyer_company_id_with_scheme(xml: String, scheme: Option<&str>) -> String {
+        let scheme_attribute = scheme
+            .map(|value| format!(" schemeID=\\\"{value}\\\""))
+            .unwrap_or_default();
+        let company_id = format!("<cbc:CompanyID{scheme_attribute}>12345678</cbc:CompanyID>");
+        let customer_start = xml
+            .find("<cac:AccountingCustomerParty>")
+            .expect("fixture must contain AccountingCustomerParty");
+        let insertion = xml[customer_start..]
+            .find("</cac:PartyLegalEntity>")
+            .map(|offset| customer_start + offset)
+            .expect("buyer PartyLegalEntity must exist");
+        let mut result = xml;
+        result.insert_str(insertion, &company_id);
+        result
+    }
+
+    fn with_payable_amount(xml: String, amount: &str) -> String {
+        let start = xml
+            .find("<cbc:PayableAmount")
+            .expect("fixture must contain PayableAmount");
+        let text_start = xml[start..].find('>').unwrap() + start + 1;
+        let text_end = xml[text_start..]
+            .find("</cbc:PayableAmount>")
+            .map(|offset| text_start + offset)
+            .expect("PayableAmount must be closed");
+        let mut result = xml;
+        result.replace_range(text_start..text_end, amount);
+        result
+    }
+
     fn add_buyer_party_identification(xml: String, scheme: Option<&str>) -> String {
         let scheme_attribute = scheme
             .map(|value| format!(" schemeID=\"{value}\""))
@@ -10140,6 +10204,74 @@ mod peppol_danish_rules_tests {
         let missing_buyer = remove_customer_party(danish_peppol_invoice());
         let report = validate_detailed(&missing_buyer).unwrap();
         assert!(has_error(&report, "DK-R-002"));
+    }
+
+    #[test]
+    fn dk_r_016_rejects_negative_payable_amount_only_on_domestic_credit_notes() {
+        let negative = with_payable_amount(danish_peppol_credit_note(), "-1.00");
+        let report = validate_detailed(&negative).unwrap();
+        assert!(has_error(&report, "DK-R-016"));
+
+        let zero = with_payable_amount(danish_peppol_credit_note(), "0.00");
+        let report = validate_detailed(&zero).unwrap();
+        assert!(!has_error(&report, "DK-R-016"));
+
+        let positive = with_payable_amount(danish_peppol_credit_note(), "1.00");
+        let report = validate_detailed(&positive).unwrap();
+        assert!(!has_error(&report, "DK-R-016"));
+
+        let cross_border = with_payable_amount(
+            danish_peppol_credit_note_with_buyer_nl(),
+            "-1.00",
+        );
+        let report = validate_detailed(&cross_border).unwrap();
+        assert!(!has_error(&report, "DK-R-016"));
+
+        let invoice = with_payable_amount(danish_peppol_invoice(), "-1.00");
+        let report = validate_detailed(&invoice).unwrap();
+        assert!(!has_error(&report, "DK-R-016"));
+    }
+
+    #[test]
+    fn dk_r_017_requires_buyer_company_id_scheme_0184_when_present() {
+        let missing_company_id = danish_peppol_invoice();
+        let report = validate_detailed(&missing_company_id).unwrap();
+        assert!(!has_error(&report, "DK-R-017"));
+
+        let missing_scheme =
+            add_buyer_company_id_with_scheme(danish_peppol_invoice(), None);
+        let report = validate_detailed(&missing_scheme).unwrap();
+        assert!(has_error(&report, "DK-R-017"));
+
+        let wrong_scheme =
+            add_buyer_company_id_with_scheme(danish_peppol_invoice(), Some("9906"));
+        let report = validate_detailed(&wrong_scheme).unwrap();
+        assert!(has_error(&report, "DK-R-017"));
+
+        let valid_scheme =
+            add_buyer_company_id_with_scheme(danish_peppol_invoice(), Some("0184"));
+        let report = validate_detailed(&valid_scheme).unwrap();
+        assert!(!has_error(&report, "DK-R-017"));
+
+        let whitespace_scheme =
+            add_buyer_company_id_with_scheme(danish_peppol_invoice(), Some(" 0184 "));
+        let report = validate_detailed(&whitespace_scheme).unwrap();
+        assert!(!has_error(&report, "DK-R-017"));
+    }
+
+    #[test]
+    fn dk_r_017_applies_to_credit_notes_but_not_cross_border_transactions() {
+        let credit_note =
+            add_buyer_company_id_with_scheme(danish_peppol_credit_note(), Some("9906"));
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(has_error(&report, "DK-R-017"));
+
+        let cross_border = add_buyer_company_id_with_scheme(
+            danish_peppol_invoice_with_buyer_nl(),
+            Some("9906"),
+        );
+        let report = validate_detailed(&cross_border).unwrap();
+        assert!(!has_error(&report, "DK-R-017"));
     }
 
     #[test]
