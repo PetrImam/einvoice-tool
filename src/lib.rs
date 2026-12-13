@@ -6012,7 +6012,6 @@ mod peppol_reference_period_tests {
     use super::*;
 
     const VALID: &str = include_str!("../test.xml");
-    const VALID: &str = include_str!("../test.xml");
     const VALID_CREDIT_NOTE: &str =
         include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
 
@@ -6775,8 +6774,16 @@ mod kosit_derived_negative_fixture_tests {
 mod credit_note_tests {
     use super::*;
 
+    const VALID: &str = include_str!("../test.xml");
     const VALID_CREDIT_NOTE: &str =
         include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn as_peppol_invoice(xml: &str) -> String {
+        xml.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
 
     fn as_peppol_credit_note(xml: &str) -> String {
         xml.replace(
