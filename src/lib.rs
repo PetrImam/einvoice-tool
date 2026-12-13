@@ -29,6 +29,7 @@ fn expected_namespace(name: &str) -> &'static str {
         | "PartyIdentification"
         | "PayeeParty"
         | "Item"
+        | "Price"
         | "ClassifiedTaxCategory"
         | "AllowanceCharge"
         | "TaxTotal"
@@ -3414,6 +3415,7 @@ mod credit_note_tests {
                 ">314.86</cbc:LineExtensionAmount>",
                 ">-314.86</cbc:LineExtensionAmount>",
             )
+            .replace(">314.86</cbc:TaxExclusiveAmount>", ">-314.86</cbc:TaxExclusiveAmount>")
             .replace(
                 ">336.9</cbc:TaxInclusiveAmount>",
                 ">-336.9</cbc:TaxInclusiveAmount>",
