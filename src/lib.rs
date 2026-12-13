@@ -2523,7 +2523,9 @@ mod tests {
             );
             let errors = validate(&xml).unwrap();
             assert!(
-                errors.iter().any(|error| error.contains("PEPPOL-EN16931-R008")),
+                errors
+                    .iter()
+                    .any(|error| error.contains("PEPPOL-EN16931-R008")),
                 "R008 must reject empty leaf elements: {errors:?}"
             );
         }
@@ -2537,7 +2539,9 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R008")),
+            !errors
+                    .iter()
+                    .any(|error| error.contains("PEPPOL-EN16931-R008")),
             "R008 must accept non-empty leaf elements: {errors:?}"
         );
     }
@@ -2550,7 +2554,9 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R008")),
+            !errors
+                    .iter()
+                    .any(|error| error.contains("PEPPOL-EN16931-R008")),
             "R008 is scoped to the Peppol profile: {errors:?}"
         );
     }
@@ -4423,7 +4429,9 @@ mod credit_note_tests {
         ));
         let errors = validate(&xml).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R008")),
+            errors
+                    .iter()
+                    .any(|error| error.contains("PEPPOL-EN16931-R008")),
             "R008 must reject empty leaf elements in CreditNote: {errors:?}"
         );
     }
