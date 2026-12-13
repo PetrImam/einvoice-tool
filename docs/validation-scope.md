@@ -382,3 +382,17 @@ These rules follow the published XPath string operations: PaymentID prefix
 and length checks do not trim or normalize the value. DK-R-008 uses the
 published digit regex; DK-R-010 validates account length only, not digit
 content. These checks do not apply to CreditNote or cross-border transactions.
+
+
+The following Danish identifier-scheme rules are implemented:
+
+- **DK-R-013:** in Danish domestic Peppol UBL Invoice and CreditNote, each
+  supplier or buyer PartyIdentification group that contains a cbc:ID must
+  have a non-empty `schemeID` after XML whitespace normalization. A
+  PartyIdentification group without an ID is not subject to this assertion.
+- **DK-R-014:** whenever the seller postal-country identifier is exactly
+  `DK`, an existing seller `PartyLegalEntity/CompanyID` must have a
+  `schemeID` that normalizes to exactly `0184`. Applies to Invoice and
+  CreditNote even when the buyer is outside Denmark. If CompanyID is absent,
+  DK-R-014 does not fire; the separate DK-R-002 rule still requires the
+  seller CVR identifier.
