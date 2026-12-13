@@ -1804,6 +1804,288 @@ fn validate_xrechnung_conditional_fields(
     }
 }
 
+fn validate_peppol_vat_identifiers(
+    root: Node,
+    profile: &ProfileDetection,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    // PEPPOL-EN16931 R213/R214, R223/R224 (Invoice) and
+    // R144/R145, R154/R155 (CreditNote). PartyTaxScheme itself is optional
+    // for seller/buyer; when supplied, its required children are cardinality checked.
+    let party_specs = [
+        (
+            "AccountingCustomerParty",
+            "покупателя",
+            if is_credit_note { "R144" } else { "R213" },
+            if is_credit_note { "R145" } else { "R214" },
+        ),
+        (
+            "AccountingSupplierParty",
+            "продавца",
+            if is_credit_note { "R154" } else { "R223" },
+            if is_credit_note { "R155" } else { "R224" },
+        ),
+    ];
+
+    for (account_name, label, tax_scheme_rule, company_id_rule) in party_specs {
+        let Some(party) = find_path(root, &[account_name, "Party"]) else {
+            continue;
+        };
+        let groups: Vec<Node> = party
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PartyTaxScheme"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+
+        for (index, group) in groups.iter().enumerate() {
+            let tax_schemes: Vec<Node> = group
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "TaxScheme"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .collect();
+            if tax_schemes.len() != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{tax_scheme_rule}: у {label} PartyTaxScheme #{} должен содержать ровно один TaxScheme; найдено {}",
+                    index + 1,
+                    tax_schemes.len()
+                ));
+            } else {
+                let ids: Vec<Node> = tax_schemes[0]
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .collect();
+                if ids.len() != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{tax_scheme_rule}: у {label} PartyTaxScheme #{} TaxScheme должен содержать ровно один ID; найдено {}",
+                        index + 1,
+                        ids.len()
+                    ));
+                }
+            }
+
+            let company_ids: Vec<Node> = group
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "CompanyID"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .collect();
+            if company_ids.len() != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{company_id_rule}: у {label} PartyTaxScheme #{} должен содержать ровно один CompanyID; найдено {}",
+                    index + 1,
+                    company_ids.len()
+                ));
+            }
+
+            let is_vat_scheme = tax_schemes.len() == 1
+                && optional_text(tax_schemes[0], &["ID"])
+                    .is_some_and(|value| value.eq_ignore_ascii_case("VAT"));
+            if is_vat_scheme {
+                for company_id in company_ids {
+                    if let Some(value) = company_id.text() {
+                        validate_peppol_vat_country_prefix(value, label, errors);
+                    }
+                }
+            }
+        }
+    }
+
+    // A supplied TaxRepresentativeParty is a complete business group:
+    // R261-R268 (Invoice) / R193-R200 (CreditNote), plus BR-56.
+    let tax_representatives: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "TaxRepresentativeParty"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    for (index, representative) in tax_representatives.iter().enumerate() {
+        let context = format!("TaxRepresentativeParty #{}", index + 1);
+        let (name_rule, scheme_rule, tax_id_rule, address_rule, country_rule, code_rule) =
+            if is_credit_note {
+                ("R193", "R194", "R196", "R197", "R199", "R200")
+            } else {
+                ("R261", "R262", "R264", "R265", "R267", "R268")
+            };
+
+        let party_names = representative
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PartyName"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .count();
+        if party_names != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{name_rule}: {context} должен содержать ровно один PartyName; найдено {party_names}"
+            ));
+        }
+
+        let schemes: Vec<Node> = representative
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PartyTaxScheme"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+        if schemes.len() != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{scheme_rule}: {context} должен содержать ровно один PartyTaxScheme; найдено {}",
+                schemes.len()
+            ));
+        }
+
+        let mut has_vat_identifier = false;
+        for scheme in &schemes {
+            let tax_schemes: Vec<Node> = scheme
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "TaxScheme"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .collect();
+            let is_vat = tax_schemes.len() == 1
+                && optional_text(tax_schemes[0], &["ID"])
+                    .is_some_and(|value| value.eq_ignore_ascii_case("VAT"));
+            if tax_schemes.len() != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{}: {context}/PartyTaxScheme должен содержать ровно один TaxScheme; найдено {}",
+                    if is_credit_note { "R195" } else { "R263" },
+                    tax_schemes.len()
+                ));
+            } else {
+                let ids = tax_schemes[0]
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if ids != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{}: {context}/TaxScheme должен содержать ровно один ID; найдено {ids}",
+                        if is_credit_note { "R195" } else { "R263" }
+                    ));
+                }
+            }
+
+            let company_ids: Vec<Node> = scheme
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "CompanyID"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .collect();
+            if company_ids.len() != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{tax_id_rule}: {context}/PartyTaxScheme должен содержать ровно один CompanyID; найдено {}",
+                    company_ids.len()
+                ));
+            }
+            if is_vat && company_ids.len() == 1 {
+                if let Some(value) = company_ids[0].text() {
+                    if !value.trim().is_empty() {
+                        has_vat_identifier = true;
+                    }
+                    validate_peppol_vat_country_prefix(value, "налогового представителя", errors);
+                }
+            }
+        }
+
+        if !has_vat_identifier {
+            errors.push(format!(
+                "BR-56: {context} должен содержать VAT CompanyID в PartyTaxScheme/TaxScheme"
+            ));
+        }
+
+        let addresses: Vec<Node> = representative
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PostalAddress"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+        if addresses.len() != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{address_rule}: {context} должен содержать ровно один PostalAddress; найдено {}",
+                addresses.len()
+            ));
+        } else {
+            let countries: Vec<Node> = addresses[0]
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "Country"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .collect();
+            if countries.len() != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{country_rule}: {context}/PostalAddress должен содержать ровно один Country; найдено {}",
+                    countries.len()
+                ));
+            } else {
+                let codes = countries[0]
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "IdentificationCode"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if codes != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{code_rule}: {context}/Country должен содержать ровно один IdentificationCode; найдено {codes}"
+                    ));
+                }
+            }
+        }
+    }
+}
+
+fn validate_peppol_vat_country_prefix(
+    identifier: &str,
+    party_label: &str,
+    errors: &mut Vec<String>,
+) {
+    // Exact country-prefix set from the November 2026 BR-CO-09 XPath.
+    const ISO_3166_ALPHA2_PREFIXES: &str = "1A AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BL BJ BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XI YE YT ZA ZW";
+    let prefix = identifier.get(..2).unwrap_or("");
+    if prefix != "EL" && !ISO_3166_ALPHA2_PREFIXES.split_whitespace().any(|code| code == prefix) {
+        errors.push(format!(
+            "BR-CO-09: VAT identifier {identifier:?} у {party_label} должен начинаться с допустимого ISO 3166-1 alpha-2 кода страны (для Греции также EL)"
+        ));
+    }
+}
+
 fn validate_peppol_party_postal_addresses(
     root: Node,
     profile: &ProfileDetection,
@@ -2159,6 +2441,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
     validate_peppol_party_postal_addresses(root, &profile, is_credit_note, &mut errors);
+    validate_peppol_vat_identifiers(root, &profile, is_credit_note, &mut errors);
     validate_peppol_no_empty_elements(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
 
@@ -3200,6 +3483,100 @@ mod tests {
             "</cac:PostalAddress>",
             "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>\n      </cac:PostalAddress>",
         )
+    }
+
+    #[test]
+    fn peppol_vat_identifiers_validate_iso_country_prefix_and_greek_el() {
+        let invalid = peppol_invoice_with_countries(
+            "380", "ZZ123456789", "XX987654321", "DE", "DE",
+        );
+        let errors = validate(&invalid).unwrap();
+        assert_eq!(
+            errors.iter().filter(|error| error.starts_with("BR-CO-09:")).count(),
+            2,
+            "invalid seller and buyer VAT prefixes must both be reported: {errors:?}"
+        );
+
+        let greek = peppol_invoice_with_countries(
+            "380", "EL123456789", "GR987654321", "DE", "DE",
+        );
+        let errors = validate(&greek).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("BR-CO-09:")),
+            "EL is the permitted Greek VAT prefix and GR is ISO alpha-2: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_invoice_requires_company_id_and_tax_scheme_id_in_supplied_party_tax_schemes() {
+        let xml = peppol_invoice_with_countries(
+            "380", "DE123456789", "DE987654321", "DE", "DE",
+        )
+        .replace("<cbc:CompanyID>DE123456789</cbc:CompanyID>", "")
+        .replace(
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            "<cac:TaxScheme/>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R224")),
+            "seller CompanyID cardinality must be checked: {errors:?}"
+        );
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R223")),
+            "seller TaxScheme/ID cardinality must be checked: {errors:?}"
+        );
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R214")),
+            "buyer CompanyID cardinality must be checked: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_tax_representative_requires_vat_identifier_and_complete_address() {
+        let valid_representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:PaymentMeans>",
+            &format!("{valid_representative}\n  <cac:PaymentMeans>"),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.contains("BR-56")
+                    || error.contains("BR-CO-09")
+                    || ["R261", "R262", "R263", "R264", "R265", "R267", "R268"]
+                        .iter()
+                        .any(|rule| error.contains(rule))
+            }),
+            "complete tax representative with valid VAT ID must pass these checks: {errors:?}"
+        );
+
+        let missing_vat_id = xml.replace(
+            "<cbc:CompanyID>FR932874294</cbc:CompanyID>",
+            "<cbc:CompanyID/>",
+        );
+        let errors = validate(&missing_vat_id).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R264")),
+            "missing tax representative CompanyID must trigger R264: {errors:?}"
+        );
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-56:")),
+            "missing VAT identifier must trigger BR-56: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_credit_note_party_tax_scheme_company_id_is_required_when_group_is_present() {
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R155")),
+            "CreditNote seller PartyTaxScheme must contain CompanyID: {errors:?}"
+        );
     }
 
     #[test]
