@@ -46,6 +46,9 @@ changes are grouped under `Unreleased`. The project is currently version
 - Peppol PEPPOL-EN16931-R051/R053/R054/R055 checks for currencyID usage,
   tax-total cardinality, and consistent VAT amount signs on UBL Invoice and
   UBL CreditNote.
+- Peppol PEPPOL-EN16931-R120/R121/R130 line net amount, positive price base
+  quantity, and price base quantity unit-code consistency checks for UBL Invoice
+  and UBL CreditNote.
 - VAT category/rate checks, VAT breakdown calculations, taxable-base
   reconciliation, and checked monetary arithmetic.
 - Selected XRechnung Standard and Extension business rules, including
