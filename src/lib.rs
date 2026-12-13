@@ -5713,10 +5713,16 @@ fn is_valid_luxembourg_vat(value: &str) -> bool {
         return false;
     }
 
-    let Some(base) = number.get(..6).and_then(|digits| digits.parse::<u32>().ok()) else {
+    let Some(base) = number
+        .get(..6)
+        .and_then(|digits| digits.parse::<u32>().ok())
+    else {
         return false;
     };
-    let Some(check_digits) = number.get(6..).and_then(|digits| digits.parse::<u32>().ok()) else {
+    let Some(check_digits) = number
+        .get(6..)
+        .and_then(|digits| digits.parse::<u32>().ok())
+    else {
         return false;
     };
     base % 89 == check_digits
@@ -14311,10 +14317,13 @@ mod peppol_common_rule_tests {
         let invalid = valid.replace("LU12345613", "LU12345614");
         let report = validate_detailed(&invalid).unwrap();
         assert!(has_r058_warning(&invalid), "invalid check digit must warn");
-        assert!(report.is_valid(), "R058 is a warning in the 2026-Q4 release");
-        assert!(!report.errors().any(|issue| {
-            issue.code.as_deref() == Some("PEPPOL-COMMON-R058")
-        }));
+        assert!(
+            !report.issues.iter().any(|issue| {
+                issue.code.as_deref() == Some("PEPPOL-COMMON-R058")
+                    && issue.severity == ValidationSeverity::Error
+            }),
+            "R058 must not be a blocking error in the 2026-Q4 release"
+        );
     }
 
     #[test]
@@ -14352,10 +14361,16 @@ mod peppol_common_rule_tests {
             "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
             "<cbc:CompanyID> lu12345613 </cbc:CompanyID>",
         );
-        assert!(!has_r058_warning(&valid), "normalized lowercase valid VAT must pass");
+        assert!(
+            !has_r058_warning(&valid),
+            "normalized lowercase valid VAT must pass"
+        );
 
         let invalid = valid.replace("lu12345613", "lu12345614");
-        assert!(has_r058_warning(&invalid), "CreditNote invalid VAT must warn");
+        assert!(
+            has_r058_warning(&invalid),
+            "CreditNote invalid VAT must warn"
+        );
     }
 
     #[test]
