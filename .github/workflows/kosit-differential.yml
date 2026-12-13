@@ -55,6 +55,7 @@ jobs:
             tests/fixtures/kosit/04.01a-INVOICE_ubl.xml \
             tests/fixtures/kosit/04.02a-INVOICE_ubl.xml \
             tests/fixtures/kosit/05.01a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/derived-credit-note-01.xml \
             tests/fixtures/kosit/negative/negative-01-missing-buyer-reference.xml \
             tests/fixtures/kosit/negative/negative-02-missing-payment-means.xml \
             tests/fixtures/kosit/negative/negative-03-missing-seller-contact.xml \
@@ -71,19 +72,20 @@ jobs:
             exit 1
           fi
 
-          if ! grep -Fq "Acceptable:  4  Rejected:  3" "$output_file"; then
-            echo "::error::Expected exactly 4 ACCEPTABLE and 3 REJECT results"
+          if ! grep -Fq "Acceptable:  5  Rejected:  3" "$output_file"; then
+            echo "::error::Expected exactly 5 ACCEPTABLE and 3 REJECT results"
             exit 1
           fi
 
           # KoSIT wraps long paths across multiple terminal lines. Check all
-          # seven filenames and the seven acceptance states in input order,
+          # eight filenames and the eight acceptance states in input order,
           # rather than assuming each table row fits on one physical line.
           for filename in \
             "01.01a-INVOICE_ubl.xml" \
             "04.01a-INVOICE_ubl.xml" \
             "04.02a-INVOICE_ubl.xml" \
             "05.01a-INVOICE_ubl.xml" \
+            "derived-credit-note-01.xml" \
             "negative-01-missing-buyer-reference.xml" \
             "negative-02-missing-payment-means.xml" \
             "negative-03-missing-seller-contact.xml"; do
@@ -94,13 +96,13 @@ jobs:
           done
 
           actual_results="$(grep -Eo 'ACCEPTABLE|REJECT' "$output_file" | paste -sd ' ' -)"
-          expected_results="ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE REJECT REJECT REJECT"
+          expected_results="ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE REJECT REJECT REJECT"
           if [ "$actual_results" != "$expected_results" ]; then
             echo "::error::Unexpected per-document results: $actual_results"
             exit 1
           fi
 
-          echo "KoSIT differential validation passed: 4 ACCEPTABLE, 3 REJECT."
+          echo "KoSIT differential validation passed: 5 ACCEPTABLE, 3 REJECT."
 
       - name: Upload KoSIT validation reports
         if: always()
