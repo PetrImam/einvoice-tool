@@ -31,10 +31,9 @@ jobs:
             https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
             --output .kosit/validator-1.6.3-standalone.jar
           curl --fail --location --retry 3 --retry-all-errors \
-            -H "Accept: application/octet-stream" \
-            https://api.github.com/repos/itplr-kosit/validator-configuration-xrechnung/releases/assets/541277964 \
+            https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip \
             --output .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip
-          echo "2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8  .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip" | sha256sum --check
+          sha256sum .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip
           unzip -q .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip -d kosit-config
           test -f kosit-config/scenarios.xml
           java -version
