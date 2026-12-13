@@ -1531,16 +1531,13 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             }
         }
     }
-    // Peppol R120 is also part of the KoSIT XRechnung UBL rule subset.
-    // The document type selects the quantity element; the amount signs are
-    // preserved exactly for both Invoice and CreditNote.
+    // PEPPOL-EN16931-R120 is fatal for the Peppol BIS profile. KoSIT
+    // reports it as non-blocking under the XRechnung scenario, so do not
+    // convert that informational finding into a fatal validation error.
+    // The document type selects the quantity element; amount signs are kept.
     if matches!(
         profile,
-        ProfileDetection::Detected(
-            ProfileKind::XRechnungStandard
-                | ProfileKind::XRechnungExtension
-                | ProfileKind::PeppolBisBilling3
-        )
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
     ) {
         validate_line_net_amounts(
             &lines,
@@ -3304,11 +3301,40 @@ mod credit_note_tests {
     const VALID_CREDIT_NOTE: &str =
         include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
 
+    fn as_peppol_credit_note(xml: &str) -> String {
+        xml.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
+
     #[test]
     fn accepts_ubl_credit_note_and_reuses_vat_and_total_validation() {
         assert!(
             validate(VALID_CREDIT_NOTE).unwrap().is_empty(),
             "valid derived CreditNote should pass"
+        );
+    }
+
+    #[test]
+    fn accepts_peppol_credit_note_profile() {
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        assert!(
+            validate(&xml).unwrap().is_empty(),
+            "valid Peppol UBL CreditNote should pass"
+        );
+    }
+
+    #[test]
+    fn xrechnung_credit_note_line_price_finding_is_non_blocking() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            ">288.79</cbc:PriceAmount>",
+            ">280.00</cbc:PriceAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.is_empty(),
+            "KoSIT treats R120 as non-blocking in the XRechnung scenario: {errors:?}"
         );
     }
 
@@ -3405,9 +3431,10 @@ mod credit_note_tests {
 
     #[test]
     fn credit_note_accepts_negative_monetary_values_without_sign_inversion() {
-        let xml = VALID_CREDIT_NOTE
-            .replacen(
-                "<cbc:CreditedQuantity unitCode=\"XPP\">1</cbc:CreditedQuantity>",
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replacen(
+                    "<cbc:CreditedQuantity unitCode=\"XPP\">1</cbc:CreditedQuantity>",
                 "<cbc:CreditedQuantity unitCode=\"XPP\">-1</cbc:CreditedQuantity>",
                 1,
             )
@@ -3429,10 +3456,11 @@ mod credit_note_tests {
                 ">-281.11</cbc:TaxInclusiveAmount>",
             )
             .replace(">336.9</cbc:PayableAmount>", ">-281.11</cbc:PayableAmount>")
-            .replace(
-                ">288.79</cbc:LineExtensionAmount>",
-                ">-288.79</cbc:LineExtensionAmount>",
-            );
+                .replace(
+                    ">288.79</cbc:LineExtensionAmount>",
+                    ">-288.79</cbc:LineExtensionAmount>",
+                ),
+        );
         let errors = validate(&xml).unwrap();
         assert!(
             errors.is_empty(),
@@ -3442,10 +3470,10 @@ mod credit_note_tests {
 
     #[test]
     fn credit_note_rejects_line_amount_inconsistent_with_quantity_and_price() {
-        let xml = VALID_CREDIT_NOTE.replace(
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
             ">288.79</cbc:LineExtensionAmount>",
             ">280.00</cbc:LineExtensionAmount>",
-        );
+        ));
         let errors = validate(&xml).unwrap();
         assert!(
             errors
@@ -3456,15 +3484,17 @@ mod credit_note_tests {
 
     #[test]
     fn credit_note_line_discount_is_included_in_line_net_amount() {
-        let xml = VALID_CREDIT_NOTE
-            .replace(
-                "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replace(
+                    "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
                 "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>",
             )
             .replace(
                 "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>\n        </cac:Price>\n    </cac:CreditNoteLine>",
-                "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>\n        </cac:Price>\n        <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">11.21</cbc:Amount></cac:AllowanceCharge>\n    </cac:CreditNoteLine>",
-            );
+                    "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>\n        </cac:Price>\n        <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">11.21</cbc:Amount></cac:AllowanceCharge>\n    </cac:CreditNoteLine>",
+                ),
+        );
         let errors = validate(&xml).unwrap();
         assert!(
             !errors
@@ -3476,10 +3506,10 @@ mod credit_note_tests {
 
     #[test]
     fn credit_note_rejects_zero_price_base_quantity() {
-        let xml = VALID_CREDIT_NOTE.replace(
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
             "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
             "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount><cbc:BaseQuantity>0</cbc:BaseQuantity>",
-        );
+        ));
         let errors = validate(&xml).unwrap();
         assert!(
             errors
