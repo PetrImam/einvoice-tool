@@ -86,9 +86,10 @@ not every validation finding maps to a single EN 16931 / XRechnung rule ID.
 - CreditNoteTypeCode is checked against the EN 16931 list and the narrower
   Peppol BIS Billing profile subset (381, 396, 81, 83, 532)
 - InvoiceTypeCode is checked for exact cardinality and against the Peppol BIS
-  Billing 3.0 P0100 code subset (profiles 01 and 02); P0112 country restrictions
-  are applied to codes 326, 384, and 389 using the first VAT identifier prefix
-  for the seller and buyer (DE/DE for 326 and 389; DE/DE or SK/SK for 384)
+  Billing 3.0 P0100 code subset (profiles 01 and 02); P0112 uses postal-address
+  countries for the DE/DE condition and VAT-country fallbacks (seller VAT, tax
+  representative VAT, seller postal country; buyer VAT, buyer postal country)
+  for the SK/SK condition (326/389: DE/DE; 384: DE/DE or SK/SK)
 - XRechnung Extension rules are restricted to UBL Invoice; CreditNote is
   validated with the supported Standard / EN 16931 profiles
 - XRechnung Standard/Extension mandatory fields: seller and buyer city/post code,
