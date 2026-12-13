@@ -57,6 +57,7 @@ jobs:
             tests/fixtures/kosit/05.01a-INVOICE_ubl.xml \
             tests/fixtures/kosit/derived-credit-note-01.xml \
             tests/fixtures/kosit/derived-credit-note-02-factored.xml \
+            tests/fixtures/kosit/derived-credit-note-03-with-preceding-reference.xml \
             tests/fixtures/kosit/negative/negative-01-missing-buyer-reference.xml \
             tests/fixtures/kosit/negative/negative-02-missing-payment-means.xml \
             tests/fixtures/kosit/negative/negative-03-missing-seller-contact.xml \
@@ -65,6 +66,7 @@ jobs:
             tests/fixtures/kosit/negative/negative-06-credit-note-correction-code.xml \
             tests/fixtures/kosit/negative/negative-07-credit-note-duplicate-type-code.xml \
             tests/fixtures/kosit/negative/negative-08-credit-note-line-price-mismatch.xml \
+            tests/fixtures/kosit/negative/negative-09-credit-note-reference-missing-id.xml \
             > "$output_file" 2>&1
           validator_status=$?
           set -e
@@ -74,12 +76,12 @@ jobs:
           # KoSIT returns the number of rejected documents as its exit code.
           # Seven derived negative fixtures are expected to be rejected.
           if [ "$validator_status" -ne 7 ]; then
-            echo "::error::Unexpected KoSIT exit code: $validator_status (expected 7)"
+            echo "::error::Unexpected KoSIT exit code: $validator_status (expected 8)"
             exit 1
           fi
 
-          if ! grep -Fq "Acceptable:  7  Rejected:  7" "$output_file"; then
-            echo "::error::Expected exactly 7 ACCEPTABLE and 7 REJECT results"
+          if ! grep -Fq "Acceptable:  8  Rejected:  8" "$output_file"; then
+            echo "::error::Expected exactly 8 ACCEPTABLE and 8 REJECT results"
             exit 1
           fi
 
@@ -93,6 +95,7 @@ jobs:
             "05.01a-INVOICE_ubl.xml" \
             "derived-credit-note-01.xml" \
             "derived-credit-note-02-factored.xml" \
+            "derived-credit-note-03-with-preceding-reference.xml" \
             "negative-01-missing-buyer-reference.xml" \
             "negative-02-missing-payment-means.xml" \
             "negative-03-missing-seller-contact.xml" \
@@ -100,7 +103,8 @@ jobs:
             "negative-05-credit-note-invoice-code" \
             "negative-06-credit-note-correction-code" \
             "negative-07-credit-note-duplicate-type-code" \
-            "negative-08-credit-note-line-price-mismatch"; do
+            "negative-08-credit-note-line-price-mismatch" \
+            "negative-09-credit-note-reference-missing-id"; do
             if ! grep -Fq "$filename" "$output_file"; then
               echo "::error::KoSIT output is missing $filename"
               exit 1
@@ -108,13 +112,13 @@ jobs:
           done
 
           actual_results="$(grep -Eo 'ACCEPTABLE|REJECT' "$output_file" | paste -sd ' ' -)"
-          expected_results="ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE REJECT REJECT REJECT REJECT REJECT REJECT REJECT ACCEPTABLE"
+          expected_results="ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE REJECT REJECT REJECT REJECT REJECT REJECT REJECT ACCEPTABLE REJECT"
           if [ "$actual_results" != "$expected_results" ]; then
             echo "::error::Unexpected per-document results: $actual_results"
             exit 1
           fi
 
-          echo "KoSIT differential validation passed: 7 ACCEPTABLE, 7 REJECT."
+          echo "KoSIT differential validation passed: 8 ACCEPTABLE, 8 REJECT."
 
       - name: Upload KoSIT validation reports
         if: always()
