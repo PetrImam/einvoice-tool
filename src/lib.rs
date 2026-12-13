@@ -492,8 +492,6 @@ fn validate_invoice_type_code(root: Node, profile: &ProfileDetection, errors: &m
 }
 
 fn party_vat_country_prefix(party: Node) -> Option<String> {
-    // Peppol P0112 derives the organization country from the first VAT
-    // identifier, not from the postal address country code.
     let vat_scheme = party.children().find(|node| {
         node.is_element()
             && node.tag_name().name() == "PartyTaxScheme"
@@ -508,39 +506,61 @@ fn party_vat_country_prefix(party: Node) -> Option<String> {
     Some(prefix.to_ascii_uppercase())
 }
 
+fn party_postal_country(party: Node) -> Option<String> {
+    optional_text(party, &["PostalAddress", "Country", "IdentificationCode"])
+        .map(|country| country.to_ascii_uppercase())
+}
+
+fn supplier_country(root: Node, supplier: Node) -> Option<String> {
+    party_vat_country_prefix(supplier)
+        .or_else(|| {
+            find_path(root, &["TaxRepresentativeParty"])
+                .and_then(|representative| party_vat_country_prefix(representative))
+        })
+        .or_else(|| party_postal_country(supplier))
+}
+
+fn customer_country(customer: Node) -> Option<String> {
+    party_vat_country_prefix(customer).or_else(|| party_postal_country(customer))
+}
+
 fn validate_peppol_invoice_type_country_restrictions(
     root: Node,
     code: &str,
     errors: &mut Vec<String>,
 ) {
-    // PEPPOL-EN16931-P0112 (Peppol BIS Billing 3.0, 3.0.22 hotfix /
-    // November 2026 release): 326 and 389 are DE-DE only; 384 is
-    // DE-DE or SK-SK. The rule uses the first VAT prefix for each party.
+    // PEPPOL-EN16931-P0112 uses postal-address countries for the DE/DE
+    // condition. The general supplier/customer country variables use VAT
+    // prefixes first, with tax-representative (seller only) and postal
+    // country fallbacks, matching the official November 2026 Schematron.
     if !matches!(code, "326" | "384" | "389") {
         return;
     }
 
-    let supplier_country =
-        find_path(root, &["AccountingSupplierParty", "Party"]).and_then(party_vat_country_prefix);
-    let customer_country =
-        find_path(root, &["AccountingCustomerParty", "Party"]).and_then(party_vat_country_prefix);
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
+        return;
+    };
+
+    let supplier_is_de = party_postal_country(supplier).as_deref() == Some("DE");
+    let customer_is_de = party_postal_country(customer).as_deref() == Some("DE");
+    let supplier_country = supplier_country(root, supplier);
+    let customer_country = customer_country(customer);
+    let german_pair = supplier_is_de && customer_is_de;
+    let slovak_pair = supplier_country.as_deref() == Some("SK")
+        && customer_country.as_deref() == Some("SK");
 
     let allowed = match code {
-        "326" | "389" => {
-            supplier_country.as_deref() == Some("DE") && customer_country.as_deref() == Some("DE")
-        }
-        "384" => {
-            (supplier_country.as_deref() == Some("DE") && customer_country.as_deref() == Some("DE"))
-                || (supplier_country.as_deref() == Some("SK")
-                    && customer_country.as_deref() == Some("SK"))
-        }
+        "326" | "389" => german_pair,
+        "384" => german_pair || slovak_pair,
         _ => true,
     };
 
     if !allowed {
         errors.push(format!(
-            "PEPPOL-EN16931-P0112: InvoiceTypeCode {code} не разрешён для VAT-префиксов продавца и покупателя ({:?}/{:?})",
-            supplier_country, customer_country
+            "PEPPOL-EN16931-P0112: InvoiceTypeCode {code} не разрешён; postal DE продавца/покупателя={supplier_is_de}/{customer_is_de}, страны продавца/покупателя={supplier_country:?}/{customer_country:?}"
         ));
     }
 }
@@ -2366,10 +2386,12 @@ mod tests {
         assert!(validate(&xml).unwrap().is_empty());
     }
 
-    fn peppol_invoice_with_vat_countries(
+    fn peppol_invoice_with_countries(
         code: &str,
         supplier_vat: &str,
         customer_vat: &str,
+        supplier_postal_country: &str,
+        customer_postal_country: &str,
     ) -> String {
         let xml = VALID
             .replace(
@@ -2383,6 +2405,14 @@ mod tests {
             .replace(
                 "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
                 &format!("<cbc:CompanyID>{supplier_vat}</cbc:CompanyID>"),
+            )
+            .replace(
+                "<cbc:PostalZone>10115</cbc:PostalZone>",
+                &format!("<cbc:PostalZone>10115</cbc:PostalZone><cac:Country><cbc:IdentificationCode>{supplier_postal_country}</cbc:IdentificationCode></cac:Country>"),
+            )
+            .replace(
+                "<cbc:PostalZone>20095</cbc:PostalZone>",
+                &format!("<cbc:PostalZone>20095</cbc:PostalZone><cac:Country><cbc:IdentificationCode>{customer_postal_country}</cbc:IdentificationCode></cac:Country>"),
             );
         xml.replace(
             "<cac:PartyLegalEntity>\n        <cbc:RegistrationName>Kunde AG",
@@ -2393,20 +2423,24 @@ mod tests {
     }
 
     #[test]
-    fn peppol_p0112_allows_german_invoice_types_326_384_and_389() {
+    fn peppol_p0112_allows_german_invoice_types_326_384_and_389_by_postal_country() {
         for code in ["326", "384", "389"] {
-            let xml = peppol_invoice_with_vat_countries(code, "DE123456789", "DE987654321");
+            let xml = peppol_invoice_with_countries(
+                code, "DE123456789", "DE987654321", "DE", "DE",
+            );
             let errors = validate(&xml).unwrap();
             assert!(
                 !errors.iter().any(|error| error.contains("P0112")),
-                "P0112 must allow {code} for DE-DE: {errors:?}"
+                "P0112 must allow {code} for German postal countries: {errors:?}"
             );
         }
     }
 
     #[test]
     fn peppol_p0112_allows_corrected_invoice_for_slovak_parties() {
-        let xml = peppol_invoice_with_vat_countries("384", "SK1234567890", "SK9876543210");
+        let xml = peppol_invoice_with_countries(
+            "384", "SK1234567890", "SK9876543210", "SK", "SK",
+        );
         let errors = validate(&xml).unwrap();
         assert!(
             !errors.iter().any(|error| error.contains("P0112")),
@@ -2415,9 +2449,28 @@ mod tests {
     }
 
     #[test]
+    fn peppol_p0112_uses_postal_country_for_german_restrictions() {
+        // VAT prefixes alone must not make a non-German postal pair German.
+        let xml = peppol_invoice_with_countries(
+            "326", "DE123456789", "DE987654321", "FR", "FR",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("P0112")));
+
+        // German postal countries allow 326 even when the buyer VAT ID is absent.
+        let xml = peppol_invoice_with_countries(
+            "326", "DE123456789", "", "DE", "DE",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|error| error.contains("P0112")));
+    }
+
+    #[test]
     fn peppol_p0112_rejects_restricted_codes_for_non_german_parties() {
         for code in ["326", "389"] {
-            let xml = peppol_invoice_with_vat_countries(code, "SK1234567890", "SK9876543210");
+            let xml = peppol_invoice_with_countries(
+                code, "SK1234567890", "SK9876543210", "SK", "SK",
+            );
             let errors = validate(&xml).unwrap();
             assert!(
                 errors.iter().any(|error| error.contains("P0112")),
@@ -2429,7 +2482,7 @@ mod tests {
             ("DE123456789", "SK9876543210"),
             ("SK1234567890", "DE987654321"),
         ] {
-            let xml = peppol_invoice_with_vat_countries("384", supplier, customer);
+            let xml = peppol_invoice_with_countries("384", supplier, customer, "FR", "FR");
             let errors = validate(&xml).unwrap();
             assert!(
                 errors.iter().any(|error| error.contains("P0112")),
@@ -2439,8 +2492,24 @@ mod tests {
     }
 
     #[test]
-    fn peppol_p0112_rejects_restricted_codes_when_vat_country_is_missing() {
-        let xml = peppol_invoice_with_vat_countries("326", "DE123456789", "");
+    fn peppol_p0112_uses_seller_tax_representative_vat_country_fallback() {
+        let xml = peppol_invoice_with_countries(
+            "384", "", "SK9876543210", "", "",
+        )
+        .replace(
+            "<cac:PaymentMeans>",
+            "<cac:TaxRepresentativeParty><cac:PartyTaxScheme><cbc:CompanyID>SK1122334455</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>\n  <cac:PaymentMeans>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("P0112")),
+            "P0112 must use the seller tax representative VAT country fallback: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_p0112_rejects_when_country_fallbacks_are_missing() {
+        let xml = peppol_invoice_with_countries("326", "", "", "", "");
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("P0112")));
     }
