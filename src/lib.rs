@@ -3774,14 +3774,21 @@ mod tests {
     #[test]
     fn peppol_corrected_invoice_warning_requires_domestic_postal_country_pair() {
         let xml = peppol_invoice_with_endpoint_ids(true, true)
-            .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>")
+            .replace(
+                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+                "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+            )
             .replacen(
                 "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
                 "<cbc:IdentificationCode>SK</cbc:IdentificationCode>",
                 1,
             );
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.warnings().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001"))));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001")))
+        );
     }
 
     #[test]
@@ -3796,14 +3803,22 @@ mod tests {
                 "<cbc:IdentificationCode>SK</cbc:IdentificationCode>",
             );
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("SK-R-001")));
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("SK-R-001"))
+        );
     }
 
     #[test]
     fn peppol_country_reference_warning_does_not_apply_to_other_document_types() {
         let xml = peppol_invoice_with_endpoint_ids(true, true);
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.warnings().any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001"))));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001")))
+        );
     }
 
     #[test]
