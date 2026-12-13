@@ -2767,10 +2767,8 @@ mod tests {
             "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
             "</cac:AllowanceCharge>"
         );
-        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE).replace(
-            "<cac:TaxTotal>",
-            &format!("{allowance}<cac:TaxTotal>"),
-        );
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE)
+            .replace("<cac:TaxTotal>", &format!("{allowance}<cac:TaxTotal>"));
         assert!(
             !validate(&xml)
                 .unwrap()
@@ -2850,10 +2848,8 @@ mod tests {
             "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
             "</cac:AllowanceCharge>"
         );
-        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
-            "<cac:TaxTotal>",
-            &format!("{allowance}<cac:TaxTotal>"),
-        );
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cac:TaxTotal>", &format!("{allowance}<cac:TaxTotal>"));
         assert!(
             validate(&xml)
                 .unwrap()
@@ -2870,10 +2866,8 @@ mod tests {
             "<cbc:BaseAmount currencyID=\"EUR\">110.00</cbc:BaseAmount>",
             "</cac:AllowanceCharge>"
         );
-        let valid_invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
-            "</cac:Price>",
-            &format!("{valid_discount}</cac:Price>"),
-        );
+        let valid_invoice = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("</cac:Price>", &format!("{valid_discount}</cac:Price>"));
         let valid_errors = validate(&valid_invoice).unwrap();
         assert!(
             !valid_errors.iter().any(|error| {
@@ -2918,7 +2912,8 @@ mod tests {
             !validate(&valid_credit_note)
                 .unwrap()
                 .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R044") || error.contains("PEPPOL-EN16931-R046"))
+                .any(|error| error.contains("PEPPOL-EN16931-R044")
+                    || error.contains("PEPPOL-EN16931-R046"))
         );
     }
 
