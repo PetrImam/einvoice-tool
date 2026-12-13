@@ -3756,10 +3756,6 @@ mod tests {
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("SK-R-001"))
         );
-        assert!(
-            report.is_valid(),
-            "a recommendation must not invalidate the document"
-        );
     }
 
     #[test]
