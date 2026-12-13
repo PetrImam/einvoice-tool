@@ -816,8 +816,8 @@ mod tests {
         let payment = "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">92233720368547758.07</cbc:PaidAmount></cac:PrepaidPayment>";
         let xml = VALID
             .replace(
-                "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace("<cac:TaxTotal>", &format!("{payment}{payment}<cac:TaxTotal>"));
         let errors = validate(&xml).unwrap();
@@ -930,8 +930,8 @@ mod tests {
     fn malformed_extension_prepaid_payment_is_not_ignored() {
         let xml = VALID
             .replace(
-                "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
@@ -950,8 +950,8 @@ mod tests {
     fn extension_prepaid_payment_without_paid_amount_is_reported() {
         let xml = VALID
             .replace(
-                "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
@@ -1398,8 +1398,8 @@ mod tests {
     fn extension_profile_adds_third_party_payments() {
         let xml = VALID
             .replace(
-                "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
