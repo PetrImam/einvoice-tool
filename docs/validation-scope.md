@@ -71,9 +71,12 @@ to CreditNote as though the Extension syntax binding supported it.
 ### Peppol BIS Billing 3.0
 
 Profile-specific checks include the supported InvoiceTypeCode and
-CreditNoteTypeCode subsets, and buyer-reference/order-reference alternatives
-where implemented. These checks cover only the currently encoded subset of
-Peppol rules.
+CreditNoteTypeCode subsets, buyer-reference/order-reference alternatives,
+and the UBL Invoice country restrictions in PEPPOL-EN16931-P0112. P0112 uses
+the first VAT identifier prefix for each party: codes 326 and 389 require
+DE/DE, while code 384 permits DE/DE or SK/SK. This country restriction is
+implemented for Peppol UBL Invoice only. These checks cover only the currently
+encoded subset of Peppol rules.
 
 ### Warnings
 
