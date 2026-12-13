@@ -26,6 +26,9 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 - XRechnung Standard/Extension mandatory fields: seller and buyer city/post code,
   seller contact name/phone/email, payment instructions, and conditional seller
   tax identifier or tax representative (BR-DE-1..9, BR-DE-16)
+- XRechnung conditional checks: delivery city/post code when a delivery address
+  is supplied, payment-means/payment-group compatibility, and direct-debit
+  creditor/account identifiers (BR-DE-10..11, BR-DE-23..25, BR-DE-30..31)
 - Totals: sum of lines, amount without tax, tax, amount with tax, amount
   payable (including prepaid amounts and rounding)
 - Third-party payments in the XRechnung `extension` profile
