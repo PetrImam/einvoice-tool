@@ -135,6 +135,84 @@ fn extract_money(node: Node) -> Option<Money> {
     })
 }
 
+fn valid_currency_code(value: &str) -> bool {
+    value.len() == 3 && value.bytes().all(|byte| byte.is_ascii_uppercase())
+}
+
+fn validate_currency_attributes(
+    root: Node,
+    document_currency: Option<&str>,
+    tax_currency: Option<&str>,
+    errors: &mut Vec<String>,
+) {
+    if let Some(currency) = document_currency {
+        if !valid_currency_code(currency) {
+            errors.push(format!(
+                "DocumentCurrencyCode содержит некорректный код валюты: {currency}"
+            ));
+        }
+    }
+
+    if let Some(currency) = tax_currency {
+        if !valid_currency_code(currency) {
+            errors.push(format!(
+                "TaxCurrencyCode содержит некорректный код валюты: {currency}"
+            ));
+        } else if document_currency == Some(currency) {
+            errors.push(
+                "TaxCurrencyCode должен отличаться от DocumentCurrencyCode".to_string(),
+            );
+        }
+    }
+
+    for node in root.descendants().filter(|node| {
+        node.is_element() && node.tag_name().name().ends_with("Amount")
+    }) {
+        let element_name = node.tag_name().name();
+        let Some(currency) = node.attribute("currencyID") else {
+            errors.push(format!(
+                "{element_name}: отсутствует обязательный атрибут currencyID"
+            ));
+            continue;
+        };
+
+        if !valid_currency_code(currency) {
+            errors.push(format!(
+                "{element_name}: некорректный код currencyID: {currency}"
+            ));
+            continue;
+        }
+
+        let is_document_tax_total = element_name == "TaxAmount"
+            && node.parent().is_some_and(|parent| {
+                parent.tag_name().name() == "TaxTotal"
+                    && parent.parent().is_some_and(|grandparent| grandparent == root)
+            });
+
+        let allowed = if is_document_tax_total {
+            currency == document_currency.unwrap_or("")
+                || tax_currency.is_some_and(|tax| currency == tax)
+        } else {
+            document_currency.is_some_and(|document| currency == document)
+        };
+
+        if !allowed {
+            let expected = if is_document_tax_total {
+                match (document_currency, tax_currency) {
+                    (Some(document), Some(tax)) => format!("{document} или {tax}"),
+                    (Some(document), None) => document.to_string(),
+                    _ => "валюта документа".to_string(),
+                }
+            } else {
+                document_currency.unwrap_or("валюта документа").to_string()
+            };
+            errors.push(format!(
+                "{element_name}: currencyID={currency} не соответствует ожидаемой валюте ({expected})"
+            ));
+        }
+    }
+}
+
 fn optional_text(node: Node, path: &[&str]) -> Option<String> {
     find_path(node, path)
         .and_then(|value| value.text())
@@ -212,10 +290,6 @@ fn document_tax_amount(
     match matching.as_slice() {
         [amount] => Ok(Some(amount.amount_cents)),
         [_, _, ..] => Err("Несколько TaxTotal содержат TaxAmount в валюте документа"),
-        [] if totals.len() == 1 && amounts.len() == 1 && amounts[0].currency.is_none() => {
-            // До этапа проверки currencyID сохраняем совместимость с одиночным TaxTotal.
-            Ok(Some(amounts[0].amount_cents))
-        }
         [] if totals.is_empty() => Ok(None),
         [] => Err("Не найден однозначный TaxTotal в валюте документа"),
     }
@@ -400,6 +474,11 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let document_currency = find_path(root, &["DocumentCurrencyCode"])
         .and_then(|n| n.text())
         .map(str::trim);
+    let tax_currency = find_path(root, &["TaxCurrencyCode"])
+        .and_then(|n| n.text())
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    validate_currency_attributes(root, document_currency, tax_currency, &mut errors);
     let tax = match document_tax_amount(&tax_totals, document_currency) {
         Ok(amount) => amount,
         Err(message) => {
@@ -709,6 +788,61 @@ mod tests {
     }
 
     #[test]
+    fn monetary_amount_with_wrong_currency_is_reported() {
+        let xml = VALID.replace(
+            "LineExtensionAmount currencyID=\\\"EUR\\\">100.00",
+            "LineExtensionAmount currencyID=\\\"USD\\\">100.00",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("currencyID=USD")));
+    }
+
+    #[test]
+    fn monetary_amount_without_currency_id_is_reported() {
+        let xml = VALID.replace(
+            " currencyID=\\\"EUR\\\">100.00</cbc:LineExtensionAmount>",
+            ">100.00</cbc:LineExtensionAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("отсутствует обязательный атрибут currencyID")));
+    }
+
+    #[test]
+    fn tax_accounting_currency_is_allowed_only_for_document_tax_total() {
+        let xml = VALID
+            .replace(
+                "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+                "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>USD</cbc:TaxCurrencyCode>",
+            )
+            .replace(
+                "</cac:TaxTotal>",
+                "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\\\"USD\\\">20.50</cbc:TaxAmount></cac:TaxTotal>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|error| error.contains("currencyID=USD")));
+    }
+
+    #[test]
+    fn invalid_currency_code_format_is_reported() {
+        let xml = VALID.replace(
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+            "<cbc:DocumentCurrencyCode>eu1</cbc:DocumentCurrencyCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("некорректный код валюты")));
+    }
+
+    #[test]
+    fn tax_currency_must_differ_from_document_currency() {
+        let xml = VALID.replace(
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>EUR</cbc:TaxCurrencyCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("TaxCurrencyCode должен отличаться")));
+    }
+
+    #[test]
     fn tax_subtotal_reconciliation_skips_mixed_currencies() {
         let xml = VALID.replace(
             "</cac:TaxTotal>",
@@ -785,13 +919,13 @@ mod tests {
     }
 
     #[test]
-    fn single_tax_total_without_currency_remains_selectable_temporarily() {
+    fn tax_total_without_currency_is_not_selectable() {
         let totals = vec![TaxTotalData {
             tax_amount: Some(Money { amount_cents: 1900, currency: None }),
             subtotals: vec![],
         }];
 
-        assert_eq!(document_tax_amount(&totals, Some("EUR")), Ok(Some(1900)));
+        assert!(document_tax_amount(&totals, Some("EUR")).is_err());
     }
 
     #[test]
