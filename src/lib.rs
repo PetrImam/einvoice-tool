@@ -825,11 +825,7 @@ fn validate_xrechnung_conditional_fields(
                     // BR-DE-30: creditor identifier (BT-90) is a PartyIdentification with schemeID=SEPA.
                     let seller_has_creditor_id = find_path(
                         root,
-                        &[
-                            "AccountingSupplierParty",
-                            "Party",
-                            "PartyIdentification",
-                        ],
+                        &["AccountingSupplierParty", "Party", "PartyIdentification"],
                     )
                     .is_some_and(|party_id| {
                         child(party_id, "ID").is_some_and(|id| {
@@ -837,13 +833,14 @@ fn validate_xrechnung_conditional_fields(
                                 && id.text().is_some_and(|value| !value.trim().is_empty())
                         })
                     });
-                    let payee_has_creditor_id = find_path(root, &["PayeeParty", "Party", "PartyIdentification"])
-                        .is_some_and(|party_id| {
-                            child(party_id, "ID").is_some_and(|id| {
-                                id.attribute("schemeID") == Some("SEPA")
-                                    && id.text().is_some_and(|value| !value.trim().is_empty())
-                            })
-                        });
+                    let payee_has_creditor_id =
+                        find_path(root, &["PayeeParty", "Party", "PartyIdentification"])
+                            .is_some_and(|party_id| {
+                                child(party_id, "ID").is_some_and(|id| {
+                                    id.attribute("schemeID") == Some("SEPA")
+                                        && id.text().is_some_and(|value| !value.trim().is_empty())
+                                })
+                            });
                     if !seller_has_creditor_id && !payee_has_creditor_id {
                         errors.push(
                             "BR-DE-30: при DirectDebit (BG-19) требуется Bank assigned creditor identifier (BT-90) с schemeID=SEPA у продавца или получателя платежа".to_string(),
@@ -851,10 +848,7 @@ fn validate_xrechnung_conditional_fields(
                     }
 
                     // BR-DE-31: debited account identifier (BT-91).
-                    if !has_text(
-                        *means,
-                        &["PaymentMandate", "PayerFinancialAccount", "ID"],
-                    ) {
+                    if !has_text(*means, &["PaymentMandate", "PayerFinancialAccount", "ID"]) {
                         errors.push(
                             "BR-DE-31: при DirectDebit (BG-19) требуется Debited account identifier (BT-91)".to_string(),
                         );
@@ -2440,13 +2434,6 @@ mod xrechnung_conditional_fields_tests {
     use super::*;
 
     const VALID_XRECHNUNG: &str = include_str!("../test.xml");
-
-    fn payment_means(xml: &str) -> String {
-        let start = xml.find("  <cac:PaymentMeans>").unwrap();
-        let end = xml[start..].find("  </cac:PaymentMeans>").unwrap() + start
-            + "  </cac:PaymentMeans>".len();
-        xml[start..end].to_string()
-    }
 
     #[test]
     fn delivery_address_requires_city_and_postcode() {
