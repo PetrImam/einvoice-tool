@@ -1077,7 +1077,9 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             "CreditNote" => {
                 "Корневой элемент должен быть CreditNote в пространстве имён UBL CreditNote-2"
             }
-            _ => "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)",
+            _ => {
+                "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)"
+            }
         };
         return Ok(vec![message.to_string()]);
     }
