@@ -3534,7 +3534,7 @@ mod credit_note_tests {
             "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-001</cbc:ID></cac:InvoiceDocumentReference><cac:InvoiceDocumentReference><cbc:ID>INV-002</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("R166")));
+        assert!(errors.iter().any(|error| error.contains("BG-3")));
     }
 
     #[test]
