@@ -9828,6 +9828,16 @@ mod peppol_danish_rules_tests {
         }
     }
 
+    fn with_line_allowance_charge(xml: String, reason_code: &str, reason: Option<&str>) -> String {
+        let reason = reason
+            .map(|value| format!("<cbc:AllowanceChargeReason>{value}</cbc:AllowanceChargeReason>"))
+            .unwrap_or_default();
+        let allowance = format!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>{reason_code}</cbc:AllowanceChargeReasonCode>{reason}<cbc:Amount currencyID=\\\"EUR\\\">1.00</cbc:Amount></cac:AllowanceCharge>"
+        );
+        xml.replacen("<cac:Item>", &format!("{allowance}<cac:Item>"), 1)
+    }
+
     fn has_error(report: &ValidationReport, code: &str) -> bool {
         report
             .errors()
@@ -9917,8 +9927,8 @@ mod peppol_danish_rules_tests {
     }
 
     #[test]
-    fn dk_r_004_applies_to_credit_notes_and_line_level_allowances() {
-        let xml = with_allowance_charge(danish_peppol_credit_note(), "ZZZ", None);
+    fn dk_r_004_applies_to_credit_note_line_level_allowances() {
+        let xml = with_line_allowance_charge(danish_peppol_credit_note(), "ZZZ", None);
         let report = validate_detailed(&xml).unwrap();
         assert!(has_error(&report, "DK-R-004"));
     }
