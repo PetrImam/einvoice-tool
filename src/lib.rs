@@ -3037,18 +3037,21 @@ fn is_valid_german_email(value: &str) -> bool {
 }
 
 fn has_peppol_sepa_party_identifier(party: Node) -> bool {
-    party.children().filter(|node| {
-        node.is_element()
-            && node.tag_name().name() == "PartyIdentification"
-            && node.tag_name().namespace() == Some(CAC_NS)
-    }).any(|identification| {
-        identification.children().any(|identifier| {
-            identifier.is_element()
-                && identifier.tag_name().name() == "ID"
-                && identifier.tag_name().namespace() == Some(CBC_NS)
-                && identifier.attribute("schemeID") == Some("SEPA")
+    party
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyIdentification"
+                && node.tag_name().namespace() == Some(CAC_NS)
         })
-    })
+        .any(|identification| {
+            identification.children().any(|identifier| {
+                identifier.is_element()
+                    && identifier.tag_name().name() == "ID"
+                    && identifier.tag_name().namespace() == Some(CBC_NS)
+                    && identifier.attribute("schemeID") == Some("SEPA")
+            })
+        })
 }
 
 fn is_valid_peppol_iban(value: &str) -> bool {
