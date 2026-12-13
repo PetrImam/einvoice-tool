@@ -295,7 +295,11 @@ fn optional_text(node: Node, path: &[&str]) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn validate_credit_note_type_code(root: Node, errors: &mut Vec<String>) {
+fn validate_credit_note_type_code(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
     // EN 16931 BR-CL-01: CreditNoteTypeCode has its own UNTDID 1001 subset.
     // These values are not interchangeable with InvoiceTypeCode values.
     const ALLOWED_CREDIT_NOTE_CODES: &[&str] = &[
@@ -327,6 +331,43 @@ fn validate_credit_note_type_code(root: Node, errors: &mut Vec<String>) {
                 "BR-CL-01: CreditNoteTypeCode (BT-3) не входит в допустимый список UNTDID 1001 для UBL CreditNote: {code}"
             ));
         }
+
+        // Peppol BIS Billing profiles 01/02 apply the narrower P0101 subset.
+        const PEPPOL_CREDIT_NOTE_CODES: &[&str] = &["381", "396", "81", "83", "532"];
+        if matches!(
+            profile,
+            ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+        ) && !PEPPOL_CREDIT_NOTE_CODES.contains(&code)
+        {
+            errors.push(format!(
+                "PEPPOL-EN16931-P0101: CreditNoteTypeCode {code} не разрешён для профиля Peppol BIS Billing 3.0"
+            ));
+        }
+    }
+}
+
+fn validate_profile_buyer_reference(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    match profile {
+        ProfileDetection::Detected(
+            ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension,
+        ) => {
+            if !has_text(root, &["BuyerReference"]) {
+                errors.push("BR-DE-15: отсутствует Buyer reference (BT-10)".to_string());
+            }
+        }
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3) => {
+            if !has_text(root, &["BuyerReference"]) && !has_text(root, &["OrderReference", "ID"]) {
+                errors.push(
+                    "PEPPOL-EN16931-R003: требуется BuyerReference (BT-10) или OrderReference/ID (BT-13)"
+                        .to_string(),
+                );
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1430,7 +1471,6 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         ("Дата выставления (BT-2)", vec!["IssueDate"]),
         ("Код типа документа (BT-3)", vec![type_code_element]),
         ("Валюта (BT-5)", vec!["DocumentCurrencyCode"]),
-        ("Ссылка покупателя (BT-10)", vec!["BuyerReference"]),
         (
             "Название продавца (BT-27)",
             vec![
@@ -1456,8 +1496,9 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         }
     }
     if is_credit_note {
-        validate_credit_note_type_code(root, &mut errors);
+        validate_credit_note_type_code(root, &profile, &mut errors);
     }
+    validate_profile_buyer_reference(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
 
     // 2. Document lines (InvoiceLine or CreditNoteLine).
@@ -3340,7 +3381,7 @@ mod kosit_derived_negative_fixture_tests {
         assert_fixture_rejected(
             "negative-01-missing-buyer-reference.xml",
             MISSING_BUYER_REFERENCE,
-            "Ссылка покупателя (BT-10)",
+            "BR-DE-15",
         );
     }
 
@@ -3392,6 +3433,52 @@ mod credit_note_tests {
             validate(&xml).unwrap().is_empty(),
             "valid Peppol UBL CreditNote should pass"
         );
+    }
+
+    #[test]
+    fn accepts_peppol_credit_note_with_purchase_order_reference_instead_of_buyer_reference() {
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replace(
+                    "<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>",
+                    "<cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
+                ),
+        );
+        assert!(
+            validate(&xml).unwrap().is_empty(),
+            "Peppol R003 allows a purchase order reference instead of BT-10"
+        );
+    }
+
+    #[test]
+    fn peppol_credit_note_rejects_type_code_outside_profile_subset() {
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "<cbc:CreditNoteTypeCode>261</cbc:CreditNoteTypeCode>",
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-P0101")),
+            "Peppol profile-specific type-code subset must be enforced: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_credit_note_accepts_all_five_profile_type_codes() {
+        const ALLOWED_CODES: &[&str] = &["381", "396", "81", "83", "532"];
+        for code in ALLOWED_CODES {
+            let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+                "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+                &format!("<cbc:CreditNoteTypeCode>{code}</cbc:CreditNoteTypeCode>"),
+            ));
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.contains("P0101")),
+                "Peppol CreditNoteTypeCode {code} must be accepted: {errors:?}"
+            );
+        }
     }
 
     #[test]
