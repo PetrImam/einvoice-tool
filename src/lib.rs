@@ -1072,9 +1072,14 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let is_credit_note = root.tag_name().name() == "CreditNote"
         && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
     if !is_invoice && !is_credit_note {
-        return Ok(vec![
-            "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)".to_string(),
-        ]);
+        let message = match root.tag_name().name() {
+            "Invoice" => "Корневой элемент должен быть Invoice в пространстве имён UBL Invoice-2",
+            "CreditNote" => {
+                "Корневой элемент должен быть CreditNote в пространстве имён UBL CreditNote-2"
+            }
+            _ => "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)",
+        };
+        return Ok(vec![message.to_string()]);
     }
     let line_element = if is_credit_note {
         "CreditNoteLine"
@@ -1183,9 +1188,11 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         })
         .collect();
     if lines.is_empty() {
-        errors.push(format!(
-            "Не хватает: хотя бы одной строки документа ({line_element})"
-        ));
+        if is_credit_note {
+            errors.push("Не хватает: хотя бы одной строки документа (CreditNoteLine)".to_string());
+        } else {
+            errors.push("Не хватает: хотя бы одной строки счёта (InvoiceLine)".to_string());
+        }
     }
     if is_credit_note
         && matches!(
