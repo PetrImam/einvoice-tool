@@ -450,3 +450,21 @@ Additional Greek supplier rules:
   first nine codepoints of the substring after `EL` and imposes no separate
   string-length limit. GR-R-003 does not itself require a VAT CompanyID to
   exist.
+
+
+The following Greek national rules are implemented for Peppol UBL Invoice
+and CreditNote where the published rule context applies:
+
+- **GR-R-004-1:** exactly one root `AdditionalDocumentReference` whose
+  `DocumentDescription` is exactly `##M.AR.K##`, for a Greek sender whose
+  seller postal-country code is exactly `GR`.
+- **GR-R-004-2:** each matching MARK reference that has a `cbc:ID` must
+  match the published expression `^[1-9]([0-9]*)`. The expression has no
+  end anchor, so the implementation intentionally accepts any value starting
+  with an ASCII digit from 1 through 9.
+- **GR-R-005:** Greek sender requires buyer `PartyName/Name` with non-zero
+  raw string length. Whitespace-only text passes, matching XPath
+  `string-length` without `normalize-space`.
+- **GR-R-006:** when both seller and buyer country variables resolve to
+  Greece, the buyer must have exactly one VAT `PartyTaxScheme/CompanyID`,
+  beginning with `EL` and passing the Greek TIN checksum.
