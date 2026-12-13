@@ -3437,13 +3437,10 @@ mod credit_note_tests {
 
     #[test]
     fn accepts_peppol_credit_note_with_purchase_order_reference_instead_of_buyer_reference() {
-        let xml = as_peppol_credit_note(
-            &VALID_CREDIT_NOTE
-                .replace(
-                    "<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>",
-                    "<cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
-                ),
-        );
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            "<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>",
+            "<cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
+        ));
         assert!(
             validate(&xml).unwrap().is_empty(),
             "Peppol R003 allows a purchase order reference instead of BT-10"
