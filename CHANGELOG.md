@@ -9,7 +9,7 @@ changes are grouped under `Unreleased`. The project is currently version
 - Peppol November 2026 Slovakia domestic UBL postal-address recommendations SK-R-002–SK-R-007 for seller and buyer street, city, and postal code; non-blocking warnings for Invoice and CreditNote when both postal countries are SK.
 
 ### Added
-- Peppol DE-R-018 fatal validation for German domestic Skonto entries in BT-20, including exact segment syntax, optional BASISBETRAG, and mandatory XML line termination.
+- Peppol DE-R-018 fatal validation for German domestic Skonto entries in BT-20, including exact segment syntax, optional BASISBETRAG, and mandatory XML line termination.\n- Peppol DE-R-019/DE-R-020 non-blocking German domestic IBAN warnings for SEPA credit transfer (58) and direct debit (59), using the published IBAN shape and MOD-97 validation.
 - Peppol DE-R-014 requires VAT breakdown rate even for category O; DE-R-015 requires BuyerReference specifically; DE-R-016 requires seller tax identifier or tax representative for categories S/Z/E/AE/K/G/L/M; DE-R-017 warns for German domestic type codes outside the official eight-code subset.
 - Peppol November 2026 DE-R-026 and SK-R-001 non-blocking warnings for corrected documents (type code 384): DE-R-026 uses both parties' German postal countries on Invoice/CreditNote; SK-R-001 uses the official VAT-prefix-first country fallback on Invoice only.
 - UBL Invoice and UBL CreditNote validation with profile-aware checks.
