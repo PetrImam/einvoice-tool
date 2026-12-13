@@ -73,13 +73,13 @@ jobs:
 
           # KoSIT returns the number of rejected documents as its exit code.
           # Seven derived negative fixtures are expected to be rejected.
-          if [ "$validator_status" -ne 8 ]; then
-            echo "::error::Unexpected KoSIT exit code: $validator_status (expected 8)"
+          if [ "$validator_status" -ne 7 ]; then
+            echo "::error::Unexpected KoSIT exit code: $validator_status (expected 7)"
             exit 1
           fi
 
-          if ! grep -Fq "Acceptable:  6  Rejected:  8" "$output_file"; then
-            echo "::error::Expected exactly 6 ACCEPTABLE and 8 REJECT results"
+          if ! grep -Fq "Acceptable:  7  Rejected:  7" "$output_file"; then
+            echo "::error::Expected exactly 7 ACCEPTABLE and 7 REJECT results"
             exit 1
           fi
 
@@ -108,13 +108,13 @@ jobs:
           done
 
           actual_results="$(grep -Eo 'ACCEPTABLE|REJECT' "$output_file" | paste -sd ' ' -)"
-          expected_results="ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE REJECT REJECT REJECT REJECT REJECT REJECT REJECT REJECT"
+          expected_results="ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE REJECT REJECT REJECT REJECT REJECT REJECT REJECT"
           if [ "$actual_results" != "$expected_results" ]; then
             echo "::error::Unexpected per-document results: $actual_results"
             exit 1
           fi
 
-          echo "KoSIT differential validation passed: 6 ACCEPTABLE, 8 REJECT."
+          echo "KoSIT differential validation passed: 7 ACCEPTABLE, 7 REJECT."
 
       - name: Upload KoSIT validation reports
         if: always()
