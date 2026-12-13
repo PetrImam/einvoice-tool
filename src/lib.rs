@@ -4125,11 +4125,8 @@ fn validate_peppol_german_domestic_rules(
 }
 
 fn is_swedish_postal_party(party: Node) -> bool {
-    find_path(
-        party,
-        &["PostalAddress", "Country", "IdentificationCode"],
-    )
-    .is_some_and(|country| xml_node_string_value(country) == "SE")
+    find_path(party, &["PostalAddress", "Country", "IdentificationCode"])
+        .is_some_and(|country| xml_node_string_value(country) == "SE")
 }
 
 fn is_xpath_numeric_value(value: &str) -> bool {
@@ -4147,8 +4144,8 @@ fn is_xpath_numeric_value(value: &str) -> bool {
         return false;
     }
     let integer_is_valid = integer.bytes().all(|byte| byte.is_ascii_digit());
-    let fraction_is_valid = fraction
-        .is_none_or(|part| part.bytes().all(|byte| byte.is_ascii_digit()));
+    let fraction_is_valid =
+        fraction.is_none_or(|part| part.bytes().all(|byte| byte.is_ascii_digit()));
     let has_digit = integer.bytes().any(|byte| byte.is_ascii_digit())
         || fraction.is_some_and(|part| part.bytes().any(|byte| byte.is_ascii_digit()));
     integer_is_valid && fraction_is_valid && has_digit
@@ -4178,11 +4175,7 @@ fn is_valid_swedish_organisation_number(value: &str) -> bool {
     calculated_check_digit == u32::from(digits[9] - b'0')
 }
 
-fn validate_peppol_swedish_rules(
-    root: Node,
-    profile: &ProfileDetection,
-    errors: &mut Vec<String>,
-) {
+fn validate_peppol_swedish_rules(root: Node, profile: &ProfileDetection, errors: &mut Vec<String>) {
     if !matches!(
         profile,
         ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
@@ -4292,8 +4285,8 @@ fn validate_peppol_swedish_rules(
                     continue;
                 }
                 if let Some(company_id) = child(tax_scheme, "CompanyID") {
-                    let value = normalize_xml_space(&xml_node_string_value(company_id))
-                        .to_uppercase();
+                    let value =
+                        normalize_xml_space(&xml_node_string_value(company_id)).to_uppercase();
                     if value != "GODKÄND FÖR F-SKATT" {
                         errors.push(
                             "SE-R-005: для шведского поставщика в Seller tax registration identifier требуется GODKÄND FÖR F-SKATT"
@@ -4318,16 +4311,19 @@ fn validate_peppol_swedish_rules(
                 && child(tax_scheme, "CompanyID")
                     .is_some_and(|id| xml_node_string_value(id).starts_with("SE"))
         });
-    let swedish_buyer = find_path(root, &["AccountingCustomerParty", "Party"])
-        .is_some_and(is_swedish_postal_party);
+    let swedish_buyer =
+        find_path(root, &["AccountingCustomerParty", "Party"]).is_some_and(is_swedish_postal_party);
     if swedish_vat_supplier && swedish_buyer {
         for category in root.descendants().filter(|node| {
             node.is_element()
                 && node.tag_name().namespace() == Some(CAC_NS)
-                && matches!(node.tag_name().name(), "TaxCategory" | "ClassifiedTaxCategory")
+                && matches!(
+                    node.tag_name().name(),
+                    "TaxCategory" | "ClassifiedTaxCategory"
+                )
         }) {
-            let is_standard_category = child(category, "ID")
-                .is_some_and(|id| xml_node_string_value(id) == "S");
+            let is_standard_category =
+                child(category, "ID").is_some_and(|id| xml_node_string_value(id) == "S");
             if !is_standard_category {
                 continue;
             }
@@ -4335,9 +4331,10 @@ fn validate_peppol_swedish_rules(
                 .map(xml_node_string_value)
                 .is_some_and(|value| {
                     is_xpath_numeric_value(&value)
-                        && value.trim().parse::<f64>().is_ok_and(|rate| {
-                            rate == 6.0 || rate == 12.0 || rate == 25.0
-                        })
+                        && value
+                            .trim()
+                            .parse::<f64>()
+                            .is_ok_and(|rate| rate == 6.0 || rate == 12.0 || rate == 25.0)
                 });
             if !valid_rate {
                 errors.push(
@@ -5457,8 +5454,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             })
             .enumerate()
         {
-            let code = optional_text(payment_means, &["PaymentMeansCode"])
-                .unwrap_or_default();
+            let code = optional_text(payment_means, &["PaymentMeansCode"]).unwrap_or_default();
             if code != "30" {
                 continue;
             }
@@ -13127,7 +13123,10 @@ mod peppol_swedish_rule_tests {
                 "<cac:Country><cbc:IdentificationCode>SE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
                 1,
             );
-        xml = xml.replace("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent>25</cbc:Percent>");
+        xml = xml.replace(
+            "<cbc:Percent>19</cbc:Percent>",
+            "<cbc:Percent>25</cbc:Percent>",
+        );
         xml
     }
 
@@ -13136,9 +13135,8 @@ mod peppol_swedish_rule_tests {
             "<cac:PaymentMeans><cbc:PaymentMeansCode>30</cbc:PaymentMeansCode><cac:PayeeFinancialAccount><cbc:ID>{account_id}</cbc:ID><cac:FinancialInstitutionBranch><cbc:ID>{branch_id}</cbc:ID></cac:FinancialInstitutionBranch></cac:PayeeFinancialAccount></cac:PaymentMeans>"
         );
         let start = xml.find("<cac:PaymentMeans>").unwrap();
-        let end = xml[start..].find("</cac:PaymentMeans>").unwrap()
-            + start
-            + "</cac:PaymentMeans>".len();
+        let end =
+            xml[start..].find("</cac:PaymentMeans>").unwrap() + start + "</cac:PaymentMeans>".len();
         format!("{}{}{}", &xml[..start], replacement, &xml[end..])
     }
 
@@ -13217,8 +13215,10 @@ mod peppol_swedish_rule_tests {
 
     #[test]
     fn se_r_006_is_limited_to_domestic_swedish_standard_vat_categories() {
-        let invalid_rate = swedish_peppol_invoice()
-            .replace("<cbc:Percent>25</cbc:Percent>", "<cbc:Percent>19</cbc:Percent>");
+        let invalid_rate = swedish_peppol_invoice().replace(
+            "<cbc:Percent>25</cbc:Percent>",
+            "<cbc:Percent>19</cbc:Percent>",
+        );
         let report = validate_detailed(&invalid_rate).unwrap();
         assert!(has_error(&report, "SE-R-006"));
 
@@ -13229,8 +13229,8 @@ mod peppol_swedish_rule_tests {
         let report = validate_detailed(&cross_border).unwrap();
         assert!(!has_error(&report, "SE-R-006"));
 
-        let non_standard_category = invalid_rate
-            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>E</cbc:ID>");
+        let non_standard_category =
+            invalid_rate.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>E</cbc:ID>");
         let report = validate_detailed(&non_standard_category).unwrap();
         assert!(!has_error(&report, "SE-R-006"));
     }
