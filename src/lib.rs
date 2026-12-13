@@ -3923,7 +3923,9 @@ mod tests {
             "SK-R-002", "SK-R-003", "SK-R-004", "SK-R-005", "SK-R-006", "SK-R-007",
         ] {
             assert!(
-                report.warnings().any(|issue| issue.code.as_deref() == Some(code)),
+                report
+                    .warnings()
+                    .any(|issue| issue.code.as_deref() == Some(code)),
                 "{code} must also apply to domestic credit notes"
             );
         }
