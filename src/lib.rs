@@ -5975,6 +5975,178 @@ fn parse_cents_overflow_is_rejected() {
 fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MAX), "92233720368547758.07");
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
+    #[test]
+    fn peppol_r061_requires_mandate_reference_for_direct_debit_invoice_and_credit_note() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "</Invoice>",
+                "<cac:PaymentMeans><cbc:PaymentMeansCode>59</cbc:PaymentMeansCode></cac:PaymentMeans></Invoice>",
+            );
+        let invoice_errors = validate(&invoice).unwrap();
+        assert!(
+            invoice_errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R061"))
+        );
+
+        let invoice_with_mandate = invoice.replace(
+            "</cac:PaymentMeans>",
+            "<cac:PaymentMandate><cbc:ID>MANDATE-001</cbc:ID></cac:PaymentMandate></cac:PaymentMeans>",
+        );
+        let mandate_errors = validate(&invoice_with_mandate).unwrap();
+        assert!(
+            !mandate_errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R061"))
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</CreditNote>",
+            "<cac:PaymentMeans><cbc:PaymentMeansCode>49</cbc:PaymentMeansCode></cac:PaymentMeans></CreditNote>",
+        );
+        let credit_note_errors = validate(&credit_note).unwrap();
+        assert!(
+            credit_note_errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R061"))
+        );
+    }
+
+    #[test]
+    fn peppol_r080_rejects_multiple_project_references_on_invoice_and_credit_note() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</Invoice>",
+            concat!(
+                "<cac:AdditionalDocumentReference><cbc:ID>P-1</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
+                "<cac:AdditionalDocumentReference><cbc:ID>P-2</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
+                "</Invoice>"
+            ),
+        );
+        assert!(
+            validate(&invoice)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R080"))
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</CreditNote>",
+            concat!(
+                "<cac:AdditionalDocumentReference><cbc:ID>P-1</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
+                "<cac:AdditionalDocumentReference><cbc:ID>P-2</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
+                "</CreditNote>"
+            ),
+        );
+        assert!(
+            validate(&credit_note)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R080"))
+        );
+    }
+
+    #[test]
+    fn peppol_r100_and_r101_validate_invoice_and_credit_note_line_document_references() {
+        let invoice_multiple = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</cac:InvoiceLine>",
+            concat!(
+                "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode></cac:DocumentReference>",
+                "<cac:DocumentReference><cbc:ID>OBJ-2</cbc:ID><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode></cac:DocumentReference>",
+                "</cac:InvoiceLine>"
+            ),
+        );
+        assert!(
+            validate(&invoice_multiple)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R100"))
+        );
+
+        let invoice_wrong_type = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</cac:InvoiceLine>",
+            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID><cbc:DocumentTypeCode>380</cbc:DocumentTypeCode></cac:DocumentReference></cac:InvoiceLine>",
+        );
+        assert!(
+            validate(&invoice_wrong_type)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R101"))
+        );
+
+        let credit_note_wrong_type = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</cac:CreditNoteLine>",
+            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID><cbc:DocumentTypeCode>380</cbc:DocumentTypeCode></cac:DocumentReference></cac:CreditNoteLine>",
+        );
+        assert!(
+            validate(&credit_note_wrong_type)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R101"))
+        );
+    }
+
+    #[test]
+    fn peppol_r110_and_r111_enforce_line_period_inside_document_period() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "<cac:AccountingSupplierParty>",
+                "<cac:InvoicePeriod><cbc:StartDate>2026-01-01</cbc:StartDate><cbc:EndDate>2026-01-31</cbc:EndDate></cac:InvoicePeriod><cac:AccountingSupplierParty>",
+            )
+            .replace(
+                "</cac:InvoiceLine>",
+                "<cac:InvoicePeriod><cbc:StartDate>2025-12-31</cbc:StartDate><cbc:EndDate>2026-02-01</cbc:EndDate></cac:InvoicePeriod></cac:InvoiceLine>",
+            );
+        let errors = validate(&invoice).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R110"))
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R111"))
+        );
+
+        let valid_invoice = invoice
+            .replace(
+                "<cbc:StartDate>2025-12-31</cbc:StartDate>",
+                "<cbc:StartDate>2026-01-01</cbc:StartDate>",
+            )
+            .replace(
+                "<cbc:EndDate>2026-02-01</cbc:EndDate>",
+                "<cbc:EndDate>2026-01-31</cbc:EndDate>",
+            );
+        let valid_errors = validate(&valid_invoice).unwrap();
+        assert!(
+            !valid_errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R110")
+                    || error.contains("PEPPOL-EN16931-R111"))
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace(
+                "<cac:AccountingSupplierParty>",
+                "<cac:InvoicePeriod><cbc:StartDate>2026-01-01</cbc:StartDate><cbc:EndDate>2026-01-31</cbc:EndDate></cac:InvoicePeriod><cac:AccountingSupplierParty>",
+            )
+            .replace(
+                "</cac:CreditNoteLine>",
+                "<cac:InvoicePeriod><cbc:StartDate>2025-12-31</cbc:StartDate><cbc:EndDate>2026-02-01</cbc:EndDate></cac:InvoicePeriod></cac:CreditNoteLine>",
+            );
+        let credit_note_errors = validate(&credit_note).unwrap();
+        assert!(
+            credit_note_errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R110"))
+        );
+        assert!(
+            credit_note_errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R111"))
+        );
+    }
+
 }
 
 #[cfg(test)]
@@ -7002,178 +7174,6 @@ mod credit_note_tests {
         assert!(
             errors.is_empty(),
             "CreditNote allowance, charge, prepaid and rounding totals should reconcile: {errors:?}"
-        );
-    }
-
-    #[test]
-    fn peppol_r061_requires_mandate_reference_for_direct_debit_invoice_and_credit_note() {
-        let invoice = peppol_invoice_with_endpoint_ids(true, true)
-            .replace(
-                "</Invoice>",
-                "<cac:PaymentMeans><cbc:PaymentMeansCode>59</cbc:PaymentMeansCode></cac:PaymentMeans></Invoice>",
-            );
-        let invoice_errors = validate(&invoice).unwrap();
-        assert!(
-            invoice_errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R061"))
-        );
-
-        let invoice_with_mandate = invoice.replace(
-            "</cac:PaymentMeans>",
-            "<cac:PaymentMandate><cbc:ID>MANDATE-001</cbc:ID></cac:PaymentMandate></cac:PaymentMeans>",
-        );
-        let mandate_errors = validate(&invoice_with_mandate).unwrap();
-        assert!(
-            !mandate_errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R061"))
-        );
-
-        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
-            "</CreditNote>",
-            "<cac:PaymentMeans><cbc:PaymentMeansCode>49</cbc:PaymentMeansCode></cac:PaymentMeans></CreditNote>",
-        );
-        let credit_note_errors = validate(&credit_note).unwrap();
-        assert!(
-            credit_note_errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R061"))
-        );
-    }
-
-    #[test]
-    fn peppol_r080_rejects_multiple_project_references_on_invoice_and_credit_note() {
-        let invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
-            "</Invoice>",
-            concat!(
-                "<cac:AdditionalDocumentReference><cbc:ID>P-1</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
-                "<cac:AdditionalDocumentReference><cbc:ID>P-2</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
-                "</Invoice>"
-            ),
-        );
-        assert!(
-            validate(&invoice)
-                .unwrap()
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R080"))
-        );
-
-        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
-            "</CreditNote>",
-            concat!(
-                "<cac:AdditionalDocumentReference><cbc:ID>P-1</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
-                "<cac:AdditionalDocumentReference><cbc:ID>P-2</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
-                "</CreditNote>"
-            ),
-        );
-        assert!(
-            validate(&credit_note)
-                .unwrap()
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R080"))
-        );
-    }
-
-    #[test]
-    fn peppol_r100_and_r101_validate_invoice_and_credit_note_line_document_references() {
-        let invoice_multiple = peppol_invoice_with_endpoint_ids(true, true).replace(
-            "</cac:InvoiceLine>",
-            concat!(
-                "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode></cac:DocumentReference>",
-                "<cac:DocumentReference><cbc:ID>OBJ-2</cbc:ID><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode></cac:DocumentReference>",
-                "</cac:InvoiceLine>"
-            ),
-        );
-        assert!(
-            validate(&invoice_multiple)
-                .unwrap()
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R100"))
-        );
-
-        let invoice_wrong_type = peppol_invoice_with_endpoint_ids(true, true).replace(
-            "</cac:InvoiceLine>",
-            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID><cbc:DocumentTypeCode>380</cbc:DocumentTypeCode></cac:DocumentReference></cac:InvoiceLine>",
-        );
-        assert!(
-            validate(&invoice_wrong_type)
-                .unwrap()
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R101"))
-        );
-
-        let credit_note_wrong_type = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
-            "</cac:CreditNoteLine>",
-            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID><cbc:DocumentTypeCode>380</cbc:DocumentTypeCode></cac:DocumentReference></cac:CreditNoteLine>",
-        );
-        assert!(
-            validate(&credit_note_wrong_type)
-                .unwrap()
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R101"))
-        );
-    }
-
-    #[test]
-    fn peppol_r110_and_r111_enforce_line_period_inside_document_period() {
-        let invoice = peppol_invoice_with_endpoint_ids(true, true)
-            .replace(
-                "<cac:AccountingSupplierParty>",
-                "<cac:InvoicePeriod><cbc:StartDate>2026-01-01</cbc:StartDate><cbc:EndDate>2026-01-31</cbc:EndDate></cac:InvoicePeriod><cac:AccountingSupplierParty>",
-            )
-            .replace(
-                "</cac:InvoiceLine>",
-                "<cac:InvoicePeriod><cbc:StartDate>2025-12-31</cbc:StartDate><cbc:EndDate>2026-02-01</cbc:EndDate></cac:InvoicePeriod></cac:InvoiceLine>",
-            );
-        let errors = validate(&invoice).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R110"))
-        );
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R111"))
-        );
-
-        let valid_invoice = invoice
-            .replace(
-                "<cbc:StartDate>2025-12-31</cbc:StartDate>",
-                "<cbc:StartDate>2026-01-01</cbc:StartDate>",
-            )
-            .replace(
-                "<cbc:EndDate>2026-02-01</cbc:EndDate>",
-                "<cbc:EndDate>2026-01-31</cbc:EndDate>",
-            );
-        let valid_errors = validate(&valid_invoice).unwrap();
-        assert!(
-            !valid_errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R110")
-                    || error.contains("PEPPOL-EN16931-R111"))
-        );
-
-        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace(
-                "<cac:AccountingSupplierParty>",
-                "<cac:InvoicePeriod><cbc:StartDate>2026-01-01</cbc:StartDate><cbc:EndDate>2026-01-31</cbc:EndDate></cac:InvoicePeriod><cac:AccountingSupplierParty>",
-            )
-            .replace(
-                "</cac:CreditNoteLine>",
-                "<cac:InvoicePeriod><cbc:StartDate>2025-12-31</cbc:StartDate><cbc:EndDate>2026-02-01</cbc:EndDate></cac:InvoicePeriod></cac:CreditNoteLine>",
-            );
-        let credit_note_errors = validate(&credit_note).unwrap();
-        assert!(
-            credit_note_errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R110"))
-        );
-        assert!(
-            credit_note_errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R111"))
         );
     }
 
