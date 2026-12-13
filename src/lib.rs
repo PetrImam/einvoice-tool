@@ -3349,8 +3349,7 @@ fn validate_peppol_german_domestic_rules(
     });
     if has_direct_debit {
         let has_creditor_identifier = has_peppol_sepa_party_identifier(supplier)
-            || child(root, "PayeeParty")
-                .is_some_and(has_peppol_sepa_party_identifier);
+            || child(root, "PayeeParty").is_some_and(has_peppol_sepa_party_identifier);
         if !has_creditor_identifier {
             errors.push(
                 "DE-R-030: при прямом списании требуется идентификатор кредитора SEPA (BT-90) у продавца или получателя платежа"
