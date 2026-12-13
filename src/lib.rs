@@ -10988,8 +10988,8 @@ mod peppol_greek_invoice_id_rule_tests {
 
         for value in ["", "-1", "1.5", "NaN", "1e2"] {
             let id = format!("123456783|10/12/2026|{value}|4|A|B");
-            let report = validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), &id))
-                .unwrap();
+            let report =
+                validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), &id)).unwrap();
             assert!(has_error(&report, "GR-R-001-4"), "{value}");
         }
     }
