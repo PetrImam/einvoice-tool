@@ -1,0 +1,62 @@
+name: KoSIT differential validation
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kosit-validation:
+    name: Official KoSIT XRechnung 3.0.2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download pinned KoSIT Validator and XRechnung configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .kosit kosit-config kosit-reports
+          curl --fail --location --retry 3 \
+            https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
+            --output .kosit/validator-1.6.3-standalone.jar
+          curl --fail --location --retry 3 \
+            https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip \
+            --output .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip
+          unzip -q .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip -d kosit-config
+          test -f kosit-config/scenarios.xml
+          java -version
+          java -jar .kosit/validator-1.6.3-standalone.jar --help
+
+      - name: Validate official fixtures with KoSIT
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar .kosit/validator-1.6.3-standalone.jar \
+            -s kosit-config/scenarios.xml \
+            -r kosit-config \
+            -h \
+            -o kosit-reports \
+            tests/fixtures/kosit/01.01a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/04.01a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/04.02a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/05.01a-INVOICE_ubl.xml
+
+      - name: Upload KoSIT validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kosit-xrechnung-3.0.2-reports
+          path: kosit-reports/
+          if-no-files-found: warn
+          retention-days: 14
