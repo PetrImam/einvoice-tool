@@ -13982,7 +13982,6 @@ mod peppol_swedish_rule_tests {
     }
 }
 
-
 #[cfg(test)]
 mod peppol_norwegian_rule_tests {
     use super::*;
@@ -14016,11 +14015,15 @@ mod peppol_norwegian_rule_tests {
     }
 
     fn has_error(report: &ValidationReport, code: &str) -> bool {
-        report.errors().any(|issue| issue.code.as_deref() == Some(code))
+        report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some(code))
     }
 
     fn has_warning(report: &ValidationReport, code: &str) -> bool {
-        report.warnings().any(|issue| issue.code.as_deref() == Some(code))
+        report
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some(code))
     }
 
     #[test]
@@ -14036,10 +14039,7 @@ mod peppol_norwegian_rule_tests {
             "NOABCDEFGHMVA",
             "NO74570732XMVA",
         ] {
-            let xml = norwegian_peppol_invoice().replace(
-                "NO745707327MVA",
-                invalid_id,
-            );
+            let xml = norwegian_peppol_invoice().replace("NO745707327MVA", invalid_id);
             let report = validate_detailed(&xml).unwrap();
             assert!(has_error(&report, "NO-R-001"), "{invalid_id}: {report:?}");
         }
@@ -14047,10 +14047,7 @@ mod peppol_norwegian_rule_tests {
 
     #[test]
     fn no_r_001_is_applied_to_credit_notes_too() {
-        let invalid = norwegian_peppol_credit_note().replace(
-            "NO745707327MVA",
-            "NO745707328MVA",
-        );
+        let invalid = norwegian_peppol_credit_note().replace("NO745707327MVA", "NO745707328MVA");
         let report = validate_detailed(&invalid).unwrap();
         assert!(has_error(&report, "NO-R-001"), "{report:?}");
     }
@@ -14099,11 +14096,10 @@ mod peppol_norwegian_rule_tests {
 
     #[test]
     fn no_r_002_does_not_apply_to_non_norwegian_sellers() {
-        let xml = VALID_INVOICE
-            .replace(
-                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
-                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
-            );
+        let xml = VALID_INVOICE.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        );
         let report = validate_detailed(&xml).unwrap();
         assert!(!has_warning(&report, "NO-R-002"), "{report:?}");
     }
