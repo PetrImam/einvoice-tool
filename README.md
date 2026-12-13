@@ -139,7 +139,8 @@ conformance.
 ## License
 
 The validator source code is licensed under MIT (see [LICENSE](LICENSE)).
-The upstream KoSIT regression fixtures in `tests/fixtures/kosit` are
-redistributed under Apache License 2.0; see [LICENSE-APACHE](LICENSE-APACHE)
-and the fixture provenance notes in
-[`tests/fixtures/kosit/README.md`](tests/fixtures/kosit/README.md).
+The upstream KoSIT regression fixtures retained in the source repository are
+redistributed under Apache License 2.0. Their license and provenance are
+documented in the source repository; the fixtures are test-only assets and are
+not included in the published Cargo package. The published crate contains the
+MIT-licensed library and CLI source.
