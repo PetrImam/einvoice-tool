@@ -3196,6 +3196,10 @@ mod tests {
             "<cac:AccountingCustomerParty>\n    <cac:Party>\n",
             &format!("<cac:AccountingCustomerParty>\n    <cac:Party>\n      {buyer_endpoint}"),
         )
+        .replace(
+            "</cac:PostalAddress>",
+            "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>\n      </cac:PostalAddress>",
+        )
     }
 
     #[test]
@@ -3212,7 +3216,7 @@ mod tests {
 
         let missing_buyer_country_code = peppol_invoice_with_endpoint_ids(true, true).replace(
             "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>",
-            "<cac:Country/>",
+            "<cac:Country><cbc:IdentificationCode/></cac:Country>",
         );
         let errors = validate(&missing_buyer_country_code).unwrap();
         assert!(
