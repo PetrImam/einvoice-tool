@@ -301,9 +301,28 @@ fn validate_credit_note_type_code(root: Node, errors: &mut Vec<String>) {
         "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503", "532",
     ];
 
-    if let Some(code) = optional_text(root, &["CreditNoteTypeCode"]) {
+    let type_codes: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CreditNoteTypeCode"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .collect();
+
+    // UBL CreditNote syntax and Peppol R205 require exactly one BT-3.
+    // The generic mandatory-field check reports the missing (zero) case.
+    if type_codes.len() > 1 {
+        errors.push(
+            "R205: CreditNoteTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
+        );
+        return;
+    }
+
+    if let Some(node) = type_codes.first() {
+        let code = node.text().unwrap_or_default().trim();
         if code.chars().any(char::is_whitespace)
-            || !ALLOWED_CREDIT_NOTE_CODES.contains(&code.as_str())
+            || !ALLOWED_CREDIT_NOTE_CODES.contains(&code)
         {
             errors.push(format!(
                 "BR-CL-01: CreditNoteTypeCode (BT-3) не входит в допустимый список UNTDID 1001 для UBL CreditNote: {code}"
@@ -3138,15 +3157,33 @@ mod credit_note_tests {
     }
 
     #[test]
-    fn accepts_factored_credit_note_code_396() {
+    fn accepts_every_en16931_credit_note_type_code() {
+        const ALLOWED_CODES: &[&str] = &[
+            "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503",
+            "532",
+        ];
+
+        for code in ALLOWED_CODES {
+            let xml = VALID_CREDIT_NOTE.replace(
+                "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+                &format!("<cbc:CreditNoteTypeCode>{code}</cbc:CreditNoteTypeCode>"),
+            );
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.contains("BR-CL-01")),
+                "EN 16931 CreditNoteTypeCode {code} must be accepted; errors: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_duplicate_credit_note_type_code() {
         let xml = VALID_CREDIT_NOTE.replace(
-            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
-            "<cbc:CreditNoteTypeCode>396</cbc:CreditNoteTypeCode>",
+            "</cbc:CreditNoteTypeCode>",
+            "</cbc:CreditNoteTypeCode><cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
         );
-        assert!(
-            validate(&xml).unwrap().is_empty(),
-            "396 is in the EN 16931 UBL CreditNoteTypeCode list"
-        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("R205")));
     }
 
     #[test]
