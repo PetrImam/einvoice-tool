@@ -2071,6 +2071,179 @@ fn validate_peppol_vat_identifiers(
     }
 }
 
+fn peppol_tax_scheme_has_company_id(group: Node, vat_only: bool) -> bool {
+    if vat_only
+        && !child(group, "TaxScheme")
+            .and_then(|scheme| optional_text(scheme, &["ID"]))
+            .is_some_and(|value| value.eq_ignore_ascii_case("VAT"))
+    {
+        return false;
+    }
+
+    group.children().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "CompanyID"
+            && node.tag_name().namespace() == Some(CBC_NS)
+    })
+}
+
+fn peppol_party_has_company_id(root: Node, party_path: &[&str], vat_only: bool) -> bool {
+    find_path(root, party_path).is_some_and(|party| {
+        party.children().any(|group| {
+            group.is_element()
+                && group.tag_name().name() == "PartyTaxScheme"
+                && group.tag_name().namespace() == Some(CAC_NS)
+                && peppol_tax_scheme_has_company_id(group, vat_only)
+        })
+    })
+}
+
+fn peppol_tax_representative_has_vat_id(root: Node) -> bool {
+    root.children().any(|representative| {
+        representative.is_element()
+            && representative.tag_name().name() == "TaxRepresentativeParty"
+            && representative.tag_name().namespace() == Some(CAC_NS)
+            && representative.children().any(|group| {
+                group.is_element()
+                    && group.tag_name().name() == "PartyTaxScheme"
+                    && group.tag_name().namespace() == Some(CAC_NS)
+                    && peppol_tax_scheme_has_company_id(group, true)
+            })
+    })
+}
+
+fn peppol_buyer_has_legal_registration_id(root: Node) -> bool {
+    find_path(root, &[
+        "AccountingCustomerParty",
+        "Party",
+        "PartyLegalEntity",
+    ])
+    .is_some_and(|entity| {
+        entity.children().any(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CompanyID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+    })
+}
+
+fn peppol_category_is_vat(category: Node, expected_code: &str) -> bool {
+    optional_text(category, &["ID"]).as_deref() == Some(expected_code)
+        && child(category, "TaxScheme")
+            .and_then(|scheme| optional_text(scheme, &["ID"]))
+            .is_some_and(|value| value.eq_ignore_ascii_case("VAT"))
+}
+
+fn peppol_has_line_vat_category(root: Node, expected_code: &str) -> bool {
+    let line_name = if root.tag_name().name() == "CreditNote" {
+        "CreditNoteLine"
+    } else {
+        "InvoiceLine"
+    };
+
+    root.children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == line_name
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .filter_map(|line| child(line, "Item"))
+        .filter_map(|item| child(item, "ClassifiedTaxCategory"))
+        .any(|category| peppol_category_is_vat(category, expected_code))
+}
+
+fn peppol_has_document_allowance_charge_vat_category(
+    root: Node,
+    expected_code: &str,
+    charge_indicator: &str,
+) -> bool {
+    root.children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AllowanceCharge"
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && optional_text(*node, &["ChargeIndicator"]).as_deref()
+                    == Some(charge_indicator)
+        })
+        .filter_map(|allowance| child(allowance, "TaxCategory"))
+        .any(|category| peppol_category_is_vat(category, expected_code))
+}
+
+fn validate_peppol_conditional_vat_identifiers(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let seller = &["AccountingSupplierParty", "Party"];
+    let buyer = &["AccountingCustomerParty", "Party"];
+    let seller_any_tax_id = peppol_party_has_company_id(root, seller, false);
+    let seller_vat_id =
+        peppol_party_has_company_id(root, seller, true)
+            || peppol_tax_representative_has_vat_id(root);
+    let tax_representative_vat_id = peppol_tax_representative_has_vat_id(root);
+    let buyer_vat_id = peppol_party_has_company_id(root, buyer, true);
+    let buyer_legal_id = peppol_buyer_has_legal_registration_id(root);
+
+    // November 2026 EN 16931 UBL rules. The same XPath contexts cover
+    // UBL Invoice and UBL CreditNote. Only VAT-scheme categories trigger
+    // these conditional identifier requirements.
+    let categories = [
+        ("S", "BR-S"),
+        ("Z", "BR-Z"),
+        ("E", "BR-E"),
+        ("AE", "BR-AE"),
+        ("K", "BR-IC"),
+        ("G", "BR-G"),
+        ("O", "BR-O"),
+    ];
+
+    for (category_code, rule_prefix) in categories {
+        let line = peppol_has_line_vat_category(root, category_code);
+        let allowance =
+            peppol_has_document_allowance_charge_vat_category(root, category_code, "false");
+        let charge =
+            peppol_has_document_allowance_charge_vat_category(root, category_code, "true");
+
+        for (present, suffix) in [(line, "02"), (allowance, "03"), (charge, "04")] {
+            if !present {
+                continue;
+            }
+
+            let valid = match category_code {
+                // Standard, zero-rated and exempt: supplier tax identifier
+                // (VAT or another tax registration) or tax representative VAT ID.
+                "S" | "Z" | "E" => seller_any_tax_id || tax_representative_vat_id,
+                // Reverse charge: supplier tax identifier / representative VAT
+                // and buyer VAT identifier or legal registration identifier.
+                "AE" => {
+                    (seller_any_tax_id || tax_representative_vat_id)
+                        && (buyer_vat_id || buyer_legal_id)
+                }
+                // Intra-community supply: seller VAT / representative VAT and buyer VAT.
+                "K" => seller_vat_id && buyer_vat_id,
+                // Export: seller VAT / representative VAT.
+                "G" => seller_vat_id,
+                // Not subject to VAT: VAT identifiers must not be present.
+                "O" => !(seller_vat_id || buyer_vat_id),
+                _ => true,
+            };
+
+            if !valid {
+                errors.push(format!(
+                    "{rule_prefix}-{suffix}: условие наличия VAT/налоговых идентификаторов для VAT-категории {category_code} не выполнено"
+                ));
+            }
+        }
+    }
+}
+
 fn validate_peppol_vat_country_prefix(
     identifier: &str,
     party_label: &str,
@@ -2446,6 +2619,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
     validate_peppol_party_postal_addresses(root, &profile, is_credit_note, &mut errors);
     validate_peppol_vat_identifiers(root, &profile, is_credit_note, &mut errors);
+    validate_peppol_conditional_vat_identifiers(root, &profile, &mut errors);
     validate_peppol_no_empty_elements(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
 
@@ -3487,6 +3661,128 @@ mod tests {
             "</cac:PostalAddress>",
             "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>\n      </cac:PostalAddress>",
         )
+    }
+
+    #[test]
+    fn peppol_conditional_vat_ids_require_buyer_vat_for_intracommunity_supply() {
+        let without_buyer_vat = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>K</cbc:ID>");
+        let errors = validate(&without_buyer_vat).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-IC-02:")),
+            "intra-community supply requires seller and buyer VAT IDs: {errors:?}"
+        );
+
+        let with_buyer_vat =
+            peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE")
+                .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>K</cbc:ID>");
+        let errors = validate(&with_buyer_vat).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("BR-IC-02:")),
+            "seller and buyer VAT IDs satisfy the conditional rule: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_reverse_charge_accepts_buyer_legal_registration_alternative() {
+        let missing_buyer_identifier = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>AE</cbc:ID>");
+        let errors = validate(&missing_buyer_identifier).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-AE-02:")),
+            "reverse charge requires a buyer VAT or legal registration ID: {errors:?}"
+        );
+
+        let legal_registration = missing_buyer_identifier.replace(
+            "<cac:PartyLegalEntity>\n        <cbc:RegistrationName>Kunde AG</cbc:RegistrationName>",
+            "<cac:PartyLegalEntity>\n        <cbc:RegistrationName>Kunde AG</cbc:RegistrationName><cbc:CompanyID>HRB12345</cbc:CompanyID>",
+        );
+        let errors = validate(&legal_registration).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("BR-AE-02:")),
+            "buyer legal registration ID is an allowed alternative for reverse charge: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_export_requires_seller_vat_or_tax_representative_vat_id() {
+        let missing_seller_vat = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>G</cbc:ID>")
+            .replace(
+                "<cac:PartyTaxScheme>\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>",
+                "",
+            );
+        let errors = validate(&missing_seller_vat).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-G-02:")),
+            "export requires seller or tax representative VAT ID: {errors:?}"
+        );
+
+        let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
+        let with_representative = missing_seller_vat.replace(
+            "<cac:PaymentMeans>",
+            &format!("{representative}\n  <cac:PaymentMeans>"),
+        );
+        let errors = validate(&with_representative).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("BR-G-02:")),
+            "tax representative VAT ID satisfies the export rule: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_not_subject_to_vat_forbids_party_vat_identifiers() {
+        let with_vat_ids = peppol_invoice_with_countries(
+            "380",
+            "DE123456789",
+            "DE987654321",
+            "DE",
+            "DE",
+        )
+        .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>");
+        let errors = validate(&with_vat_ids).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-O-02:")),
+            "VAT identifiers are prohibited for category O: {errors:?}"
+        );
+
+        let without_vat_ids = with_vat_ids
+            .replace(
+                "<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                "",
+            )
+            .replace(
+                "<cac:PartyTaxScheme><cbc:CompanyID>DE987654321</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                "",
+            );
+        let errors = validate(&without_vat_ids).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("BR-O-02:")),
+            "category O passes when seller, buyer and tax representative VAT IDs are absent: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_conditional_vat_ids_cover_document_allowances_and_charges() {
+        let allowance = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:TaxTotal>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">1.00</cbc:Amount><cac:TaxCategory><cbc:ID>K</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>\n  <cac:TaxTotal>",
+        );
+        let errors = validate(&allowance).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-IC-03:")),
+            "intra-community document allowance requires seller and buyer VAT IDs: {errors:?}"
+        );
+
+        let charge = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:TaxTotal>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">1.00</cbc:Amount><cac:TaxCategory><cbc:ID>K</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>\n  <cac:TaxTotal>",
+        );
+        let errors = validate(&charge).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-IC-04:")),
+            "intra-community document charge requires seller and buyer VAT IDs: {errors:?}"
+        );
     }
 
     #[test]
