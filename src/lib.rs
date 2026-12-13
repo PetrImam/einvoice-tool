@@ -1526,13 +1526,14 @@ fn validate_peppol_vat_exemption_reasons(
             let code = code_node
                 .text()
                 .unwrap_or_default()
-                .trim()
+                .trim_matches(|character| matches!(character, ' ' | '\\t' | '\\n' | '\\r'))
                 .to_ascii_uppercase();
 
-            // Match the official BR-CL-22 XPath semantics: normalize case and
-            // surrounding whitespace, reject internal whitespace, then test
-            // exact token membership in the release-pinned CEF VATEX list.
-            if code.chars().any(char::is_whitespace)
+            // Match XPath normalize-space(): only XML whitespace is trimmed
+            // or collapsed. Any remaining XML whitespace invalidates the code.
+            if code
+                .bytes()
+                .any(|byte| matches!(byte, b' ' | b'\\t' | b'\\n' | b'\\r'))
                 || !ALLOWED_VATEX_CODES
                     .split_whitespace()
                     .any(|allowed| allowed == code)
