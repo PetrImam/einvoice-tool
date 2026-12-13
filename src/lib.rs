@@ -13113,15 +13113,9 @@ mod peppol_swedish_rule_tests {
                 "<cbc:RegistrationName>Muster GmbH</cbc:RegistrationName>",
                 "<cbc:CompanyID>5560160680</cbc:CompanyID><cbc:RegistrationName>Muster GmbH</cbc:RegistrationName>",
             )
-            .replacen(
+            .replace(
                 "</cac:PostalAddress>",
                 "<cac:Country><cbc:IdentificationCode>SE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
-                1,
-            )
-            .replacen(
-                "</cac:PostalAddress>",
-                "<cac:Country><cbc:IdentificationCode>SE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
-                1,
             );
         xml = xml.replace(
             "<cbc:Percent>19</cbc:Percent>",
