@@ -99,6 +99,20 @@ ChargeIndicator on document- and line-level groups. R044 rejects charges in
 Price/AllowanceCharge, and R046 reconciles PriceAmount to BaseAmount minus
 Amount when a gross price is supplied. The R040-R046 rules are applied to
 Peppol Invoice and CreditNote only.
+The following currency and tax-total rules are also implemented for Peppol
+UBL Invoice and UBL CreditNote:
+
+- R051 requires currencyID on monetary amount elements to match
+  DocumentCurrencyCode. TaxCurrencyCode is permitted only on the separate
+  root-level TaxTotal without TaxSubtotal (BT-111), not on the tax breakdown
+  TaxTotal or its TaxSubtotal amounts.
+- R053 requires exactly one root-level TaxTotal containing TaxSubtotal.
+- R054 requires exactly one root-level TaxTotal without TaxSubtotal when
+  TaxCurrencyCode is present, and none when it is absent.
+- R055 requires the document-currency VAT total and accounting-currency VAT
+  total to have the same operational sign. Zero is treated as non-negative
+  and non-positive, matching the official XPath comparison.
+
 These checks cover only the currently encoded subset of Peppol rules.
 
 ### Warnings
