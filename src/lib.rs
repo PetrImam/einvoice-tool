@@ -2966,6 +2966,7 @@ fn validate_document(root: Node) -> Vec<String> {
         &mut errors,
     );
     validate_vat_breakdowns(root, &lines, &tax_totals, document_currency, &mut errors);
+    validate_peppol_vat_breakdown_rate_presence(root, &profile, &mut errors);
     validate_peppol_not_subject_vat_breakdown_exclusivity(root, &profile, &mut errors);
     let tax = match document_tax_amount(&tax_totals, document_currency) {
         Ok(amount) => amount,
