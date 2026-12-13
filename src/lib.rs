@@ -5435,8 +5435,15 @@ mod tests {
 
     #[test]
     fn peppol_de_r_020_warns_for_invalid_sepa_direct_debit_iban() {
-        let base =
-            add_seller_sepa_creditor_identifier(peppol_invoice_with_endpoint_ids(true, true));
+        let base = peppol_invoice_with_endpoint_ids(true, true).replacen(
+            "<cac:PartyLegalEntity>",
+            "<cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity>",
+            1,
+        );
+        assert!(
+            base.contains("schemeID=\"SEPA\""),
+            "fixture must include the creditor identifier required by DE-R-030"
+        );
         let baseline = validate_detailed(&base).unwrap();
         let payment = r#"<cac:PaymentMeans>
             <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>
