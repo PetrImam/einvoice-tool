@@ -5587,6 +5587,11 @@ fn extract_rule_code(message: &str) -> Option<String> {
         && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
     {
         Some(candidate.to_string())
+    } else if candidate.starts_with("NL-R-")
+        && candidate.len() > 5
+        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
+    {
+        Some(candidate.to_string())
     } else if candidate.starts_with('R')
         && candidate.len() > 1
         && candidate[1..].bytes().all(|byte| byte.is_ascii_digit())
