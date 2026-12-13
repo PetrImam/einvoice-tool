@@ -4144,7 +4144,9 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
     // Invoice/CreditNote, not only corrected documents (type code 384).
     if german_domestic {
         if let Some(contact) = child(supplier, "Contact") {
-            let telephone = child(contact, "Telephone").and_then(|node| node.text()).unwrap_or("");
+            let telephone = child(contact, "Telephone")
+                .and_then(|node| node.text())
+                .unwrap_or("");
             if !is_valid_german_telephone(telephone) {
                 warnings.push(ValidationIssue {
                     severity: ValidationSeverity::Warning,
