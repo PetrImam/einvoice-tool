@@ -14,6 +14,8 @@ changes are grouped under `Unreleased`. The project is currently version
   326, 384, and 389. Codes 326 and 389 require German seller and buyer postal
   countries; code 384 also permits Slovak seller and buyer countries using the
   official VAT/tax-representative/postal-country fallback sequence.
+- Peppol PEPPOL-EN16931-R010/R020 checks for buyer and seller EndpointID
+  presence on both UBL Invoice and UBL CreditNote.
 - VAT category/rate checks, VAT breakdown calculations, taxable-base
   reconciliation, and checked monetary arithmetic.
 - Selected XRechnung Standard and Extension business rules, including
