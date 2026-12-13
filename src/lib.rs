@@ -834,13 +834,14 @@ fn validate_xrechnung_conditional_fields(
                         })
                     });
                     let payee_has_creditor_id =
-                        find_path(root, &["PayeeParty", "PartyIdentification"])
-                            .is_some_and(|party_id| {
+                        find_path(root, &["PayeeParty", "PartyIdentification"]).is_some_and(
+                            |party_id| {
                                 child(party_id, "ID").is_some_and(|id| {
                                     id.attribute("schemeID") == Some("SEPA")
                                         && id.text().is_some_and(|value| !value.trim().is_empty())
                                 })
-                            });
+                            },
+                        );
                     if !seller_has_creditor_id && !payee_has_creditor_id {
                         errors.push(
                             "BR-DE-30: при DirectDebit (BG-19) требуется Bank assigned creditor identifier (BT-90) с schemeID=SEPA у продавца или получателя платежа".to_string(),
