@@ -613,8 +613,7 @@ fn validate_peppol_endpoint_addresses(
     }
     if find_path(root, &["AccountingSupplierParty", "Party", "EndpointID"]).is_none() {
         errors.push(
-            "PEPPOL-EN16931-R020: отсутствует электронный адрес продавца (EndpointID)"
-                .to_string(),
+            "PEPPOL-EN16931-R020: отсутствует электронный адрес продавца (EndpointID)".to_string(),
         );
     }
 }
@@ -2446,7 +2445,9 @@ mod tests {
         let xml = peppol_invoice_with_endpoint_ids(true, true);
         let errors = validate(&xml).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("R010") || error.contains("R020")),
+            !errors
+                .iter()
+                .any(|error| error.contains("R010") || error.contains("R020")),
             "both endpoint IDs should satisfy R010/R020: {errors:?}"
         );
     }
@@ -2456,22 +2457,30 @@ mod tests {
         let missing_buyer = peppol_invoice_with_endpoint_ids(true, false);
         let errors = validate(&missing_buyer).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R010")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R010")),
             "missing buyer EndpointID must trigger R010: {errors:?}"
         );
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R020")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R020")),
             "present seller EndpointID must satisfy R020: {errors:?}"
         );
 
         let missing_seller = peppol_invoice_with_endpoint_ids(false, true);
         let errors = validate(&missing_seller).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R020")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R020")),
             "missing seller EndpointID must trigger R020: {errors:?}"
         );
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R010")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R010")),
             "present buyer EndpointID must satisfy R010: {errors:?}"
         );
     }
@@ -4294,42 +4303,48 @@ mod credit_note_tests {
         let xml = as_peppol_credit_note(VALID_CREDIT_NOTE);
         let errors = validate(&xml).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("R010") || error.contains("R020")),
+            !errors
+                .iter()
+                .any(|error| error.contains("R010") || error.contains("R020")),
             "both credit-note endpoint IDs should satisfy R010/R020: {errors:?}"
         );
     }
 
     #[test]
     fn peppol_r010_and_r020_reject_missing_credit_note_endpoint_ids() {
-        let missing_buyer = as_peppol_credit_note(
-            &VALID_CREDIT_NOTE.replace(
-                "<cbc:EndpointID schemeID=\"EM\">buyer@info.de</cbc:EndpointID>",
-                "",
-            ),
-        );
+        let missing_buyer = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            "<cbc:EndpointID schemeID=\"EM\">buyer@info.de</cbc:EndpointID>",
+            "",
+        ));
         let errors = validate(&missing_buyer).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R010")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R010")),
             "missing buyer EndpointID must trigger R010 on CreditNote: {errors:?}"
         );
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R020")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R020")),
             "present seller EndpointID must satisfy R020 on CreditNote: {errors:?}"
         );
 
-        let missing_seller = as_peppol_credit_note(
-            &VALID_CREDIT_NOTE.replace(
-                "<cbc:EndpointID schemeID=\"EM\">seller@email.de</cbc:EndpointID>",
-                "",
-            ),
-        );
+        let missing_seller = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            "<cbc:EndpointID schemeID=\"EM\">seller@email.de</cbc:EndpointID>",
+            "",
+        ));
         let errors = validate(&missing_seller).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R020")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R020")),
             "missing seller EndpointID must trigger R020 on CreditNote: {errors:?}"
         );
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R010")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R010")),
             "present buyer EndpointID must satisfy R010 on CreditNote: {errors:?}"
         );
     }
