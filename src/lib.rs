@@ -13,7 +13,10 @@ fn expected_namespace(name: &str) -> &'static str {
         | "TaxTotal"
         | "LegalMonetaryTotal"
         | "InvoiceLine"
-        | "PrepaidPayment" => CAC_NS,
+        | "PrepaidPayment"
+        | "TaxSubtotal"
+        | "TaxCategory"
+        | "TaxScheme" => CAC_NS,
         _ => CBC_NS,
     }
 }
@@ -665,7 +668,7 @@ mod tests {
             )
             .replace(
                 "</cac:TaxTotal>",
-                "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount></cac:TaxSubtotal></cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">20.50</cbc:TaxAmount></cac:TaxTotal>",
+                "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">20.50</cbc:TaxAmount></cac:TaxTotal>",
             );
 
         let doc = Document::parse(&xml).unwrap();
