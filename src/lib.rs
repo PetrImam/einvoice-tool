@@ -537,7 +537,12 @@ fn parse_decimal_scaled(value: &str) -> Option<(i128, i128)> {
     Some((coefficient, scale))
 }
 
-fn validate_line_net_amounts(lines: &[Node], line_quantity_name: &str, line_label: &str, errors: &mut Vec<String>) {
+fn validate_line_net_amounts(
+    lines: &[Node],
+    line_quantity_name: &str,
+    line_label: &str,
+    errors: &mut Vec<String>,
+) {
     for (index, line) in lines.iter().enumerate() {
         let context = format!("{line_label} {}", index + 1);
         let quantity = child(line, line_quantity_name)
@@ -552,8 +557,12 @@ fn validate_line_net_amounts(lines: &[Node], line_quantity_name: &str, line_labe
         };
         let line_amount = cents(line, &["LineExtensionAmount"]);
 
-        let (Some((quantity_value, quantity_scale)), Some(price_cents), Some((base_value, base_scale)), Some(line_cents)) =
-            (quantity, price, base_quantity, line_amount)
+        let (
+            Some((quantity_value, quantity_scale)),
+            Some(price_cents),
+            Some((base_value, base_scale)),
+            Some(line_cents),
+        ) = (quantity, price, base_quantity, line_amount)
         else {
             errors.push(format!(
                 "PEPPOL-EN16931-R120: {context}: невозможно проверить BT-131 — требуется корректное количество, PriceAmount, BaseQuantity и LineExtensionAmount"
@@ -619,39 +628,51 @@ fn validate_line_net_amounts(lines: &[Node], line_quantity_name: &str, line_labe
         // Compare rational values directly: no floating-point arithmetic or
         // premature rounding. Peppol R120 permits a slack of EUR 0.02.
         let Some(denominator) = quantity_scale.checked_mul(base_value) else {
-            errors.push(format!("PEPPOL-EN16931-R120: {context}: переполнение знаменателя"));
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение знаменателя"
+            ));
             continue;
         };
         let Some(price_numerator) = quantity_value
             .checked_mul(i128::from(price_cents))
             .and_then(|value| value.checked_mul(base_scale))
         else {
-            errors.push(format!("PEPPOL-EN16931-R120: {context}: переполнение расчёта цены"));
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение расчёта цены"
+            ));
             continue;
         };
-        let Some(adjustment_numerator) = i128::from(line_adjustments)
-            .checked_mul(denominator)
+        let Some(adjustment_numerator) =
+            i128::from(line_adjustments).checked_mul(denominator)
         else {
             errors.push(format!("PEPPOL-EN16931-R120: {context}: переполнение скидок и начислений"));
             continue;
         };
         let Some(expected_numerator) = price_numerator.checked_add(adjustment_numerator) else {
-            errors.push(format!("PEPPOL-EN16931-R120: {context}: переполнение итоговой суммы строки"));
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение итоговой суммы строки"
+            ));
             continue;
         };
         let Some(actual_numerator) = i128::from(line_cents).checked_mul(denominator) else {
-            errors.push(format!("PEPPOL-EN16931-R120: {context}: переполнение фактической суммы строки"));
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение фактической суммы строки"
+            ));
             continue;
         };
         let Some(difference) = actual_numerator
             .checked_sub(expected_numerator)
             .and_then(i128::checked_abs)
         else {
-            errors.push(format!("PEPPOL-EN16931-R120: {context}: переполнение при сравнении сумм"));
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение при сравнении сумм"
+            ));
             continue;
         };
         let Some(tolerance) = denominator.checked_mul(2) else {
-            errors.push(format!("PEPPOL-EN16931-R120: {context}: переполнение допуска округления"));
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение допуска округления"
+            ));
             continue;
         };
         if difference > tolerance {
@@ -1521,7 +1542,11 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     ) {
         validate_line_net_amounts(
             &lines,
-            if is_credit_note { "CreditedQuantity" } else { "InvoicedQuantity" },
+            if is_credit_note {
+                "CreditedQuantity"
+            } else {
+                "InvoicedQuantity"
+            },
             line_label,
             &mut errors,
         );
@@ -3380,9 +3405,18 @@ mod credit_note_tests {
     fn credit_note_accepts_negative_monetary_values_without_sign_inversion() {
         let xml = VALID_CREDIT_NOTE
             .replace(">22.04</cbc:TaxAmount>", ">-22.04</cbc:TaxAmount>")
-            .replace(">314.86</cbc:TaxableAmount>", ">-314.86</cbc:TaxableAmount>")
-            .replace(">314.86</cbc:LineExtensionAmount>", ">-314.86</cbc:LineExtensionAmount>")
-            .replace(">336.9</cbc:TaxInclusiveAmount>", ">-336.9</cbc:TaxInclusiveAmount>")
+            .replace(
+                ">314.86</cbc:TaxableAmount>",
+                ">-314.86</cbc:TaxableAmount>",
+            )
+            .replace(
+                ">314.86</cbc:LineExtensionAmount>",
+                ">-314.86</cbc:LineExtensionAmount>",
+            )
+            .replace(
+                ">336.9</cbc:TaxInclusiveAmount>",
+                ">-336.9</cbc:TaxInclusiveAmount>",
+            )
             .replace(">336.9</cbc:PayableAmount>", ">-336.9</cbc:PayableAmount>")
             .replace(">288.79</cbc:LineExtensionAmount>", ">-288.79</cbc:LineExtensionAmount>")
             .replace(">288.79</cbc:PriceAmount>", ">-288.79</cbc:PriceAmount>")
@@ -3402,7 +3436,11 @@ mod credit_note_tests {
             ">280.00</cbc:LineExtensionAmount>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R120")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R120"))
+        );
     }
 
     #[test]
@@ -3418,7 +3456,9 @@ mod credit_note_tests {
             );
         let errors = validate(&xml).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R120")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R120")),
             "line discount should reconcile with BT-131: {errors:?}"
         );
     }
@@ -3430,7 +3470,11 @@ mod credit_note_tests {
             "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount><cbc:BaseQuantity>0</cbc:BaseQuantity>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R121")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R121"))
+        );
     }
 
     #[test]
