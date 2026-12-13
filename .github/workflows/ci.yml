@@ -9,7 +9,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo fmt --all -- --check
-      - run: cargo test
+      - run: cargo test --locked
+      - run: cargo clippy --all-targets --locked
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
+      - run: cargo package --locked
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo check --lib --target wasm32-unknown-unknown --locked
+
+  msrv:
+    name: Minimum supported Rust version (1.85)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.85.0
+      - run: cargo test --locked
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo check --lib --target wasm32-unknown-unknown --locked

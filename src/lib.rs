@@ -1,8 +1,113 @@
+//! Validation library for UBL invoices and credit notes.
+//!
+//! Use [`validate`] for the legacy string-error API or [`validate_detailed`]
+//! for structured errors and warnings. XML parsing failures are returned as
+//! `Err`; document validation findings are returned in an `Ok` report.
+
+#![warn(missing_docs)]
+
+mod profile;
+
+/// Supported profile detection results and helper.
+pub use profile::{ProfileDetection, ProfileKind, detect_profile};
+
 use roxmltree::{Document, Node};
 
 const INVOICE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
+const CREDIT_NOTE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
 const CBC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 const CAC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
+
+/// Maximum accepted XML input size (10 MiB).
+pub const MAX_XML_SIZE_BYTES: usize = 10 * 1024 * 1024;
+
+/// Maximum number of XML nodes accepted by the parser.
+const MAX_XML_NODES: u32 = 100_000;
+
+/// Parses untrusted XML with explicit resource and DTD restrictions.
+fn parse_document(text: &str) -> Result<Document<'_>, String> {
+    if text.len() > MAX_XML_SIZE_BYTES {
+        return Err(format!(
+            "Размер XML превышает допустимый предел: максимум {MAX_XML_SIZE_BYTES} байт"
+        ));
+    }
+
+    let options = roxmltree::ParsingOptions {
+        allow_dtd: false,
+        nodes_limit: MAX_XML_NODES,
+        entity_resolver: None,
+    };
+
+    Document::parse_with_options(text, options)
+        .map_err(|error| format!("Это не корректный XML: {error}"))
+}
+
+/// Severity assigned to a validation finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValidationSeverity {
+    /// A blocking violation. A document with errors is not valid.
+    Error,
+    /// A non-blocking recommendation or warning.
+    Warning,
+}
+
+/// One structured validation finding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationIssue {
+    /// Whether this finding blocks acceptance.
+    pub severity: ValidationSeverity,
+    /// Business-rule identifier, when the finding is tied to a known rule.
+    pub code: Option<String>,
+    /// Human-readable explanation of the finding.
+    pub message: String,
+}
+
+/// Complete validation result. Warnings do not make a document invalid.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ValidationReport {
+    /// All blocking errors and non-blocking warnings in validation order.
+    pub issues: Vec<ValidationIssue>,
+}
+
+impl ValidationReport {
+    /// Returns true when no blocking errors were reported.
+    pub fn is_valid(&self) -> bool {
+        !self
+            .issues
+            .iter()
+            .any(|issue| issue.severity == ValidationSeverity::Error)
+    }
+
+    /// Returns the number of blocking errors in this report.
+    pub fn error_count(&self) -> usize {
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == ValidationSeverity::Error)
+            .count()
+    }
+
+    /// Returns the number of non-blocking warnings in this report.
+    pub fn warning_count(&self) -> usize {
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == ValidationSeverity::Warning)
+            .count()
+    }
+
+    /// Iterates over blocking errors, preserving their report order.
+    pub fn errors(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == ValidationSeverity::Error)
+    }
+
+    /// Iterates over non-blocking warnings, preserving their report order.
+    pub fn warnings(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == ValidationSeverity::Warning)
+    }
+}
 
 fn expected_namespace(name: &str) -> &'static str {
     match name {
@@ -10,9 +115,30 @@ fn expected_namespace(name: &str) -> &'static str {
         | "AccountingCustomerParty"
         | "Party"
         | "PartyLegalEntity"
+        | "PostalAddress"
+        | "Contact"
+        | "PaymentMeans"
+        | "OrderReference"
+        | "PartyTaxScheme"
+        | "TaxRepresentativeParty"
+        | "Delivery"
+        | "DeliveryLocation"
+        | "Address"
+        | "PaymentMandate"
+        | "PayeeFinancialAccount"
+        | "PayerFinancialAccount"
+        | "CardAccount"
+        | "PartyIdentification"
+        | "PayeeParty"
+        | "Item"
+        | "Price"
+        | "ClassifiedTaxCategory"
+        | "AllowanceCharge"
         | "TaxTotal"
         | "LegalMonetaryTotal"
         | "InvoiceLine"
+        | "CreditNoteLine"
+        | "SubInvoiceLine"
         | "PrepaidPayment"
         | "TaxSubtotal"
         | "TaxCategory"
@@ -271,6 +397,190 @@ fn optional_text(node: Node, path: &[&str]) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn validate_credit_note_type_code(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    // EN 16931 BR-CL-01: CreditNoteTypeCode has its own UNTDID 1001 subset.
+    // These values are not interchangeable with InvoiceTypeCode values.
+    const ALLOWED_CREDIT_NOTE_CODES: &[&str] = &[
+        "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503", "532",
+    ];
+
+    let type_codes: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CreditNoteTypeCode"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .collect();
+
+    // UBL CreditNote syntax and Peppol R205 require exactly one BT-3.
+    // The generic mandatory-field check reports the missing (zero) case.
+    if type_codes.len() > 1 {
+        errors.push(
+            "R205: CreditNoteTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
+        );
+        return;
+    }
+
+    if let Some(node) = type_codes.first() {
+        let code = node.text().unwrap_or_default().trim();
+        if code.chars().any(char::is_whitespace) || !ALLOWED_CREDIT_NOTE_CODES.contains(&code) {
+            errors.push(format!(
+                "BR-CL-01: CreditNoteTypeCode (BT-3) не входит в допустимый список UNTDID 1001 для UBL CreditNote: {code}"
+            ));
+        }
+
+        // Peppol BIS Billing profiles 01/02 apply the narrower P0101 subset.
+        const PEPPOL_CREDIT_NOTE_CODES: &[&str] = &["381", "396", "81", "83", "532"];
+        if matches!(
+            profile,
+            ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+        ) && !PEPPOL_CREDIT_NOTE_CODES.contains(&code)
+        {
+            errors.push(format!(
+                "PEPPOL-EN16931-P0101: CreditNoteTypeCode {code} не разрешён для профиля Peppol BIS Billing 3.0"
+            ));
+        }
+    }
+}
+
+fn validate_invoice_type_code(root: Node, profile: &ProfileDetection, errors: &mut Vec<String>) {
+    let type_codes: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "InvoiceTypeCode"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .collect();
+
+    // UBL Invoice requires exactly one BT-3. The generic mandatory-field
+    // check reports the missing (zero) case; this catches duplicates.
+    if type_codes.len() > 1 {
+        errors
+            .push("BR-04: InvoiceTypeCode (BT-3) должен присутствовать ровно один раз".to_string());
+        return;
+    }
+
+    let Some(node) = type_codes.first() else {
+        return;
+    };
+    let code = node.text().unwrap_or_default().trim();
+
+    // Peppol BIS Billing 3.0 profiles 01 and 02 apply P0100.
+    const PEPPOL_INVOICE_CODES: &[&str] = &[
+        "71", "80", "82", "84", "102", "218", "219", "326", "331", "380", "382", "383", "384",
+        "386", "388", "389", "393", "395", "553", "575", "623", "780", "817", "870", "875", "876",
+        "877",
+    ];
+    if matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) && (code.chars().any(char::is_whitespace) || !PEPPOL_INVOICE_CODES.contains(&code))
+    {
+        errors.push(format!(
+            "PEPPOL-EN16931-P0100: InvoiceTypeCode {code} не разрешён для профиля Peppol BIS Billing 3.0"
+        ));
+    }
+}
+
+fn validate_profile_buyer_reference(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    match profile {
+        ProfileDetection::Detected(
+            ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension,
+        ) => {
+            if !has_text(root, &["BuyerReference"]) {
+                errors.push("BR-DE-15: отсутствует Buyer reference (BT-10)".to_string());
+            }
+        }
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3) => {
+            if !has_text(root, &["BuyerReference"]) && !has_text(root, &["OrderReference", "ID"]) {
+                errors.push(
+                    "PEPPOL-EN16931-R003: требуется BuyerReference (BT-10) или OrderReference/ID (BT-13)"
+                        .to_string(),
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+fn validate_billing_references(root: Node, errors: &mut Vec<String>) {
+    // BG-3 is optional (0..n). If a BillingReference is supplied, it must
+    // identify exactly one preceding invoice document (BR-55 / Peppol R166).
+    let billing_references: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "BillingReference"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    for (index, billing_reference) in billing_references.iter().enumerate() {
+        let invoice_references: Vec<Node> = billing_reference
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "InvoiceDocumentReference"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+
+        if invoice_references.len() != 1 {
+            errors.push(format!(
+                "BG-3: BillingReference #{} должен содержать ровно один InvoiceDocumentReference",
+                index + 1
+            ));
+            continue;
+        }
+
+        let invoice_reference = invoice_references[0];
+        let identifiers: Vec<Node> = invoice_reference
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "ID"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .collect();
+
+        if identifiers.len() != 1
+            || identifiers[0]
+                .text()
+                .is_none_or(|value| value.trim().is_empty())
+        {
+            errors.push(format!(
+                "BR-55: BillingReference #{} должен содержать ровно один непустой номер исходного документа (BT-25)",
+                index + 1
+            ));
+        }
+
+        let issue_dates = invoice_reference
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "IssueDate"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if issue_dates > 1 {
+            errors.push(format!(
+                "BT-26: IssueDate в BillingReference #{} не должен повторяться",
+                index + 1
+            ));
+        }
+    }
+}
+
 fn extract_tax_subtotals(total: Node) -> Vec<TaxSubtotalData> {
     total
         .children()
@@ -318,6 +628,531 @@ fn valid_decimal(value: &str) -> bool {
         && (!raw.is_empty())
 }
 
+fn validate_tax_category(
+    category_code: Option<&str>,
+    percent: Option<&str>,
+    tax_scheme: Option<&str>,
+    context: &str,
+    require_rate: bool,
+    errors: &mut Vec<String>,
+) {
+    let code_supported = match category_code {
+        Some(code) if matches!(code, "AE" | "E" | "S" | "Z" | "G" | "O" | "K" | "L" | "M") => true,
+        Some(code) => {
+            errors.push(format!("{context}: неподдерживаемая VAT-категория: {code}"));
+            false
+        }
+        None => {
+            errors.push(format!("{context}: отсутствует код VAT TaxCategory/ID"));
+            false
+        }
+    };
+
+    match tax_scheme {
+        Some("VAT") => {}
+        Some(value) => errors.push(format!(
+            "{context}: TaxScheme/ID должен быть VAT, получено: {value}"
+        )),
+        None => errors.push(format!("{context}: отсутствует TaxScheme/ID")),
+    }
+
+    let Some(rate) = percent else {
+        if code_supported && category_code != Some("O") && require_rate {
+            errors.push(format!(
+                "{context}: для VAT-категории {} отсутствует ставка Percent",
+                category_code.unwrap_or_default()
+            ));
+        }
+        return;
+    };
+
+    if category_code == Some("O") {
+        errors.push(format!(
+            "{context}: для VAT-категории O ставка Percent не допускается"
+        ));
+        return;
+    }
+
+    if !valid_decimal(rate) {
+        errors.push(format!(
+            "{context}: некорректная ставка VAT Percent: {rate}"
+        ));
+        return;
+    }
+
+    let unsigned = rate
+        .strip_prefix('-')
+        .or_else(|| rate.strip_prefix('+'))
+        .unwrap_or(rate);
+    let is_zero = unsigned
+        .chars()
+        .filter(|character| *character != '.')
+        .all(|c| c == '0');
+    let is_negative = rate.starts_with('-') && !is_zero;
+
+    if is_negative {
+        errors.push(format!(
+            "{context}: ставка VAT не может быть отрицательной: {rate}"
+        ));
+        return;
+    }
+
+    if !code_supported {
+        return;
+    }
+
+    match category_code.unwrap_or_default() {
+        "S" if is_zero => errors.push(format!(
+            "{context}: для VAT-категории S ставка должна быть больше нуля"
+        )),
+        "Z" | "E" | "AE" | "G" | "K" if !is_zero => errors.push(format!(
+            "{context}: для VAT-категории {} ставка должна быть равна нулю",
+            category_code.unwrap_or_default()
+        )),
+        _ => {}
+    }
+}
+
+fn validate_tax_category_node(
+    category: Node,
+    context: &str,
+    require_rate: bool,
+    errors: &mut Vec<String>,
+) {
+    validate_tax_category(
+        optional_text(category, &["ID"]).as_deref(),
+        optional_text(category, &["Percent"]).as_deref(),
+        optional_text(category, &["TaxScheme", "ID"]).as_deref(),
+        context,
+        require_rate,
+        errors,
+    );
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct VatKey {
+    category: String,
+    rate: Option<String>,
+}
+
+fn normalized_rate(rate: &str) -> Option<String> {
+    if !valid_decimal(rate) || rate.starts_with('-') {
+        return None;
+    }
+    let raw = rate.strip_prefix('+').unwrap_or(rate);
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.is_empty() {
+        Some(whole.to_string())
+    } else {
+        Some(format!("{whole}.{fraction}"))
+    }
+}
+
+fn vat_key(category: Option<&str>, rate: Option<&str>) -> Option<VatKey> {
+    let category = category?;
+    let rate = match category {
+        "O" | "AE" | "E" | "Z" | "G" | "K" => None,
+        "S" | "L" | "M" => Some(normalized_rate(rate?)?),
+        _ => return None,
+    };
+    Some(VatKey {
+        category: category.to_string(),
+        rate,
+    })
+}
+
+fn parse_decimal_scaled(value: &str) -> Option<(i128, i128)> {
+    let (negative, raw) = match value.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, value.strip_prefix('+').unwrap_or(value)),
+    };
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    if (whole.is_empty() && fraction.is_empty())
+        || fraction.len() > 9
+        || !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let scale = 10_i128.checked_pow(u32::try_from(fraction.len()).ok()?)?;
+    let digits = format!("{whole}{fraction}");
+    let magnitude = digits.parse::<i128>().ok()?;
+    let coefficient = if negative {
+        magnitude.checked_neg()?
+    } else {
+        magnitude
+    };
+    Some((coefficient, scale))
+}
+
+fn validate_line_net_amounts(
+    lines: &[Node],
+    line_quantity_name: &str,
+    line_label: &str,
+    errors: &mut Vec<String>,
+) {
+    for (index, line) in lines.iter().enumerate() {
+        let context = format!("{line_label} {}", index + 1);
+        let quantity = child(*line, line_quantity_name)
+            .and_then(|node| node.text())
+            .and_then(|value| parse_decimal_scaled(value.trim()));
+        let price = cents(*line, &["Price", "PriceAmount"]);
+        let base_quantity = match find_path(*line, &["Price", "BaseQuantity"]) {
+            Some(node) => node
+                .text()
+                .and_then(|value| parse_decimal_scaled(value.trim())),
+            None => Some((1_i128, 1_i128)),
+        };
+        let line_amount = cents(*line, &["LineExtensionAmount"]);
+
+        let (
+            Some((quantity_value, quantity_scale)),
+            Some(price_cents),
+            Some((base_value, base_scale)),
+            Some(line_cents),
+        ) = (quantity, price, base_quantity, line_amount)
+        else {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: невозможно проверить BT-131 — требуется корректное количество, PriceAmount, BaseQuantity и LineExtensionAmount"
+            ));
+            continue;
+        };
+
+        if base_value <= 0 {
+            errors.push(format!(
+                "PEPPOL-EN16931-R121: {context}: Price/BaseQuantity должен быть больше нуля"
+            ));
+            continue;
+        }
+
+        let mut line_adjustments = 0_i64;
+        let mut adjustments_valid = true;
+        for allowance in line.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AllowanceCharge"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let Some(amount) = child(allowance, "Amount").and_then(extract_money) else {
+                errors.push(format!(
+                    "PEPPOL-EN16931-R120: {context}: некорректная сумма line-level AllowanceCharge"
+                ));
+                adjustments_valid = false;
+                continue;
+            };
+            let signed_amount = match optional_text(allowance, &["ChargeIndicator"]).as_deref() {
+                Some("true") => amount.amount_cents,
+                Some("false") => match amount.amount_cents.checked_neg() {
+                    Some(value) => value,
+                    None => {
+                        adjustments_valid = false;
+                        errors.push(format!(
+                            "PEPPOL-EN16931-R120: {context}: переполнение при учёте скидки"
+                        ));
+                        continue;
+                    }
+                },
+                _ => {
+                    adjustments_valid = false;
+                    errors.push(format!(
+                        "PEPPOL-EN16931-R043: {context}: ChargeIndicator должен быть true или false"
+                    ));
+                    continue;
+                }
+            };
+            match line_adjustments.checked_add(signed_amount) {
+                Some(value) => line_adjustments = value,
+                None => {
+                    adjustments_valid = false;
+                    errors.push(format!(
+                        "PEPPOL-EN16931-R120: {context}: переполнение при суммировании скидок и начислений"
+                    ));
+                }
+            }
+        }
+        if !adjustments_valid {
+            continue;
+        }
+
+        // Compare rational values directly: no floating-point arithmetic or
+        // premature rounding. Peppol R120 permits a slack of EUR 0.02.
+        let Some(denominator) = quantity_scale.checked_mul(base_value) else {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение знаменателя"
+            ));
+            continue;
+        };
+        let Some(price_numerator) = quantity_value
+            .checked_mul(i128::from(price_cents))
+            .and_then(|value| value.checked_mul(base_scale))
+        else {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение расчёта цены"
+            ));
+            continue;
+        };
+        let Some(adjustment_numerator) = i128::from(line_adjustments).checked_mul(denominator)
+        else {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение скидок и начислений"
+            ));
+            continue;
+        };
+        let Some(expected_numerator) = price_numerator.checked_add(adjustment_numerator) else {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение итоговой суммы строки"
+            ));
+            continue;
+        };
+        let Some(actual_numerator) = i128::from(line_cents).checked_mul(denominator) else {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение фактической суммы строки"
+            ));
+            continue;
+        };
+        let Some(difference) = actual_numerator
+            .checked_sub(expected_numerator)
+            .and_then(i128::checked_abs)
+        else {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение при сравнении сумм"
+            ));
+            continue;
+        };
+        let Some(tolerance) = denominator.checked_mul(2) else {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: переполнение допуска округления"
+            ));
+            continue;
+        };
+        if difference > tolerance {
+            errors.push(format!(
+                "PEPPOL-EN16931-R120: {context}: LineExtensionAmount ({}) не соответствует количеству × цене / BaseQuantity с учётом скидок и начислений",
+                fmt(line_cents)
+            ));
+        }
+    }
+}
+
+fn rounded_vat_cents(taxable_cents: i64, rate: &str) -> Option<i64> {
+    if !valid_decimal(rate) || rate.starts_with('-') {
+        return None;
+    }
+    let raw = rate.strip_prefix('+').unwrap_or(rate);
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    let digits = format!("{}{}", if whole.is_empty() { "0" } else { whole }, fraction);
+    let coefficient = digits.parse::<i128>().ok()?;
+    let scale = 10_i128.checked_pow(u32::try_from(fraction.len()).ok()?)?;
+    let denominator = 100_i128.checked_mul(scale)?;
+    let numerator = i128::from(taxable_cents).checked_mul(coefficient)?;
+    let magnitude = numerator.checked_abs()?;
+    let quotient = magnitude / denominator;
+    let remainder = magnitude % denominator;
+    let rounded = if remainder.checked_mul(2)? >= denominator {
+        quotient.checked_add(1)?
+    } else {
+        quotient
+    };
+    let signed = if numerator < 0 {
+        rounded.checked_neg()?
+    } else {
+        rounded
+    };
+    i64::try_from(signed).ok()
+}
+
+fn add_vat_group(groups: &mut Vec<(VatKey, i64)>, key: VatKey, amount: i64) -> bool {
+    if let Some((_, total)) = groups.iter_mut().find(|(existing, _)| *existing == key) {
+        if let Some(sum) = total.checked_add(amount) {
+            *total = sum;
+            true
+        } else {
+            false
+        }
+    } else {
+        groups.push((key, amount));
+        true
+    }
+}
+
+fn validate_vat_breakdowns(
+    root: Node,
+    lines: &[Node],
+    totals: &[TaxTotalData],
+    document_currency: Option<&str>,
+    errors: &mut Vec<String>,
+) {
+    let mut expected_groups: Vec<(VatKey, i64)> = Vec::new();
+
+    for (index, line) in lines.iter().enumerate() {
+        let amount = cents(*line, &["LineExtensionAmount"]);
+        let category = child(*line, "Item").and_then(|item| child(item, "ClassifiedTaxCategory"));
+        if let (Some(amount), Some(category)) = (amount, category) {
+            let key = vat_key(
+                optional_text(category, &["ID"]).as_deref(),
+                optional_text(category, &["Percent"]).as_deref(),
+            );
+            if let Some(key) = key {
+                if !add_vat_group(&mut expected_groups, key, amount) {
+                    errors.push(format!(
+                        "InvoiceLine {}: переполнение при группировке налоговой базы",
+                        index + 1
+                    ));
+                }
+            }
+        }
+    }
+
+    // Line-level allowances/charges are already included in LineExtensionAmount.
+    // Only document-level allowances/charges adjust the VAT breakdown base here.
+    for (index, allowance) in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AllowanceCharge"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        let Some(amount) = child(allowance, "Amount").and_then(extract_money) else {
+            continue;
+        };
+        let Some(category) = child(allowance, "TaxCategory") else {
+            continue;
+        };
+        let Some(key) = vat_key(
+            optional_text(category, &["ID"]).as_deref(),
+            optional_text(category, &["Percent"]).as_deref(),
+        ) else {
+            continue;
+        };
+        let is_charge = match optional_text(allowance, &["ChargeIndicator"]).as_deref() {
+            Some("true") => true,
+            Some("false") => false,
+            _ => continue,
+        };
+        let signed_amount = if is_charge {
+            amount.amount_cents
+        } else {
+            match amount.amount_cents.checked_neg() {
+                Some(value) => value,
+                None => {
+                    errors.push(format!(
+                        "Document AllowanceCharge {}: переполнение при учёте скидки",
+                        index + 1
+                    ));
+                    continue;
+                }
+            }
+        };
+        if !add_vat_group(&mut expected_groups, key, signed_amount) {
+            errors.push(format!(
+                "Document AllowanceCharge {}: переполнение при группировке налоговой базы",
+                index + 1
+            ));
+        }
+    }
+
+    let mut actual_groups: Vec<(VatKey, i64)> = Vec::new();
+    for (total_index, total) in totals.iter().enumerate() {
+        let is_document_currency = total
+            .tax_amount
+            .as_ref()
+            .and_then(|amount| amount.currency.as_deref())
+            == document_currency;
+        if !is_document_currency {
+            continue;
+        }
+        for (subtotal_index, subtotal) in total.subtotals.iter().enumerate() {
+            let context = format!(
+                "TaxTotal {}, TaxSubtotal {}",
+                total_index + 1,
+                subtotal_index + 1
+            );
+            let Some(key) = vat_key(
+                subtotal.category_code.as_deref(),
+                subtotal.percent.as_deref(),
+            ) else {
+                continue;
+            };
+            let Some(taxable) = subtotal.taxable_amount.as_ref() else {
+                continue;
+            };
+            if taxable.currency.as_deref() != document_currency {
+                continue;
+            }
+            if actual_groups
+                .iter()
+                .any(|(actual_key, _)| actual_key == &key)
+            {
+                errors.push(format!(
+                    "{context}: повторяется VAT breakdown для категории {} со ставкой {:?}",
+                    key.category, key.rate
+                ));
+            }
+            if !add_vat_group(&mut actual_groups, key.clone(), taxable.amount_cents) {
+                errors.push(format!(
+                    "{context}: переполнение при суммировании TaxableAmount"
+                ));
+            }
+            let expected_tax = match key.rate.as_deref() {
+                Some(rate) => rounded_vat_cents(taxable.amount_cents, rate),
+                None => Some(0),
+            };
+            if let (Some(expected), Some(actual)) = (expected_tax, subtotal.tax_amount.as_ref()) {
+                if actual.currency.as_deref() == document_currency
+                    && actual.amount_cents != expected
+                {
+                    errors.push(format!(
+                        "{context}: TaxAmount ({}) не соответствует расчёту VAT ({}) для базы {}",
+                        fmt(actual.amount_cents),
+                        fmt(expected),
+                        fmt(taxable.amount_cents)
+                    ));
+                }
+            } else if expected_tax.is_none() {
+                errors.push(format!("{context}: не удалось безопасно рассчитать VAT"));
+            }
+        }
+    }
+
+    for (key, expected_base) in &expected_groups {
+        match actual_groups.iter().find(|(actual_key, _)| actual_key == key) {
+            Some((_, actual_base)) if actual_base == expected_base => {}
+            Some((_, actual_base)) => errors.push(format!(
+                "VAT breakdown {} {:?}: TaxableAmount ({}) не совпадает с рассчитанной налоговой базой ({})",
+                key.category,
+                key.rate,
+                fmt(*actual_base),
+                fmt(*expected_base)
+            )),
+            None => errors.push(format!(
+                "Отсутствует VAT breakdown для категории {} со ставкой {:?}",
+                key.category,
+                key.rate
+            )),
+        }
+    }
+
+    for (key, actual_base) in &actual_groups {
+        if !expected_groups
+            .iter()
+            .any(|(expected_key, _)| expected_key == key)
+        {
+            errors.push(format!(
+                "Лишний VAT breakdown для категории {} со ставкой {:?} и базой {}",
+                key.category,
+                key.rate,
+                fmt(*actual_base)
+            ));
+        }
+    }
+}
+
 fn document_tax_amount(
     totals: &[TaxTotalData],
     document_currency: Option<&str>,
@@ -351,24 +1186,442 @@ fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
     }
 }
 
-pub fn validate(text: &str) -> Result<Vec<String>, String> {
-    let doc = Document::parse(text).map_err(|e| format!("Это не корректный XML: {e}"))?;
-    let root = doc.root_element();
-    if root.tag_name().name() != "Invoice" || root.tag_name().namespace() != Some(INVOICE_NS) {
-        return Ok(vec![
-            "Корневой элемент должен быть Invoice в пространстве имён UBL Invoice-2".to_string(),
-        ]);
+fn validate_xrechnung_extension_fields(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+    ) {
+        return;
     }
 
+    // BR-DEX-10..12: every Third Party Payment group requires type, amount and description.
+    for (index, payment) in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PrepaidPayment"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        let context = format!("Third Party Payment {}", index + 1);
+        if !has_text(payment, &["ID"]) {
+            errors.push(format!(
+                "BR-DEX-10: {context} требует Third party payment type (BT-DEX-001 / cbc:ID)"
+            ));
+        }
+        if !has_text(payment, &["PaidAmount"]) {
+            errors.push(format!(
+                "BR-DEX-11: {context} требует Third party payment amount (BT-DEX-002 / cbc:PaidAmount)"
+            ));
+        }
+        if !has_text(payment, &["InstructionID"]) {
+            errors.push(format!(
+                "BR-DEX-12: {context} требует Third party payment description (BT-DEX-003 / cbc:InstructionID)"
+            ));
+        }
+        // BR-DEX-13 is also enforced by parse_cents: amounts with >2 decimal places are invalid.
+        // BR-DEX-14 is enforced by validate_currency_attributes against BT-5.
+    }
+
+    // BR-DEX-03: every SubInvoiceLine must contain exactly one VAT information group.
+    for (index, sub_line) in root
+        .descendants()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "SubInvoiceLine"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        let context = format!("SubInvoiceLine {} (BG-DEX-01)", index + 1);
+        let item = child(sub_line, "Item");
+        let categories: Vec<Node> = item
+            .into_iter()
+            .flat_map(|item| item.children())
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "ClassifiedTaxCategory"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+
+        if categories.len() != 1 {
+            errors.push(format!(
+                "BR-DEX-03: {context} должен содержать ровно один Item/ClassifiedTaxCategory (BG-DEX-06); найдено: {}",
+                categories.len()
+            ));
+        } else {
+            validate_tax_category_node(categories[0], &context, true, errors);
+        }
+    }
+}
+
+fn validate_xrechnung_conditional_fields(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(
+            ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension
+        )
+    ) {
+        return;
+    }
+
+    // BR-DE-10 / BR-DE-11: city and post code are required when a delivery address is supplied.
+    let deliveries: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "Delivery"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+    for (index, delivery) in deliveries.iter().enumerate() {
+        let address = find_path(*delivery, &["DeliveryLocation", "Address"]);
+        if let Some(address) = address {
+            if !has_text(address, &["CityName"]) {
+                errors.push(format!(
+                    "BR-DE-10: Delivery {} содержит адрес без Deliver to city (BT-77)",
+                    index + 1
+                ));
+            }
+            if !has_text(address, &["PostalZone"]) {
+                errors.push(format!(
+                    "BR-DE-11: Delivery {} содержит адрес без Deliver to post code (BT-78)",
+                    index + 1
+                ));
+            }
+        }
+    }
+
+    // BR-DE-23..25: payment means code controls which payment group is allowed/required.
+    let payment_instructions: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PaymentMeans"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    for (index, means) in payment_instructions.iter().enumerate() {
+        let context = format!("PaymentMeans {}", index + 1);
+        let code = optional_text(*means, &["PaymentMeansCode"]);
+        let has_transfer = child(*means, "PayeeFinancialAccount").is_some();
+        let has_card = child(*means, "CardAccount").is_some();
+        let has_direct_debit = child(*means, "PaymentMandate").is_some();
+
+        match code.as_deref() {
+            Some("30" | "58") => {
+                if !has_transfer {
+                    errors.push(format!(
+                        "BR-DE-23-a: {context} с кодом {} требует CreditTransfer (BG-17 / PayeeFinancialAccount)",
+                        code.as_deref().unwrap_or_default()
+                    ));
+                }
+                if has_card || has_direct_debit {
+                    errors.push(format!(
+                        "BR-DE-23-b: {context} с кодом {} не должен содержать PaymentCard (BG-18) или DirectDebit (BG-19)",
+                        code.as_deref().unwrap_or_default()
+                    ));
+                }
+            }
+            Some("48" | "54" | "55") => {
+                if !has_card {
+                    errors.push(format!(
+                        "BR-DE-24-a: {context} с кодом {} требует PaymentCardInformation (BG-18 / CardAccount)",
+                        code.as_deref().unwrap_or_default()
+                    ));
+                }
+                if has_transfer || has_direct_debit {
+                    errors.push(format!(
+                        "BR-DE-24-b: {context} с кодом {} не должен содержать CreditTransfer (BG-17) или DirectDebit (BG-19)",
+                        code.as_deref().unwrap_or_default()
+                    ));
+                }
+            }
+            Some("59") => {
+                if !has_direct_debit {
+                    errors.push(format!(
+                        "BR-DE-25-a: {context} с кодом 59 требует DirectDebit (BG-19 / PaymentMandate)"
+                    ));
+                }
+                if has_transfer || has_card {
+                    errors.push(format!(
+                        "BR-DE-25-b: {context} с кодом 59 не должен содержать CreditTransfer (BG-17) или PaymentCard (BG-18)"
+                    ));
+                }
+                if has_direct_debit {
+                    // BR-DE-30: creditor identifier (BT-90) is a PartyIdentification with schemeID=SEPA.
+                    let seller_has_creditor_id = find_path(
+                        root,
+                        &["AccountingSupplierParty", "Party", "PartyIdentification"],
+                    )
+                    .is_some_and(|party_id| {
+                        child(party_id, "ID").is_some_and(|id| {
+                            id.attribute("schemeID") == Some("SEPA")
+                                && id.text().is_some_and(|value| !value.trim().is_empty())
+                        })
+                    });
+                    let payee_has_creditor_id =
+                        find_path(root, &["PayeeParty", "PartyIdentification"]).is_some_and(
+                            |party_id| {
+                                child(party_id, "ID").is_some_and(|id| {
+                                    id.attribute("schemeID") == Some("SEPA")
+                                        && id.text().is_some_and(|value| !value.trim().is_empty())
+                                })
+                            },
+                        );
+                    if !seller_has_creditor_id && !payee_has_creditor_id {
+                        errors.push(
+                            "BR-DE-30: при DirectDebit (BG-19) требуется Bank assigned creditor identifier (BT-90) с schemeID=SEPA у продавца или получателя платежа".to_string(),
+                        );
+                    }
+
+                    // BR-DE-31: debited account identifier (BT-91).
+                    if !has_text(*means, &["PaymentMandate", "PayerFinancialAccount", "ID"]) {
+                        errors.push(
+                            "BR-DE-31: при DirectDebit (BG-19) требуется Debited account identifier (BT-91)".to_string(),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn validate_xrechnung_mandatory_fields(
+    root: Node,
+    lines: &[Node],
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(
+            ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension
+        )
+    ) {
+        return;
+    }
+
+    // BR-DE-3 / BR-DE-4: seller postal address.
+    if !has_text(
+        root,
+        &[
+            "AccountingSupplierParty",
+            "Party",
+            "PostalAddress",
+            "CityName",
+        ],
+    ) {
+        errors.push("BR-DE-3: fehlt Seller city (BT-37)".to_string());
+    }
+    if !has_text(
+        root,
+        &[
+            "AccountingSupplierParty",
+            "Party",
+            "PostalAddress",
+            "PostalZone",
+        ],
+    ) {
+        errors.push("BR-DE-4: fehlt Seller post code (BT-38)".to_string());
+    }
+
+    // BR-DE-2 / BR-DE-5..7: seller contact group and its three required fields.
+    let seller_contact = find_path(root, &["AccountingSupplierParty", "Party", "Contact"]);
+    if seller_contact.is_none() {
+        errors.push("BR-DE-2: fehlt Seller Contact (BG-6)".to_string());
+    }
+    if !seller_contact.is_some_and(|contact| has_text(contact, &["Name"])) {
+        errors.push("BR-DE-5: fehlt Seller contact point (BT-41)".to_string());
+    }
+    if !seller_contact.is_some_and(|contact| has_text(contact, &["Telephone"])) {
+        errors.push("BR-DE-6: fehlt Seller contact telephone number (BT-42)".to_string());
+    }
+    if !seller_contact.is_some_and(|contact| has_text(contact, &["ElectronicMail"])) {
+        errors.push("BR-DE-7: fehlt Seller contact email address (BT-43)".to_string());
+    }
+
+    // BR-DE-8 / BR-DE-9: buyer postal address.
+    if !has_text(
+        root,
+        &[
+            "AccountingCustomerParty",
+            "Party",
+            "PostalAddress",
+            "CityName",
+        ],
+    ) {
+        errors.push("BR-DE-8: fehlt Buyer city (BT-52)".to_string());
+    }
+    if !has_text(
+        root,
+        &[
+            "AccountingCustomerParty",
+            "Party",
+            "PostalAddress",
+            "PostalZone",
+        ],
+    ) {
+        errors.push("BR-DE-9: fehlt Buyer post code (BT-53)".to_string());
+    }
+
+    // BR-DE-1: the payment instructions group must be present and identify a means.
+    let payment_means = child(root, "PaymentMeans");
+    if !payment_means.is_some_and(|means| has_text(means, &["PaymentMeansCode"])) {
+        errors.push(
+            "BR-DE-1: fehlt Payment Instructions (BG-16) / PaymentMeansCode (BT-81)".to_string(),
+        );
+    }
+
+    // BR-DE-16: a seller tax identifier or a tax representative is required
+    // when one of the specified VAT categories is used on a line or document allowance/charge.
+    const TAX_ID_REQUIRED_CATEGORIES: &[&str] = &["S", "Z", "E", "AE", "K", "G", "L", "M"];
+    let line_uses_category = lines.iter().any(|line| {
+        find_path(*line, &["Item", "ClassifiedTaxCategory", "ID"])
+            .and_then(|node| node.text())
+            .map(str::trim)
+            .is_some_and(|code| TAX_ID_REQUIRED_CATEGORIES.contains(&code))
+    });
+    let document_allowance_uses_category = root.children().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "AllowanceCharge"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && find_path(node, &["TaxCategory", "ID"])
+                .and_then(|id| id.text())
+                .map(str::trim)
+                .is_some_and(|code| TAX_ID_REQUIRED_CATEGORIES.contains(&code))
+    });
+    if line_uses_category || document_allowance_uses_category {
+        let seller_has_tax_id = find_path(
+            root,
+            &[
+                "AccountingSupplierParty",
+                "Party",
+                "PartyTaxScheme",
+                "CompanyID",
+            ],
+        )
+        .and_then(|node| node.text())
+        .is_some_and(|value| !value.trim().is_empty());
+        let has_tax_representative = child(root, "TaxRepresentativeParty").is_some();
+        if !seller_has_tax_id && !has_tax_representative {
+            errors.push(
+                "BR-DE-16: требуется Seller VAT identifier (BT-31), Seller tax registration identifier (BT-32) или TaxRepresentativeParty (BG-11)".to_string(),
+            );
+        }
+    }
+}
+
+/// Validates a UBL Invoice or CreditNote and returns blocking findings only.
+///
+/// This compatibility API returns `Ok(Vec::new())` for documents without
+/// blocking findings, including documents that would have warnings in the
+/// detailed report. Malformed XML is returned as `Err`.
+pub fn validate(text: &str) -> Result<Vec<String>, String> {
+    let document = parse_document(text)?;
+    Ok(validate_document(document.root_element()))
+}
+
+fn validate_document(root: Node) -> Vec<String> {
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        let message = match root.tag_name().name() {
+            "Invoice" => "Корневой элемент должен быть Invoice в пространстве имён UBL Invoice-2",
+            "CreditNote" => {
+                "Корневой элемент должен быть CreditNote в пространстве имён UBL CreditNote-2"
+            }
+            _ => {
+                "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)"
+            }
+        };
+        return vec![message.to_string()];
+    }
+    let line_element = if is_credit_note {
+        "CreditNoteLine"
+    } else {
+        "InvoiceLine"
+    };
+    let type_code_element = if is_credit_note {
+        "CreditNoteTypeCode"
+    } else {
+        "InvoiceTypeCode"
+    };
+    let line_label = if is_credit_note {
+        "CreditNoteLine"
+    } else {
+        "InvoiceLine"
+    };
+
     let mut errors: Vec<String> = Vec::new();
+
+    let customization_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CustomizationID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+    let profile_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "ProfileID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+
+    let customization_id = optional_text(root, &["CustomizationID"]);
+    let profile_id = optional_text(root, &["ProfileID"]);
+    let profile = if customization_id_count > 1 {
+        ProfileDetection::DuplicateCustomizationId
+    } else if profile_id_count > 1 {
+        ProfileDetection::DuplicateProfileId
+    } else {
+        detect_profile(customization_id.as_deref(), profile_id.as_deref())
+    };
+    match &profile {
+        ProfileDetection::Detected(_) => {}
+        ProfileDetection::MissingCustomizationId => errors
+            .push("Не хватает идентификатора спецификации CustomizationID (BT-24)".to_string()),
+        ProfileDetection::MissingProfileId => {
+            errors.push("Не хватает идентификатора бизнес-процесса ProfileID (BT-23)".to_string())
+        }
+        ProfileDetection::UnsupportedCustomizationId(value) => {
+            errors.push(format!("Неподдерживаемый CustomizationID (BT-24): {value}"))
+        }
+        ProfileDetection::DuplicateCustomizationId => {
+            errors.push("CustomizationID (BT-24) не должен повторяться".to_string())
+        }
+        ProfileDetection::DuplicateProfileId => {
+            errors.push("ProfileID (BT-23) не должен повторяться".to_string())
+        }
+        ProfileDetection::MismatchedIdentifiers => errors.push(
+            "CustomizationID и ProfileID не образуют поддерживаемую комбинацию профиля".to_string(),
+        ),
+    }
 
     // 1. Обязательные поля
     let checks: Vec<(&str, Vec<&str>)> = vec![
         ("Номер счёта (BT-1)", vec!["ID"]),
         ("Дата выставления (BT-2)", vec!["IssueDate"]),
-        ("Код типа счёта (BT-3)", vec!["InvoiceTypeCode"]),
+        ("Код типа документа (BT-3)", vec![type_code_element]),
         ("Валюта (BT-5)", vec!["DocumentCurrencyCode"]),
-        ("Ссылка покупателя (BT-10)", vec!["BuyerReference"]),
         (
             "Название продавца (BT-27)",
             vec![
@@ -393,18 +1646,44 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             errors.push(format!("Не хватает: {label}"));
         }
     }
+    if is_credit_note {
+        validate_credit_note_type_code(root, &profile, &mut errors);
+    } else {
+        validate_invoice_type_code(root, &profile, &mut errors);
+    }
+    validate_profile_buyer_reference(root, &profile, &mut errors);
+    validate_billing_references(root, &mut errors);
 
-    // 2. Строки счёта
+    // 2. Document lines (InvoiceLine or CreditNoteLine).
     let lines: Vec<Node> = root
         .children()
         .filter(|n| {
             n.is_element()
-                && n.tag_name().name() == "InvoiceLine"
+                && n.tag_name().name() == line_element
                 && n.tag_name().namespace() == Some(CAC_NS)
         })
         .collect();
     if lines.is_empty() {
-        errors.push("Не хватает: хотя бы одной строки счёта (InvoiceLine)".to_string());
+        if is_credit_note {
+            errors.push("Не хватает: хотя бы одной строки документа (CreditNoteLine)".to_string());
+        } else {
+            errors.push("Не хватает: хотя бы одной строки счёта (InvoiceLine)".to_string());
+        }
+    }
+    if is_credit_note
+        && matches!(
+            profile,
+            ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+        )
+    {
+        errors.push(
+            "XRechnung Extension 3.0 не поддерживает UBL CreditNote; используйте профиль XRechnung Standard".to_string(),
+        );
+    }
+    validate_xrechnung_mandatory_fields(root, &lines, &profile, &mut errors);
+    validate_xrechnung_conditional_fields(root, &profile, &mut errors);
+    if !is_credit_note {
+        validate_xrechnung_extension_fields(root, &profile, &mut errors);
     }
     let mut lines_sum: i64 = 0;
     let mut lines_ok = !lines.is_empty();
@@ -474,29 +1753,17 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                     subtotal_amounts_valid = false;
                 }
             }
-            if subtotal.category_code.is_none() {
-                errors.push(format!(
-                    "TaxTotal {}, TaxSubtotal {}: отсутствует код TaxCategory/ID",
-                    i + 1,
-                    j + 1
-                ));
-            }
-            if subtotal.tax_scheme.is_none() {
-                errors.push(format!(
-                    "TaxTotal {}, TaxSubtotal {}: отсутствует TaxCategory/TaxScheme/ID",
-                    i + 1,
-                    j + 1
-                ));
-            }
-            if let Some(percent) = subtotal.percent.as_deref() {
-                if !valid_decimal(percent) {
-                    errors.push(format!(
-                        "TaxTotal {}, TaxSubtotal {}: некорректная ставка TaxCategory/Percent",
-                        i + 1,
-                        j + 1
-                    ));
-                }
-            }
+            let context = format!("TaxTotal {}, TaxSubtotal {}", i + 1, j + 1);
+            let subtotal_rate_required =
+                matches!(subtotal.category_code.as_deref(), Some("S" | "L" | "M"));
+            validate_tax_category(
+                subtotal.category_code.as_deref(),
+                subtotal.percent.as_deref(),
+                subtotal.tax_scheme.as_deref(),
+                &context,
+                subtotal_rate_required,
+                &mut errors,
+            );
         }
 
         // Не сравниваем суммы, пока валюты не совпадают. Полная диагностика
@@ -527,6 +1794,74 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             }
         }
     }
+    // PEPPOL-EN16931-R120 is fatal for the Peppol BIS profile. KoSIT
+    // reports it as non-blocking under the XRechnung scenario, so do not
+    // convert that informational finding into a fatal validation error.
+    // The document type selects the quantity element; amount signs are kept.
+    if matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        validate_line_net_amounts(
+            &lines,
+            if is_credit_note {
+                "CreditedQuantity"
+            } else {
+                "InvoicedQuantity"
+            },
+            line_label,
+            &mut errors,
+        );
+    }
+
+    // VAT category checks on invoice lines (BT-151 / BT-152).
+    for (i, line) in lines.iter().enumerate() {
+        if let Some(item) = child(*line, "Item") {
+            if let Some(category) = child(item, "ClassifiedTaxCategory") {
+                validate_tax_category_node(
+                    category,
+                    &format!("{line_label} {} ClassifiedTaxCategory", i + 1),
+                    true,
+                    &mut errors,
+                );
+            } else {
+                errors.push(format!(
+                    "{line_label} {}: отсутствует Item/ClassifiedTaxCategory",
+                    i + 1
+                ));
+            }
+        } else {
+            errors.push(format!("{line_label} {}: отсутствует Item", i + 1));
+        }
+    }
+
+    // VAT category checks on document-level allowances and charges (BT-95/96, BT-102/103).
+    for (i, allowance_charge) in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AllowanceCharge"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        if let Some(category) = child(allowance_charge, "TaxCategory") {
+            validate_tax_category_node(
+                category,
+                &format!("Document AllowanceCharge {} TaxCategory", i + 1),
+                true,
+                &mut errors,
+            );
+        } else {
+            errors.push(format!(
+                "Document AllowanceCharge {}: отсутствует TaxCategory",
+                i + 1
+            ));
+        }
+    }
+
+    // Line-level allowances/charges inherit the VAT category of their invoice line.
+
     let document_currency = find_path(root, &["DocumentCurrencyCode"])
         .and_then(|n| n.text())
         .map(str::trim);
@@ -540,6 +1875,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     }
     let tax_currency = tax_currency.filter(|value| !value.is_empty());
     validate_currency_attributes(root, document_currency, tax_currency, &mut errors);
+    validate_vat_breakdowns(root, &lines, &tax_totals, document_currency, &mut errors);
     let tax = match document_tax_amount(&tax_totals, document_currency) {
         Ok(amount) => amount,
         Err(message) => {
@@ -579,10 +1915,11 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let charge = charge_result.ok().flatten().unwrap_or(0);
     let prepaid = prepaid_result.ok().flatten().unwrap_or(0);
     let rounding = rounding_result.ok().flatten().unwrap_or(0);
-    let is_extension = find_path(root, &["CustomizationID"])
-        .and_then(|n| n.text())
-        .map(|t| t.contains("extension"))
-        .unwrap_or(false);
+    let is_extension = !is_credit_note
+        && matches!(
+            profile,
+            ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+        );
     let mut third_party: i64 = 0;
     let mut third_party_ok = true;
     if is_extension {
@@ -699,15 +2036,199 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         }
     }
 
-    Ok(errors)
+    errors
+}
+fn extract_rule_code(message: &str) -> Option<String> {
+    let candidate = message.split(':').next()?.trim();
+    if candidate.starts_with("BR-") || candidate.starts_with("PEPPOL-") {
+        Some(candidate.to_string())
+    } else if candidate.starts_with('R')
+        && candidate.len() > 1
+        && candidate[1..].bytes().all(|byte| byte.is_ascii_digit())
+    {
+        Some(candidate.to_string())
+    } else {
+        None
+    }
 }
 
+fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
+    let mut warnings = Vec::new();
+    let customization_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CustomizationID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+    let profile_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "ProfileID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+    if customization_id_count != 1 || profile_id_count != 1 {
+        return warnings;
+    }
+
+    let customization_id = optional_text(root, &["CustomizationID"]);
+    let profile_id = optional_text(root, &["ProfileID"]);
+    let profile = detect_profile(customization_id.as_deref(), profile_id.as_deref());
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    if !is_invoice {
+        return warnings;
+    }
+
+    if matches!(
+        profile,
+        ProfileDetection::Detected(
+            ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension
+        )
+    ) {
+        let type_code = optional_text(root, &["InvoiceTypeCode"]);
+        let has_preceding_reference = root.children().any(|node| {
+            node.is_element()
+                && node.tag_name().name() == "BillingReference"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        });
+        if type_code.as_deref() == Some("384") && !has_preceding_reference {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("BR-DE-26".to_string()),
+                message: "InvoiceTypeCode 384 (Corrected invoice): рекомендуется указать исходный документ в BillingReference (BG-3)".to_string(),
+            });
+        }
+    }
+
+    if matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+    ) {
+        // BR-DEX-02 is a SHOULD rule: compare each parent line only with
+        // its direct SubInvoiceLine children, never with all descendants.
+        for parent_line in root.descendants().filter(|node| {
+            node.is_element()
+                && matches!(node.tag_name().name(), "InvoiceLine" | "SubInvoiceLine")
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let children: Vec<Node> = parent_line
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "SubInvoiceLine"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .collect();
+            if children.is_empty() {
+                continue;
+            }
+
+            let Some(parent_amount) = child(parent_line, "LineExtensionAmount")
+                .and_then(|node| node.text())
+                .and_then(|value| parse_cents(value.trim()))
+            else {
+                continue;
+            };
+
+            let mut child_sum = 0_i64;
+            let mut amounts_valid = true;
+            for child_line in children {
+                let Some(amount) = child(child_line, "LineExtensionAmount")
+                    .and_then(|node| node.text())
+                    .and_then(|value| parse_cents(value.trim()))
+                else {
+                    amounts_valid = false;
+                    break;
+                };
+                let Some(sum) = child_sum.checked_add(amount) else {
+                    amounts_valid = false;
+                    break;
+                };
+                child_sum = sum;
+            }
+
+            if amounts_valid && parent_amount != child_sum {
+                let identifier = optional_text(parent_line, &["ID"])
+                    .map(|value| format!(" (ID {value})"))
+                    .unwrap_or_default();
+                warnings.push(ValidationIssue {
+                    severity: ValidationSeverity::Warning,
+                    code: Some("BR-DEX-02".to_string()),
+                    message: format!(
+                        "Сумма LineExtensionAmount родительской строки{identifier} ({}) не равна сумме непосредственных SubInvoiceLine ({})",
+                        fmt(parent_amount),
+                        fmt(child_sum)
+                    ),
+                });
+            }
+        }
+    }
+
+    warnings
+}
+
+/// Performs validation and returns blocking errors separately from warnings.
+///
+/// The legacy validate API remains unchanged and returns only blocking
+/// findings as strings. Use this API when callers need severity and rule IDs.
+/// Validates a UBL Invoice or CreditNote and returns structured findings.
+///
+/// Document validation errors and warnings are returned in `Ok(report)`;
+/// only XML parsing failures are returned as `Err`. Warnings do not make
+/// [`ValidationReport::is_valid`] return `false`.
+pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
+    let document = parse_document(text)?;
+    let root = document.root_element();
+    let errors = validate_document(root);
+
+    let mut issues: Vec<ValidationIssue> = errors
+        .into_iter()
+        .map(|message| ValidationIssue {
+            severity: ValidationSeverity::Error,
+            code: extract_rule_code(&message),
+            message,
+        })
+        .collect();
+    issues.extend(collect_xrechnung_warnings(root));
+
+    Ok(ValidationReport { issues })
+}
+
+/// WebAssembly-friendly text interface for detailed validation.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn validate_js(text: &str) -> String {
-    match validate(text) {
-        Err(e) => format!("Ошибка: {e}"),
-        Ok(errors) if errors.is_empty() => "OK: поля и суммы в порядке".to_string(),
-        Ok(errors) => format!("{}\nОшибок: {}", errors.join("\n"), errors.len()),
+    match validate_detailed(text) {
+        Err(error) => format!("Ошибка: {error}"),
+        Ok(report) if report.issues.is_empty() => "OK: поля и суммы в порядке".to_string(),
+        Ok(report) => {
+            let mut lines: Vec<String> = report
+                .issues
+                .iter()
+                .map(|issue| {
+                    let severity = match issue.severity {
+                        ValidationSeverity::Error => "ОШИБКА",
+                        ValidationSeverity::Warning => "ПРЕДУПРЕЖДЕНИЕ",
+                    };
+                    let code = issue
+                        .code
+                        .as_deref()
+                        .map(|code| format!("[{code}] "))
+                        .unwrap_or_default();
+                    format!("{severity}: {code}{}", issue.message)
+                })
+                .collect();
+            lines.push(format!(
+                "Ошибок: {}; предупреждений: {}",
+                report.error_count(),
+                report.warning_count()
+            ));
+            lines.join("\n")
+        }
     }
 }
 
@@ -718,8 +2239,220 @@ mod tests {
     const VALID: &str = include_str!("../test.xml");
 
     #[test]
+    fn parser_rejects_input_over_the_size_limit_in_all_apis() {
+        let oversized = format!("<root>{}</root>", " ".repeat(MAX_XML_SIZE_BYTES));
+
+        let legacy_error = validate(&oversized).unwrap_err();
+        assert!(legacy_error.contains("допустимый предел"));
+
+        let detailed_error = validate_detailed(&oversized).unwrap_err();
+        assert!(detailed_error.contains("допустимый предел"));
+
+        let wasm_output = validate_js(&oversized);
+        assert!(wasm_output.contains("допустимый предел"));
+    }
+
+    #[test]
+    fn parser_rejects_documents_over_the_node_limit() {
+        let mut xml = String::from("<root>");
+        for _ in 0..MAX_XML_NODES {
+            xml.push_str("<n/>");
+        }
+        xml.push_str("</root>");
+
+        assert!(parse_document(&xml).is_err());
+    }
+
+    #[test]
+    fn parser_handles_deeply_nested_elements() {
+        let depth = 20_000;
+        let xml = format!("{}{}", "<n>".repeat(depth), "</n>".repeat(depth));
+
+        assert!(parse_document(&xml).is_ok());
+    }
+
+    #[test]
+    fn parser_rejects_doctype_and_external_entities() {
+        let xml =
+            r#"<!DOCTYPE root [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><root>&xxe;</root>"#;
+
+        let error = validate(xml).unwrap_err();
+        assert!(error.contains("DTD") || error.contains("DOCTYPE"));
+    }
+
+    #[test]
     fn valid_invoice_passes() {
         assert!(validate(VALID).unwrap().is_empty());
+    }
+
+    #[test]
+    fn peppol_invoice_type_code_must_match_p0100() {
+        let xml = VALID
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+                "<cbc:InvoiceTypeCode>261</cbc:InvoiceTypeCode>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("P0100")));
+    }
+
+    #[test]
+    fn peppol_invoice_type_code_380_is_allowed() {
+        let xml = VALID.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn duplicate_invoice_type_code_is_rejected() {
+        let xml = VALID.replace(
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode><cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("BR-04") && error.contains("ровно один раз"))
+        );
+    }
+
+    #[test]
+    fn detailed_report_public_counts_and_iterators_match_issue_severities() {
+        let report = ValidationReport {
+            issues: vec![
+                ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: Some("BR-TEST-1".to_string()),
+                    message: "blocking".to_string(),
+                },
+                ValidationIssue {
+                    severity: ValidationSeverity::Warning,
+                    code: None,
+                    message: "non-blocking".to_string(),
+                },
+                ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: None,
+                    message: "another blocking".to_string(),
+                },
+            ],
+        };
+
+        assert!(!report.is_valid());
+        assert_eq!(report.error_count(), 2);
+        assert_eq!(report.warning_count(), 1);
+        assert_eq!(report.errors().count(), 2);
+        assert_eq!(report.warnings().count(), 1);
+        assert!(ValidationReport::default().is_valid());
+    }
+
+    #[test]
+    fn detailed_api_distinguishes_xml_parse_failure_from_document_errors() {
+        assert!(validate_detailed("<Invoice").is_err());
+
+        let report = validate_detailed("<root/>").unwrap();
+        assert!(!report.is_valid());
+        assert_eq!(report.error_count(), 1);
+        assert_eq!(report.warning_count(), 0);
+    }
+
+    #[test]
+    fn detailed_report_separates_errors_and_warnings_and_preserves_legacy_api() {
+        let xml = VALID
+            .replace(
+                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+                "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+            )
+            .replace(
+                "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+                "",
+            );
+
+        let legacy_errors = validate(&xml).unwrap();
+        assert!(!legacy_errors.is_empty());
+
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.is_valid());
+        assert_eq!(report.error_count(), legacy_errors.len());
+        assert_eq!(report.warning_count(), 1);
+        assert!(
+            report
+                .errors()
+                .all(|issue| issue.severity == ValidationSeverity::Error)
+        );
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("BR-DE-26"))
+        );
+
+        let rendered = validate_js(&xml);
+        assert!(rendered.contains("ОШИБКА:"));
+        assert!(rendered.contains("ПРЕДУПРЕЖДЕНИЕ: [BR-DE-26]"));
+        assert!(rendered.contains("Ошибок:"));
+        assert!(rendered.contains("предупреждений: 1"));
+    }
+
+    #[test]
+    fn detailed_report_extracts_business_rule_codes() {
+        assert_eq!(
+            extract_rule_code("BR-CL-01: invalid document type"),
+            Some("BR-CL-01".to_string())
+        );
+        assert_eq!(
+            extract_rule_code("PEPPOL-EN16931-R120: line total mismatch"),
+            Some("PEPPOL-EN16931-R120".to_string())
+        );
+        assert_eq!(
+            extract_rule_code("R205: missing credit note type"),
+            Some("R205".to_string())
+        );
+        assert_eq!(extract_rule_code("Generic validation error"), None);
+    }
+
+    #[test]
+    fn detailed_report_keeps_legacy_errors_and_adds_br_de_26_warning() {
+        let xml = VALID.replace(
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+            "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+        );
+
+        // Compatibility API continues to return only blocking findings.
+        assert!(validate(&xml).unwrap().is_empty());
+
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.is_valid());
+        assert_eq!(report.error_count(), 0);
+        assert_eq!(report.warning_count(), 1);
+        let warning = report.warnings().next().unwrap();
+        assert_eq!(warning.code.as_deref(), Some("BR-DE-26"));
+        assert_eq!(warning.severity, ValidationSeverity::Warning);
+    }
+
+    #[test]
+    fn detailed_report_marks_br_de_26_only_when_xrechnung_is_detected() {
+        let xml = VALID
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017",
+            )
+            .replace(
+                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+                "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+            );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .warnings()
+                .any(|warning| warning.code.as_deref() == Some("BR-DE-26"))
+        );
     }
 
     #[test]
@@ -766,8 +2499,8 @@ mod tests {
         let payment = "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">92233720368547758.07</cbc:PaidAmount></cac:PrepaidPayment>";
         let xml = VALID
             .replace(
-                "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace("<cac:TaxTotal>", &format!("{payment}{payment}<cac:TaxTotal>"));
         let errors = validate(&xml).unwrap();
@@ -880,8 +2613,8 @@ mod tests {
     fn malformed_extension_prepaid_payment_is_not_ignored() {
         let xml = VALID
             .replace(
-                "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
@@ -900,8 +2633,8 @@ mod tests {
     fn extension_prepaid_payment_without_paid_amount_is_reported() {
         let xml = VALID
             .replace(
-                "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
@@ -964,7 +2697,7 @@ mod tests {
             )
             .replace(
                 "</cac:TaxTotal>",
-                "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">20.50</cbc:TaxAmount></cac:TaxTotal>",
+                "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">20.50</cbc:TaxAmount></cac:TaxTotal>",
             );
 
         let doc = Document::parse(&xml).unwrap();
@@ -1085,6 +2818,34 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_customization_id_is_reported_and_not_profile_detected() {
+        let xml = VALID.replace(
+            "</cbc:CustomizationID>",
+            "</cbc:CustomizationID><cbc:CustomizationID>urn:example:second-profile</cbc:CustomizationID>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("CustomizationID (BT-24) не должен повторяться"))
+        );
+    }
+
+    #[test]
+    fn duplicate_profile_id_is_reported() {
+        let xml = VALID.replace(
+            "</cbc:ProfileID>",
+            "</cbc:ProfileID><cbc:ProfileID>urn:example:second-process</cbc:ProfileID>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("ProfileID (BT-23) не должен повторяться"))
+        );
+    }
+
+    #[test]
     fn duplicate_document_currency_code_is_reported() {
         let xml = VALID.replace(
             "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
@@ -1128,10 +2889,7 @@ mod tests {
 
     #[test]
     fn tax_subtotal_fields_are_extracted() {
-        let xml = VALID.replace(
-            "</cac:TaxTotal>",
-            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
-        );
+        let xml = VALID.to_string();
         let doc = Document::parse(&xml).unwrap();
         let totals = extract_tax_totals(doc.root_element());
         let subtotal = &totals[0].subtotals[0];
@@ -1145,6 +2903,331 @@ mod tests {
         assert_eq!(subtotal.percent.as_deref(), Some("19"));
         assert_eq!(subtotal.tax_scheme.as_deref(), Some("VAT"));
         assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn vat_amount_is_calculated_and_rounded_to_cents() {
+        assert_eq!(rounded_vat_cents(10_000, "19"), Some(1_900));
+        assert_eq!(rounded_vat_cents(10_000, "19.00"), Some(1_900));
+        assert_eq!(rounded_vat_cents(1, "50"), Some(1));
+        assert_eq!(rounded_vat_cents(-1, "50"), Some(-1));
+        assert_eq!(rounded_vat_cents(1, "49"), Some(0));
+        assert_eq!(rounded_vat_cents(10_000, "0"), Some(0));
+    }
+
+    #[test]
+    fn duplicate_vat_breakdown_for_same_category_and_rate_is_reported() {
+        let xml = VALID.replace(
+            "</cac:TaxTotal>",
+            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">0.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19.00</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("повторяется VAT breakdown"))
+        );
+    }
+
+    #[test]
+    fn wrong_tax_subtotal_tax_amount_is_reported() {
+        let xml = VALID.replace(
+            "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+            "<cbc:TaxAmount currencyID=\"EUR\">18.00</cbc:TaxAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("не соответствует расчёту VAT"))
+        );
+    }
+
+    #[test]
+    fn wrong_taxable_base_is_reported() {
+        let xml = VALID.replace(
+            "<cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount>",
+            "<cbc:TaxableAmount currencyID=\"EUR\">99.00</cbc:TaxableAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("не совпадает с рассчитанной налоговой базой"))
+        );
+    }
+
+    #[test]
+    fn equivalent_rate_decimals_form_one_vat_group() {
+        let xml = VALID
+            .replace(
+                "<cbc:Percent>19</cbc:Percent>",
+                "<cbc:Percent>19.00</cbc:Percent>",
+            )
+            .replace(
+                "</cac:InvoiceLine>",
+                "</cac:InvoiceLine><cac:InvoiceLine><cbc:ID>2</cbc:ID><cbc:InvoicedQuantity unitCode=\"C62\">1</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID=\"EUR\">50.00</cbc:LineExtensionAmount><cac:Item><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID=\"EUR\">50.00</cbc:PriceAmount></cac:Price></cac:InvoiceLine>",
+            )
+            .replace(
+                "<cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount>",
+                "<cbc:TaxableAmount currencyID=\"EUR\">150.00</cbc:TaxableAmount>",
+            )
+            .replace(
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">150.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
+            )
+            .replace(
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">100.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">150.00</cbc:TaxExclusiveAmount>",
+            )
+            .replace(
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">119.00</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">178.50</cbc:TaxInclusiveAmount>",
+            )
+            .replace(
+                "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\"EUR\">178.50</cbc:PayableAmount>",
+            )
+            .replace(
+                "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\"EUR\">28.50</cbc:TaxAmount>",
+            );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn document_allowance_reduces_matching_vat_base() {
+        let xml = VALID
+            .replace(
+                "  <cac:TaxTotal>",
+                "  <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>\n  <cac:TaxTotal>",
+            )
+            .replace(
+                "<cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount>",
+                "<cbc:TaxableAmount currencyID=\"EUR\">90.00</cbc:TaxableAmount>",
+            )
+            .replace(
+                "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\"EUR\">17.10</cbc:TaxAmount>",
+            )
+            .replace(
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>\n    <cbc:AllowanceTotalAmount currencyID=\"EUR\">10.00</cbc:AllowanceTotalAmount>\n    <cbc:TaxExclusiveAmount",
+            )
+            .replace(
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">100.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">90.00</cbc:TaxExclusiveAmount>",
+            )
+            .replace(
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">119.00</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">107.10</cbc:TaxInclusiveAmount>",
+            )
+            .replace(
+                "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\"EUR\">107.10</cbc:PayableAmount>",
+            );
+        assert!(
+            validate(&xml).unwrap().is_empty(),
+            "{:?}",
+            validate(&xml).unwrap()
+        );
+    }
+
+    #[test]
+    fn unsupported_vat_category_is_reported() {
+        let xml = VALID.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>X</cbc:ID>");
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("неподдерживаемая VAT-категория: X"))
+        );
+    }
+
+    #[test]
+    fn standard_vat_category_requires_positive_rate() {
+        let xml = VALID.replace(
+            "<cbc:Percent>19</cbc:Percent>",
+            "<cbc:Percent>0</cbc:Percent>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("для VAT-категории S ставка должна быть больше нуля"))
+        );
+    }
+
+    #[test]
+    fn zero_rate_vat_category_rejects_positive_rate() {
+        let xml = VALID
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>Z</cbc:ID>")
+            .replace(
+                "<cbc:Percent>19</cbc:Percent>",
+                "<cbc:Percent>5</cbc:Percent>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("для VAT-категории Z ставка должна быть равна нулю"))
+        );
+    }
+
+    #[test]
+    fn not_subject_to_vat_category_forbids_rate() {
+        let xml = VALID.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>");
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("для VAT-категории O ставка Percent не допускается"))
+        );
+    }
+
+    #[test]
+    fn standard_category_requires_rate_on_invoice_line() {
+        let xml = VALID.replace("<cbc:Percent>19</cbc:Percent>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("отсутствует ставка Percent"))
+        );
+    }
+
+    #[test]
+    fn tax_scheme_must_be_vat() {
+        let xml = VALID.replace("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>GST</cbc:ID>");
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("TaxScheme/ID должен быть VAT"))
+        );
+    }
+
+    #[test]
+    fn missing_invoice_line_tax_category_is_reported() {
+        let xml = VALID.replace(
+            "<cac:ClassifiedTaxCategory>\n        <cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:ClassifiedTaxCategory>",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("отсутствует Item/ClassifiedTaxCategory"))
+        );
+    }
+
+    #[test]
+    fn document_allowance_charge_requires_vat_category() {
+        let xml = VALID.replace(
+            "  <cac:TaxTotal>",
+            "  <cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge>\n  <cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("Document AllowanceCharge 1: отсутствует TaxCategory"))
+        );
+    }
+
+    #[test]
+    fn invoice_line_allowance_charge_inherits_line_vat_category() {
+        let xml = VALID.replace(
+            "</cac:InvoiceLine>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge></cac:InvoiceLine>",
+        );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn zero_rate_categories_accept_zero_and_reject_negative_rates() {
+        let mut errors = Vec::new();
+        validate_tax_category(
+            Some("AE"),
+            Some("0.00"),
+            Some("VAT"),
+            "test",
+            true,
+            &mut errors,
+        );
+        assert!(errors.is_empty());
+
+        validate_tax_category(
+            Some("AE"),
+            Some("-0.01"),
+            Some("VAT"),
+            "test",
+            true,
+            &mut errors,
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("ставка VAT не может быть отрицательной"))
+        );
+    }
+
+    #[test]
+    fn supported_vat_categories_follow_their_rate_rules() {
+        let mut errors = Vec::new();
+
+        for code in ["AE", "E", "G", "K", "Z"] {
+            validate_tax_category(
+                Some(code),
+                Some("0.00"),
+                Some("VAT"),
+                "test",
+                true,
+                &mut errors,
+            );
+        }
+
+        for code in ["L", "M"] {
+            validate_tax_category(
+                Some(code),
+                Some("0"),
+                Some("VAT"),
+                "test",
+                true,
+                &mut errors,
+            );
+            validate_tax_category(
+                Some(code),
+                Some("5.5"),
+                Some("VAT"),
+                "test",
+                true,
+                &mut errors,
+            );
+        }
+
+        validate_tax_category(Some("O"), None, Some("VAT"), "test", true, &mut errors);
+        validate_tax_category(
+            Some("S"),
+            Some("20"),
+            Some("VAT"),
+            "test",
+            true,
+            &mut errors,
+        );
+
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn italian_split_payment_code_is_not_enabled_without_italian_profile() {
+        let mut errors = Vec::new();
+        validate_tax_category(Some("B"), Some("0"), Some("VAT"), "test", true, &mut errors);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("неподдерживаемая VAT-категория: B"))
+        );
     }
 
     #[test]
@@ -1171,7 +3254,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("код TaxCategory/ID"))
+                .any(|error| error.contains("отсутствует код VAT TaxCategory/ID"))
         );
         assert!(errors.iter().any(|error| error.contains("TaxScheme/ID")));
         assert!(
@@ -1320,12 +3403,12 @@ mod tests {
     fn extension_profile_adds_third_party_payments() {
         let xml = VALID
             .replace(
-                "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
-                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount></cac:PrepaidPayment><cac:TaxTotal>",
+                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment><cac:TaxTotal>",
             )
             .replace("\">119.00</cbc:PayableAmount>", "\">129.00</cbc:PayableAmount>");
         assert!(validate(&xml).unwrap().is_empty());
@@ -1357,4 +3440,944 @@ fn parse_cents_overflow_is_rejected() {
 fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MAX), "92233720368547758.07");
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
+}
+
+#[cfg(test)]
+mod xrechnung_extension_fields_tests {
+    use super::*;
+
+    const VALID: &str = include_str!("../test.xml");
+    const STANDARD_ID: &str =
+        "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
+    const EXTENSION_ID: &str = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
+
+    fn as_extension(xml: &str) -> String {
+        xml.replace(STANDARD_ID, EXTENSION_ID)
+    }
+
+    fn third_party_payment(id: &str, amount: &str, description: &str) -> String {
+        format!(
+            "<cac:PrepaidPayment><cbc:ID>{id}</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">{amount}</cbc:PaidAmount><cbc:InstructionID>{description}</cbc:InstructionID></cac:PrepaidPayment>"
+        )
+    }
+
+    fn sub_invoice_line(vat: &str) -> String {
+        format!(
+            "<cac:SubInvoiceLine><cbc:ID>1.1</cbc:ID><cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount><cac:Item><cbc:Name>Sub item</cbc:Name>{vat}</cac:Item></cac:SubInvoiceLine>"
+        )
+    }
+
+    fn valid_sub_line_vat() -> &'static str {
+        "<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>"
+    }
+
+    #[test]
+    fn valid_third_party_payment_has_all_required_fields() {
+        let xml = as_extension(&VALID.replace(
+            "<cac:TaxTotal>",
+            &format!(
+                "{}<cac:TaxTotal>",
+                third_party_payment("Rent", "10.00", "Payment made by third party")
+            ),
+        ))
+        .replace(
+            "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+            "<cbc:PayableAmount currencyID=\"EUR\">129.00</cbc:PayableAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DEX-")));
+    }
+
+    #[test]
+    fn third_party_payment_requires_type() {
+        let payment = "<cac:PrepaidPayment><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment>";
+        let xml =
+            as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DEX-10:")));
+    }
+
+    #[test]
+    fn third_party_payment_requires_description() {
+        let payment = "<cac:PrepaidPayment><cbc:ID>Rent</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount></cac:PrepaidPayment>";
+        let xml =
+            as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DEX-12:")));
+    }
+
+    #[test]
+    fn third_party_payment_amount_requires_at_most_two_decimals() {
+        let xml = as_extension(&VALID.replace(
+            "<cac:TaxTotal>",
+            &format!(
+                "{}<cac:TaxTotal>",
+                third_party_payment("Rent", "10.001", "Payment by third party")
+            ),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("PaidAmount") && e.contains("некорректную денежную сумму"))
+        );
+    }
+
+    #[test]
+    fn third_party_payment_currency_must_match_invoice_currency() {
+        let payment = "<cac:PrepaidPayment><cbc:ID>Rent</cbc:ID><cbc:PaidAmount currencyID=\"USD\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment>";
+        let xml =
+            as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("PaidAmount") && e.contains("currencyID=USD"))
+        );
+    }
+
+    #[test]
+    fn sub_invoice_line_requires_exactly_one_vat_information_group() {
+        let xml = as_extension(&VALID.replace(
+            "<cac:InvoiceLine>",
+            &format!("<cac:InvoiceLine>{}", sub_invoice_line("")),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DEX-03:")));
+    }
+
+    #[test]
+    fn sub_invoice_line_with_two_vat_groups_is_rejected() {
+        let vat = valid_sub_line_vat();
+        let xml = as_extension(&VALID.replace(
+            "<cac:InvoiceLine>",
+            &format!(
+                "<cac:InvoiceLine>{}",
+                sub_invoice_line(&format!("{vat}{vat}"))
+            ),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.starts_with("BR-DEX-03:") && e.contains("найдено: 2"))
+        );
+    }
+
+    #[test]
+    fn sub_invoice_line_with_one_valid_vat_group_passes_extension_rule() {
+        let xml = as_extension(&VALID.replace(
+            "<cac:InvoiceLine>",
+            &format!(
+                "<cac:InvoiceLine>{}",
+                sub_invoice_line(valid_sub_line_vat())
+            ),
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DEX-03:")));
+    }
+
+    #[test]
+    fn sub_invoice_line_extension_rules_do_not_apply_to_standard_profile() {
+        let xml = VALID.replace(
+            "<cac:InvoiceLine>",
+            &format!("<cac:InvoiceLine>{}", sub_invoice_line("")),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DEX-")));
+    }
+}
+
+#[cfg(test)]
+mod xrechnung_conditional_fields_tests {
+    use super::*;
+
+    const VALID_XRECHNUNG: &str = include_str!("../test.xml");
+
+    #[test]
+    fn delivery_address_requires_city_and_postcode() {
+        let xml = VALID_XRECHNUNG.replace(
+            "  <cac:PaymentMeans>",
+            "  <cac:Delivery><cac:DeliveryLocation><cac:Address><cbc:StreetName>Main Street</cbc:StreetName></cac:Address></cac:DeliveryLocation></cac:Delivery>\n  <cac:PaymentMeans>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-10:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-11:")));
+    }
+
+    #[test]
+    fn delivery_without_address_does_not_trigger_delivery_city_rules() {
+        let xml = VALID_XRECHNUNG.replace(
+            "  <cac:PaymentMeans>",
+            "  <cac:Delivery><cbc:ActualDeliveryDate>2026-12-10</cbc:ActualDeliveryDate></cac:Delivery>\n  <cac:PaymentMeans>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-10:")));
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-11:")));
+    }
+
+    #[test]
+    fn credit_transfer_requires_payee_financial_account() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-23-a:")));
+    }
+
+    #[test]
+    fn credit_transfer_rejects_card_and_direct_debit_groups() {
+        let xml = VALID_XRECHNUNG.replace(
+            "</cac:PayeeFinancialAccount>",
+            "</cac:PayeeFinancialAccount>\n    <cac:CardAccount/>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-23-b:")));
+    }
+
+    #[test]
+    fn card_payment_requires_card_group() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            "<cbc:PaymentMeansCode>48</cbc:PaymentMeansCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-24-a:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-24-b:")));
+    }
+
+    #[test]
+    fn card_payment_with_only_card_group_passes_payment_group_rules() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+                "<cbc:PaymentMeansCode>48</cbc:PaymentMeansCode>",
+            )
+            .replace(
+                "<cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+                "<cac:CardAccount/>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-24-")));
+    }
+
+    #[test]
+    fn direct_debit_requires_mandate_and_identifiers() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-25-a:")));
+    }
+
+    #[test]
+    fn direct_debit_requires_creditor_identifier_and_debited_account() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+            "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>\n    <cac:PayeeFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayeeFinancialAccount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-25-b:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-30:")));
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-31:")));
+    }
+
+    #[test]
+    fn valid_direct_debit_groups_pass() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+                "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>",
+            )
+            .replace(
+                "<cac:PartyTaxScheme>",
+                "<cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification>\n      <cac:PartyTaxScheme>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-25-")));
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-30:")));
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-31:")));
+    }
+
+    #[test]
+    fn payee_party_sepa_identifier_satisfies_br_de_30() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+                "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>",
+            )
+            .replace(
+                "  <cac:TaxTotal>",
+                "  <cac:PayeeParty><cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification></cac:PayeeParty>\n  <cac:TaxTotal>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-30:")));
+    }
+
+    #[test]
+    fn direct_debit_rejects_card_group() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+            "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>\n    <cac:PaymentMandate><cbc:ID>MANDATE-123</cbc:ID><cac:PayerFinancialAccount><cbc:ID>DE02120300000000202051</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>\n    <cac:CardAccount/>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-25-b:")));
+    }
+
+    #[test]
+    fn conditional_xrechnung_rules_do_not_apply_to_generic_en16931() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017",
+            )
+            .replace(
+                "<cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>",
+                "",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-")));
+    }
+}
+
+#[cfg(test)]
+mod xrechnung_mandatory_fields_tests {
+    use super::*;
+
+    const VALID_XRECHNUNG: &str = include_str!("../test.xml");
+
+    #[test]
+    fn complete_xrechnung_standard_mandatory_fields_pass() {
+        assert!(validate(VALID_XRECHNUNG).unwrap().is_empty());
+    }
+
+    #[test]
+    fn missing_seller_city_and_postcode_are_reported() {
+        let xml = VALID_XRECHNUNG
+            .replace("<cbc:CityName>Berlin</cbc:CityName>", "")
+            .replace("<cbc:PostalZone>10115</cbc:PostalZone>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-3:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-4:")));
+    }
+
+    #[test]
+    fn missing_seller_contact_fields_are_reported_individually() {
+        let xml = VALID_XRECHNUNG
+            .replace("<cbc:Name>Accounts</cbc:Name>", "")
+            .replace("<cbc:Telephone>+49 30 123456</cbc:Telephone>", "")
+            .replace(
+                "<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>",
+                "",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-5:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-6:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-7:")));
+    }
+
+    #[test]
+    fn missing_seller_contact_group_is_reported() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cac:Contact>\n        <cbc:Name>Accounts</cbc:Name>\n        <cbc:Telephone>+49 30 123456</cbc:Telephone>\n        <cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>\n      </cac:Contact>\n",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-2:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-5:")));
+    }
+
+    #[test]
+    fn missing_buyer_city_and_postcode_are_reported() {
+        let xml = VALID_XRECHNUNG
+            .replace("<cbc:CityName>Hamburg</cbc:CityName>", "")
+            .replace("<cbc:PostalZone>20095</cbc:PostalZone>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-8:")));
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-9:")));
+    }
+
+    #[test]
+    fn missing_payment_instructions_are_reported() {
+        let xml = VALID_XRECHNUNG.replace(
+            "  <cac:PaymentMeans>\n    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>\n  </cac:PaymentMeans>\n",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-1:")));
+    }
+
+    #[test]
+    fn payment_instructions_without_payment_means_code_are_reported() {
+        let xml = VALID_XRECHNUNG.replace("<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-1:")));
+    }
+
+    #[test]
+    fn seller_tax_identifier_is_required_for_relevant_vat_categories() {
+        let xml = VALID_XRECHNUNG.replace(
+            "<cac:PartyTaxScheme>\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>\n",
+            "",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-16:")));
+    }
+
+    #[test]
+    fn tax_representative_satisfies_br_de_16_without_seller_tax_id() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "<cac:PartyTaxScheme>\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>\n",
+                "",
+            )
+            .replace(
+                "  <cac:TaxTotal>",
+                "  <cac:TaxRepresentativeParty/>\n  <cac:TaxTotal>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-16:")));
+    }
+
+    #[test]
+    fn br_de_rules_do_not_apply_to_generic_en16931_profile() {
+        let xml = VALID_XRECHNUNG.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.iter().any(|e| e.starts_with("BR-DE-")));
+    }
+
+    #[test]
+    fn xrechnung_extension_inherits_mandatory_standard_fields() {
+        let xml = VALID_XRECHNUNG
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0",
+            )
+            .replace("<cbc:CityName>Berlin</cbc:CityName>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|e| e.starts_with("BR-DE-3:")));
+    }
+}
+
+#[cfg(test)]
+mod kosit_official_fixtures_tests {
+    use super::*;
+
+    const STANDARD_01_01: &str = include_str!("../tests/fixtures/kosit/01.01a-INVOICE_ubl.xml");
+    const EXTENSION_04_01: &str = include_str!("../tests/fixtures/kosit/04.01a-INVOICE_ubl.xml");
+    const EXTENSION_04_02: &str = include_str!("../tests/fixtures/kosit/04.02a-INVOICE_ubl.xml");
+    const EXTENSION_05_01: &str = include_str!("../tests/fixtures/kosit/05.01a-INVOICE_ubl.xml");
+
+    fn assert_official_fixture_is_accepted(name: &str, xml: &str) {
+        let errors =
+            validate(xml).unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
+        assert!(
+            errors.is_empty(),
+            "{name}: official positive KoSIT fixture was rejected:\\n{}",
+            errors.join("\\n")
+        );
+    }
+
+    #[test]
+    fn accepts_kosit_standard_business_case_01_01() {
+        assert_official_fixture_is_accepted("01.01a-INVOICE_ubl.xml", STANDARD_01_01);
+    }
+
+    #[test]
+    fn detailed_report_emits_br_dex_02_as_warning_for_subline_mismatch() {
+        let xml = EXTENSION_04_01.replacen(
+            "<cbc:LineExtensionAmount currencyID=\"EUR\">335.79</cbc:LineExtensionAmount>",
+            "<cbc:LineExtensionAmount currencyID=\"EUR\">335.80</cbc:LineExtensionAmount>",
+            1,
+        );
+        assert_ne!(xml, EXTENSION_04_01, "fixture mutation must match exactly");
+
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            report.is_valid(),
+            "BR-DEX-02 is non-blocking: {:#?}",
+            report.issues
+        );
+        assert_eq!(report.error_count(), 0);
+        let warnings: Vec<&ValidationIssue> = report
+            .warnings()
+            .filter(|warning| warning.code.as_deref() == Some("BR-DEX-02"))
+            .collect();
+        assert!(!warnings.is_empty(), "expected BR-DEX-02 warning");
+        assert!(
+            warnings
+                .iter()
+                .all(|warning| warning.severity == ValidationSeverity::Warning)
+        );
+    }
+
+    #[test]
+    fn accepts_kosit_extension_sub_invoice_case_04_01() {
+        assert_official_fixture_is_accepted("04.01a-INVOICE_ubl.xml", EXTENSION_04_01);
+    }
+
+    #[test]
+    fn accepts_kosit_extension_sub_invoice_case_04_02() {
+        assert_official_fixture_is_accepted("04.02a-INVOICE_ubl.xml", EXTENSION_04_02);
+    }
+
+    #[test]
+    fn accepts_kosit_extension_third_party_payment_case_05_01() {
+        assert_official_fixture_is_accepted("05.01a-INVOICE_ubl.xml", EXTENSION_05_01);
+    }
+}
+
+#[cfg(test)]
+mod kosit_derived_negative_fixture_tests {
+    use super::*;
+
+    const MISSING_BUYER_REFERENCE: &str =
+        include_str!("../tests/fixtures/kosit/negative/negative-01-missing-buyer-reference.xml");
+    const MISSING_PAYMENT_MEANS: &str =
+        include_str!("../tests/fixtures/kosit/negative/negative-02-missing-payment-means.xml");
+    const MISSING_SELLER_CONTACT: &str =
+        include_str!("../tests/fixtures/kosit/negative/negative-03-missing-seller-contact.xml");
+
+    fn assert_fixture_rejected(name: &str, xml: &str, expected_error: &str) {
+        let errors =
+            validate(xml).unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
+        assert!(
+            errors.iter().any(|error| error.contains(expected_error)),
+            "{name}: expected error containing {expected_error:?}, got:\\n{}",
+            errors.join("\\n")
+        );
+    }
+
+    #[test]
+    fn rejects_missing_buyer_reference_br_de_15() {
+        assert_fixture_rejected(
+            "negative-01-missing-buyer-reference.xml",
+            MISSING_BUYER_REFERENCE,
+            "BR-DE-15",
+        );
+    }
+
+    #[test]
+    fn rejects_missing_payment_instructions_br_de_1() {
+        assert_fixture_rejected(
+            "negative-02-missing-payment-means.xml",
+            MISSING_PAYMENT_MEANS,
+            "BR-DE-1",
+        );
+    }
+
+    #[test]
+    fn rejects_missing_seller_contact_br_de_2() {
+        assert_fixture_rejected(
+            "negative-03-missing-seller-contact.xml",
+            MISSING_SELLER_CONTACT,
+            "BR-DE-2",
+        );
+    }
+}
+
+#[cfg(test)]
+mod credit_note_tests {
+    use super::*;
+
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn as_peppol_credit_note(xml: &str) -> String {
+        xml.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
+
+    #[test]
+    fn accepts_ubl_credit_note_and_reuses_vat_and_total_validation() {
+        assert!(
+            validate(VALID_CREDIT_NOTE).unwrap().is_empty(),
+            "valid derived CreditNote should pass"
+        );
+    }
+
+    #[test]
+    fn accepts_peppol_credit_note_profile() {
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        assert!(
+            validate(&xml).unwrap().is_empty(),
+            "valid Peppol UBL CreditNote should pass"
+        );
+    }
+
+    #[test]
+    fn accepts_peppol_credit_note_with_purchase_order_reference_instead_of_buyer_reference() {
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            "<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>",
+            "<cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
+        ));
+        assert!(
+            validate(&xml).unwrap().is_empty(),
+            "Peppol R003 allows a purchase order reference instead of BT-10"
+        );
+    }
+
+    #[test]
+    fn peppol_credit_note_rejects_type_code_outside_profile_subset() {
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "<cbc:CreditNoteTypeCode>261</cbc:CreditNoteTypeCode>",
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-P0101")),
+            "Peppol profile-specific type-code subset must be enforced: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_credit_note_accepts_all_five_profile_type_codes() {
+        const ALLOWED_CODES: &[&str] = &["381", "396", "81", "83", "532"];
+        for code in ALLOWED_CODES {
+            let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+                "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+                &format!("<cbc:CreditNoteTypeCode>{code}</cbc:CreditNoteTypeCode>"),
+            ));
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.contains("P0101")),
+                "Peppol CreditNoteTypeCode {code} must be accepted: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn xrechnung_credit_note_line_price_finding_is_non_blocking() {
+        let xml =
+            VALID_CREDIT_NOTE.replace(">288.79</cbc:PriceAmount>", ">280.00</cbc:PriceAmount>");
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.is_empty(),
+            "KoSIT treats R120 as non-blocking in the XRechnung scenario: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_credit_note_with_wrong_root_namespace() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2",
+            INVOICE_NS,
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("CreditNote-2")));
+    }
+
+    #[test]
+    fn requires_credit_note_type_code() {
+        let xml =
+            VALID_CREDIT_NOTE.replace("<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>", "");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BT-3")));
+    }
+
+    #[test]
+    fn rejects_invoice_type_code_380_in_credit_note() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "<cbc:CreditNoteTypeCode>380</cbc:CreditNoteTypeCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BR-CL-01")));
+    }
+
+    #[test]
+    fn rejects_corrected_invoice_code_384_in_credit_note() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+            "<cbc:CreditNoteTypeCode>384</cbc:CreditNoteTypeCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BR-CL-01")));
+    }
+
+    #[test]
+    fn accepts_every_en16931_credit_note_type_code() {
+        const ALLOWED_CODES: &[&str] = &[
+            "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503", "532",
+        ];
+
+        for code in ALLOWED_CODES {
+            let xml = VALID_CREDIT_NOTE.replace(
+                "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+                &format!("<cbc:CreditNoteTypeCode>{code}</cbc:CreditNoteTypeCode>"),
+            );
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.contains("BR-CL-01")),
+                "EN 16931 CreditNoteTypeCode {code} must be accepted; errors: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_duplicate_credit_note_type_code() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "</cbc:CreditNoteTypeCode>",
+            "</cbc:CreditNoteTypeCode><cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("R205")));
+    }
+
+    #[test]
+    fn requires_at_least_one_credit_note_line() {
+        let xml = VALID_CREDIT_NOTE
+            .replace("<cac:CreditNoteLine>", "<cac:RemovedCreditNoteLine>")
+            .replace("</cac:CreditNoteLine>", "</cac:RemovedCreditNoteLine>");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("CreditNoteLine")));
+    }
+
+    #[test]
+    fn credit_note_381_does_not_require_preceding_invoice_reference() {
+        assert!(
+            validate(VALID_CREDIT_NOTE).unwrap().is_empty(),
+            "commercial CreditNote code 381 may omit BG-3"
+        );
+    }
+
+    #[test]
+    fn accepts_one_preceding_invoice_reference() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-2026-001</cbc:ID><cbc:IssueDate>2026-01-15</cbc:IssueDate></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn accepts_multiple_preceding_invoice_references() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-001</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-002</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_billing_reference_without_invoice_document_reference() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference/>\n    <cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BG-3")));
+    }
+
+    #[test]
+    fn rejects_billing_reference_without_preceding_invoice_id() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:IssueDate>2026-01-15</cbc:IssueDate></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BT-25")));
+    }
+
+    #[test]
+    fn rejects_multiple_invoice_document_references_in_one_billing_reference() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-001</cbc:ID></cac:InvoiceDocumentReference><cac:InvoiceDocumentReference><cbc:ID>INV-002</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BG-3")));
+    }
+
+    #[test]
+    fn rejects_duplicate_preceding_invoice_ids_inside_reference() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-001</cbc:ID><cbc:ID>INV-002</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BT-25")));
+    }
+
+    #[test]
+    fn xrechnung_extension_is_not_applied_to_credit_note() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(
+                |error| error.contains("does not support") || error.contains("не поддерживает")
+            )
+        );
+        assert!(!errors.iter().any(|error| error.starts_with("BR-DEX-")));
+    }
+
+    #[test]
+    fn credit_note_accepts_negative_monetary_values_without_sign_inversion() {
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replacen(
+                    "<cbc:CreditedQuantity unitCode=\"XPP\">1</cbc:CreditedQuantity>",
+                    "<cbc:CreditedQuantity unitCode=\"XPP\">-1</cbc:CreditedQuantity>",
+                    1,
+                )
+                .replace(">22.04</cbc:TaxAmount>", ">-18.39</cbc:TaxAmount>")
+                .replace(
+                    ">314.86</cbc:TaxableAmount>",
+                    ">-262.72</cbc:TaxableAmount>",
+                )
+                .replace(
+                    ">314.86</cbc:LineExtensionAmount>",
+                    ">-262.72</cbc:LineExtensionAmount>",
+                )
+                .replace(
+                    ">314.86</cbc:TaxExclusiveAmount>",
+                    ">-262.72</cbc:TaxExclusiveAmount>",
+                )
+                .replace(
+                    ">336.9</cbc:TaxInclusiveAmount>",
+                    ">-281.11</cbc:TaxInclusiveAmount>",
+                )
+                .replace(">336.9</cbc:PayableAmount>", ">-281.11</cbc:PayableAmount>")
+                .replace(
+                    ">288.79</cbc:LineExtensionAmount>",
+                    ">-288.79</cbc:LineExtensionAmount>",
+                ),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.is_empty(),
+            "CreditNote amount signs must be preserved without forced inversion: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn credit_note_accepts_fractional_quantity_and_base_quantity_without_leading_zero() {
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replacen(
+                    "<cbc:CreditedQuantity unitCode=\"XPP\">1</cbc:CreditedQuantity>",
+                    "<cbc:CreditedQuantity unitCode=\"XPP\">.5</cbc:CreditedQuantity>",
+                    1,
+                )
+                .replacen(
+                    "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
+                    "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount><cbc:BaseQuantity>.5</cbc:BaseQuantity>",
+                    1,
+                ),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R120")),
+            "valid XML decimal values .5 must be parsed as one half: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn credit_note_rejects_line_amount_inconsistent_with_quantity_and_price() {
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            ">288.79</cbc:LineExtensionAmount>",
+            ">280.00</cbc:LineExtensionAmount>",
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R120"))
+        );
+    }
+
+    #[test]
+    fn credit_note_line_discount_is_included_in_line_net_amount() {
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replace(
+                    "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
+                "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>",
+            )
+            .replace(
+                "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>\n        </cac:Price>\n    </cac:CreditNoteLine>",
+                    "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>\n        </cac:Price>\n        <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">11.21</cbc:Amount></cac:AllowanceCharge>\n    </cac:CreditNoteLine>",
+                ),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R120")),
+            "line discount should reconcile with BT-131: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn credit_note_rejects_zero_price_base_quantity() {
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
+            "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount><cbc:BaseQuantity>0</cbc:BaseQuantity>",
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R121"))
+        );
+    }
+
+    #[test]
+    fn credit_note_document_allowances_charges_prepaid_and_rounding_reconcile() {
+        let allowances_and_charges = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>7</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator>",
+            "<cbc:Amount currencyID=\"EUR\">5.00</cbc:Amount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>7</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>"
+        );
+        let xml = VALID_CREDIT_NOTE
+            .replace(
+                "<cac:TaxTotal>",
+                &format!("{allowances_and_charges}<cac:TaxTotal>"),
+            )
+            .replace(">314.86</cbc:TaxableAmount>", ">309.86</cbc:TaxableAmount>")
+            .replace(">22.04</cbc:TaxAmount>", ">21.69</cbc:TaxAmount>")
+            .replace(
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">314.86</cbc:TaxExclusiveAmount>",
+                "<cbc:AllowanceTotalAmount currencyID=\"EUR\">10.00</cbc:AllowanceTotalAmount><cbc:ChargeTotalAmount currencyID=\"EUR\">5.00</cbc:ChargeTotalAmount><cbc:TaxExclusiveAmount currencyID=\"EUR\">309.86</cbc:TaxExclusiveAmount>",
+            )
+            .replace(">336.9</cbc:TaxInclusiveAmount>", ">331.55</cbc:TaxInclusiveAmount>")
+            .replace(
+                "<cbc:PayableAmount currencyID=\"EUR\">336.9</cbc:PayableAmount>",
+                "<cbc:PrepaidAmount currencyID=\"EUR\">10.00</cbc:PrepaidAmount><cbc:PayableRoundingAmount currencyID=\"EUR\">0.01</cbc:PayableRoundingAmount><cbc:PayableAmount currencyID=\"EUR\">321.56</cbc:PayableAmount>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.is_empty(),
+            "CreditNote allowance, charge, prepaid and rounding totals should reconcile: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn credit_note_tax_mismatch_is_reported() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cbc:TaxAmount currencyID=\"EUR\">22.04</cbc:TaxAmount>",
+            "<cbc:TaxAmount currencyID=\"EUR\">23.04</cbc:TaxAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(!errors.is_empty());
+    }
 }

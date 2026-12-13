@@ -1,0 +1,130 @@
+name: KoSIT differential validation
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kosit-validation:
+    name: Official KoSIT XRechnung 3.0.2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download pinned KoSIT Validator and XRechnung configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .kosit kosit-config kosit-reports
+          curl --fail --location --retry 3 --retry-all-errors \
+            https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
+            --output .kosit/validator-1.6.3-standalone.jar
+          curl --fail --location --retry 3 --retry-all-errors \
+            https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip \
+            --output .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip
+          echo "2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8  .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip" | sha256sum --check
+          unzip -q .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip -d kosit-config
+          test -f kosit-config/scenarios.xml
+          java -version
+          java -jar .kosit/validator-1.6.3-standalone.jar --help
+
+      - name: Validate official positive and derived negative fixtures with KoSIT
+        shell: bash
+        run: |
+          set -euo pipefail
+          output_file="$RUNNER_TEMP/kosit-output.txt"
+
+          set +e
+          java -jar .kosit/validator-1.6.3-standalone.jar \
+            -s kosit-config/scenarios.xml \
+            -r kosit-config \
+            -h \
+            -o kosit-reports \
+            tests/fixtures/kosit/01.01a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/04.01a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/04.02a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/05.01a-INVOICE_ubl.xml \
+            tests/fixtures/kosit/derived-credit-note-01.xml \
+            tests/fixtures/kosit/derived-credit-note-02-factored.xml \
+            tests/fixtures/kosit/derived-credit-note-03-with-preceding-reference.xml \
+            tests/fixtures/kosit/negative/negative-01-missing-buyer-reference.xml \
+            tests/fixtures/kosit/negative/negative-02-missing-payment-means.xml \
+            tests/fixtures/kosit/negative/negative-03-missing-seller-contact.xml \
+            tests/fixtures/kosit/negative/negative-04-credit-note-missing-type-code.xml \
+            tests/fixtures/kosit/negative/negative-05-credit-note-invoice-code.xml \
+            tests/fixtures/kosit/negative/negative-06-credit-note-correction-code.xml \
+            tests/fixtures/kosit/negative/negative-07-credit-note-duplicate-type-code.xml \
+            tests/fixtures/kosit/negative/negative-08-credit-note-line-price-mismatch.xml \
+            tests/fixtures/kosit/negative/negative-09-credit-note-reference-missing-id.xml \
+            > "$output_file" 2>&1
+          validator_status=$?
+          set -e
+
+          cat "$output_file"
+
+          # KoSIT returns the number of rejected documents as its exit code.
+          # Eight derived negative fixtures are expected to be rejected.
+          if [ "$validator_status" -ne 8 ]; then
+            echo "::error::Unexpected KoSIT exit code: $validator_status (expected 8)"
+            exit 1
+          fi
+
+          if ! grep -Fq "Acceptable:  8  Rejected:  8" "$output_file"; then
+            echo "::error::Expected exactly 8 ACCEPTABLE and 8 REJECT results"
+            exit 1
+          fi
+
+          # KoSIT wraps long paths across multiple terminal lines. Check all
+          # sixteen filenames and the sixteen acceptance states in input order,
+          # rather than assuming each table row fits on one physical line.
+          for filename in \
+            "01.01a-INVOICE_ubl.xml" \
+            "04.01a-INVOICE_ubl.xml" \
+            "04.02a-INVOICE_ubl.xml" \
+            "05.01a-INVOICE_ubl.xml" \
+            "derived-credit-note-01.xml" \
+            "derived-credit-note-02-factored.xml" \
+            "derived-credit-note-03-with-preceding-reference.xml" \
+            "negative-01-missing-buyer-reference.xml" \
+            "negative-02-missing-payment-means.xml" \
+            "negative-03-missing-seller-contact.xml" \
+            "negative-04-credit-note-missing-type-code" \
+            "negative-05-credit-note-invoice-code" \
+            "negative-06-credit-note-correction-code" \
+            "negative-07-credit-note-duplicate-type-code" \
+            "negative-08-credit-note-line-price-mismatch" \
+            "negative-09-credit-note-reference-missing-id"; do
+            if ! grep -Fq "$filename" "$output_file"; then
+              echo "::error::KoSIT output is missing $filename"
+              exit 1
+            fi
+          done
+
+          actual_results="$(grep -Eo 'ACCEPTABLE|REJECT' "$output_file" | paste -sd ' ' -)"
+          expected_results="ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE REJECT REJECT REJECT REJECT REJECT REJECT REJECT ACCEPTABLE REJECT"
+          if [ "$actual_results" != "$expected_results" ]; then
+            echo "::error::Unexpected per-document results: $actual_results"
+            exit 1
+          fi
+
+          echo "KoSIT differential validation passed: 8 ACCEPTABLE, 8 REJECT."
+
+      - name: Upload KoSIT validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kosit-xrechnung-3.0.2-reports
+          path: kosit-reports/
+          if-no-files-found: warn
+          retention-days: 14
