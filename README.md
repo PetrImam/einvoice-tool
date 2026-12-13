@@ -29,6 +29,28 @@ business-rule code, and a message. `ValidationReport::is_valid()` is false
 only when at least one error is present. The CLI and WebAssembly text output
 show warnings separately; warning-only documents keep exit code 0.
 
+Example library usage:
+
+```rust
+use einvoice_tool::{validate, validate_detailed};
+
+let legacy_errors = validate(xml)?;
+let report = validate_detailed(xml)?;
+
+if report.is_valid() {
+    println!("Accepted with {} warning(s)", report.warning_count());
+} else {
+    for issue in report.errors() {
+        eprintln!("{}: {}", issue.code.as_deref().unwrap_or("validation"), issue.message);
+    }
+}
+# Ok::<(), String>(())
+```
+
+The legacy API returns only blocking errors. The detailed API includes both
+blocking errors and the currently implemented XRechnung warnings (BR-DE-26
+and BR-DEX-02); it does not yet implement every warning rule in the standards.
+
 ## What is checked
 
 - Required fields (document number, date, document type code, currency, seller
