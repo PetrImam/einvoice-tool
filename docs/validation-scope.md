@@ -92,7 +92,19 @@ identifiers are recognized with the Peppol Billing CustomizationID; an unknown
 process identifier is reported as R007 for Invoice and CreditNote. R002 limits
 document-level cbc:Note to one, except when both seller and buyer postal
 countries are Germany; it applies to Invoice and CreditNote and does not count
-notes nested inside other groups. R040 checks document- and line-level
+notes nested inside other groups.
+
+- R061 requires a PaymentMandate reference for direct-debit PaymentMeans codes
+  49 and 59 on Invoice and CreditNote. R080 permits at most one document-level
+  AdditionalDocumentReference with DocumentTypeCode 50 (project reference).
+- R100 limits each InvoiceLine/CreditNoteLine to one DocumentReference; R101
+  requires a supplied line DocumentReference to use DocumentTypeCode 130
+  (Invoice line object).
+- R110/R111 require supplied line-period start/end dates to remain within the
+  corresponding document-level InvoicePeriod boundaries. Date comparisons
+  are applied when both compared values are valid YYYY-MM-DD calendar dates.
+
+R040 checks document- and line-level
 AllowanceCharge calculations with the official 0.02 tolerance; R041/R042
 require BaseAmount and MultiplierFactorNumeric together; R043 validates
 ChargeIndicator on document- and line-level groups. R044 rejects charges in
