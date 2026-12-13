@@ -2992,6 +2992,46 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
     }
 }
 
+
+// Matches the November 2026 DE-R-019/020 IBAN assertion. The rule removes
+// whitespace before checking the country/check-digit shape and MOD-97.
+// It deliberately does not enforce country-specific IBAN lengths.
+fn is_valid_peppol_iban(value: &str) -> bool {
+    let compact: String = value.chars().filter(|character| !character.is_whitespace()).collect();
+    let bytes = compact.as_bytes();
+    if bytes.len() < 4
+        || bytes.len() > 34
+        || !bytes[0].is_ascii_uppercase()
+        || !bytes[1].is_ascii_uppercase()
+        || !bytes[2].is_ascii_digit()
+        || !bytes[3].is_ascii_digit()
+        || !bytes[4..].iter().all(u8::is_ascii_alphanumeric)
+    {
+        return false;
+    }
+
+    // ISO 7064 MOD-97-10, streaming to avoid integer overflow.
+    let mut remainder: u32 = 0;
+    for byte in bytes[4..].iter().chain(bytes[..4].iter()) {
+        let digits = if byte.is_ascii_digit() {
+            vec![*byte - b'0']
+        } else if byte.is_ascii_alphabetic() {
+            let value = byte.to_ascii_uppercase() - b'A' + 10;
+            if value >= 10 {
+                vec![value / 10, value % 10]
+            } else {
+                return false;
+            }
+        } else {
+            return false;
+        };
+        for digit in digits {
+            remainder = (remainder * 10 + u32::from(digit)) % 97;
+        }
+    }
+    remainder == 1
+}
+
 fn validate_peppol_german_domestic_rules(
     root: Node,
     profile: &ProfileDetection,
@@ -3900,6 +3940,47 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             code: Some("SK-R-001".to_string()),
             message: "SK-R-001: для внутреннего исправленного счёта типа 384 рекомендуется указать предыдущий счёт в BillingReference (BG-3)".to_string(),
         });
+    }
+
+
+    // DE-R-019/020 are non-blocking recommendations in the November 2026
+    // release. Their published XPath contexts are domestic DE/DE PaymentMeans.
+    if german_domestic {
+        for (index, payment_means) in root.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PaymentMeans"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }).enumerate() {
+            let code = optional_text(payment_means, &["PaymentMeansCode"]).unwrap_or_default();
+            if code == "58" {
+                let iban = optional_text(payment_means, &["PayeeFinancialAccount", "ID"]);
+                if !iban.as_deref().is_some_and(is_valid_peppol_iban) {
+                    warnings.push(ValidationIssue {
+                        severity: ValidationSeverity::Warning,
+                        code: Some("DE-R-019".to_string()),
+                        message: format!(
+                            "DE-R-019: PaymentMeans {} с кодом 58 рекомендуется снабдить корректным IBAN в PayeeFinancialAccount/ID (BT-84)",
+                            index + 1
+                        ),
+                    });
+                }
+            } else if code == "59" {
+                let iban = optional_text(
+                    payment_means,
+                    &["PaymentMandate", "PayerFinancialAccount", "ID"],
+                );
+                if !iban.as_deref().is_some_and(is_valid_peppol_iban) {
+                    warnings.push(ValidationIssue {
+                        severity: ValidationSeverity::Warning,
+                        code: Some("DE-R-020".to_string()),
+                        message: format!(
+                            "DE-R-020: PaymentMeans {} с кодом 59 рекомендуется снабдить корректным IBAN в PaymentMandate/PayerFinancialAccount/ID (BT-91)",
+                            index + 1
+                        ),
+                    });
+                }
+            }
+        }
     }
 
     warnings
@@ -4819,6 +4900,86 @@ mod tests {
         assert!(!report.warnings().any(|issue| matches!(
             issue.code.as_deref(),
             Some("SK-R-002" | "SK-R-003" | "SK-R-004" | "SK-R-005" | "SK-R-006" | "SK-R-007")
+        )));
+    }
+
+
+    #[test]
+    fn peppol_de_r_019_warns_for_invalid_sepa_credit_transfer_iban() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let payment = r#"<cac:PaymentMeans>
+            <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>
+            <cac:PayeeFinancialAccount><cbc:ID>NOT-AN-IBAN</cbc:ID></cac:PayeeFinancialAccount>
+        </cac:PaymentMeans>"#;
+        let xml = base.replace("</Invoice>", &format!("{payment}</Invoice>"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-019")));
+        assert!(report.is_valid(), "DE-R-019 must remain non-blocking");
+    }
+
+    #[test]
+    fn peppol_de_r_019_accepts_valid_iban_and_ignores_payment_code_30() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let valid = r#"<cac:PaymentMeans>
+            <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>
+            <cac:PayeeFinancialAccount><cbc:ID>DE89370400440532013000</cbc:ID></cac:PayeeFinancialAccount>
+        </cac:PaymentMeans>"#;
+        let code_30 = r#"<cac:PaymentMeans>
+            <cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>
+        </cac:PaymentMeans>"#;
+        let xml = base.replace("</Invoice>", &format!("{valid}{code_30}</Invoice>"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-019")));
+    }
+
+    #[test]
+    fn peppol_de_r_020_warns_for_invalid_sepa_direct_debit_iban() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let payment = r#"<cac:PaymentMeans>
+            <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>
+            <cac:PaymentMandate>
+                <cac:PayerFinancialAccount><cbc:ID>DE00370400440532013000</cbc:ID></cac:PayerFinancialAccount>
+            </cac:PaymentMandate>
+        </cac:PaymentMeans>"#;
+        let xml = base.replace("</Invoice>", &format!("{payment}</Invoice>"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-020")));
+        assert!(report.is_valid(), "DE-R-020 must remain non-blocking");
+    }
+
+    #[test]
+    fn peppol_de_r_020_accepts_valid_iban_on_credit_note() {
+        let base = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let payment = r#"<cac:PaymentMeans>
+            <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>
+            <cac:PaymentMandate>
+                <cac:PayerFinancialAccount><cbc:ID>DE89370400440532013000</cbc:ID></cac:PayerFinancialAccount>
+            </cac:PaymentMandate>
+        </cac:PaymentMeans>"#;
+        let xml = base.replace("</ubl:CreditNote>", &format!("{payment}</ubl:CreditNote>"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-020")));
+    }
+
+    #[test]
+    fn peppol_de_r_019_and_r_020_do_not_apply_outside_german_domestic_context() {
+        let base = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+        );
+        let payment = r#"<cac:PaymentMeans>
+            <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>
+            <cac:PayeeFinancialAccount><cbc:ID>INVALID</cbc:ID></cac:PayeeFinancialAccount>
+        </cac:PaymentMeans>
+        <cac:PaymentMeans>
+            <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>
+            <cac:PaymentMandate><cac:PayerFinancialAccount><cbc:ID>INVALID</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>
+        </cac:PaymentMeans>"#;
+        let xml = base.replace("</Invoice>", &format!("{payment}</Invoice>"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!report.warnings().any(|issue| matches!(
+            issue.code.as_deref(),
+            Some("DE-R-019" | "DE-R-020")
         )));
     }
 
