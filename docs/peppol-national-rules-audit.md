@@ -111,6 +111,8 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | DK-R-009 | Fatal | Implemented: for DK/DK Invoice code 50, PaymentID with 04# or 15# prefix must be exactly 19 characters. |
 | DK-R-010 | Fatal | Implemented: for DK/DK Invoice code 93, PaymentID must start with 71#, 73#, or 75#, and PayeeFinancialAccount/ID must be exactly 8 characters. |
 | DK-R-011 | Fatal | Implemented: for DK/DK Invoice code 93, PaymentID with 71# or 75# prefix must be 18 or 19 characters. |
+| DK-R-013 | Fatal | Implemented: for DK/DK Invoice and CreditNote, every supplier or buyer PartyIdentification group containing cbc:ID requires a non-empty schemeID after XML normalize-space. Groups without ID are not subject to this assertion. |
+| DK-R-014 | Fatal | Implemented: whenever seller postal country is exactly DK, if seller PartyLegalEntity/CompanyID exists its schemeID must normalize to exactly 0184. Applies to Invoice/CreditNote regardless of buyer country; absence of CompanyID is handled separately by DK-R-002. |
 | DK-R-013–DK-R-014 | Fatal | Not implemented: schemeID requirements for PartyIdentification and supplier CompanyID. |
 | DK-R-016 | Fatal | Not implemented: Danish CreditNote PayableAmount must not be negative. |
 | DK-R-017 | Fatal | Not implemented: buyer legal-entity CompanyID schemeID 0184 in Danish domestic context. |
@@ -164,7 +166,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-011 are also implemented. Remaining Denmark rules, plus Greece, Iceland, Italy, Netherlands, and Norway, require separate country-focused work.
+5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-014 are also implemented. Remaining Denmark rules, plus Greece, Iceland, Italy, Netherlands, and Norway, require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
