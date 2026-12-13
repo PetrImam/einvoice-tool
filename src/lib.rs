@@ -3458,8 +3458,8 @@ mod credit_note_tests {
                 "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>",
             )
             .replace(
-                "</cac:Price>\n    </cac:CreditNoteLine>",
-                "</cac:Price>\n        <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">11.21</cbc:Amount></cac:AllowanceCharge>\n    </cac:CreditNoteLine>",
+                "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>\n        </cac:Price>\n    </cac:CreditNoteLine>",
+                "<cbc:PriceAmount currencyID=\"EUR\">300.00</cbc:PriceAmount>\n        </cac:Price>\n        <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">11.21</cbc:Amount></cac:AllowanceCharge>\n    </cac:CreditNoteLine>",
             );
         let errors = validate(&xml).unwrap();
         assert!(
