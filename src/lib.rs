@@ -9188,7 +9188,6 @@ mod credit_note_tests {
     }
 }
 
-
 #[cfg(test)]
 mod peppol_german_contact_and_direct_debit_rule_tests {
     use super::*;
