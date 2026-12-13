@@ -1586,8 +1586,8 @@ mod tests {
     #[test]
     fn wrong_tax_subtotal_tax_amount_is_reported() {
         let xml = VALID.replace(
-            "<cbc:TaxAmount currencyID=\\"EUR\\">19.00</cbc:TaxAmount>",
-            "<cbc:TaxAmount currencyID=\\"EUR\\">18.00</cbc:TaxAmount>",
+            "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+            "<cbc:TaxAmount currencyID=\"EUR\">18.00</cbc:TaxAmount>",
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("не соответствует расчёту VAT")));
@@ -1596,8 +1596,8 @@ mod tests {
     #[test]
     fn wrong_taxable_base_is_reported() {
         let xml = VALID.replace(
-            "<cbc:TaxableAmount currencyID=\\"EUR\\">100.00</cbc:TaxableAmount>",
-            "<cbc:TaxableAmount currencyID=\\"EUR\\">99.00</cbc:TaxableAmount>",
+            "<cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount>",
+            "<cbc:TaxableAmount currencyID=\"EUR\">99.00</cbc:TaxableAmount>",
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("не совпадает с рассчитанной налоговой базой")));
@@ -1612,31 +1612,31 @@ mod tests {
             )
             .replace(
                 "</cac:InvoiceLine>",
-                "</cac:InvoiceLine><cac:InvoiceLine><cbc:ID>2</cbc:ID><cbc:LineExtensionAmount currencyID=\\"EUR\\">50.00</cbc:LineExtensionAmount><cac:Item><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item></cac:InvoiceLine>",
+                "</cac:InvoiceLine><cac:InvoiceLine><cbc:ID>2</cbc:ID><cbc:LineExtensionAmount currencyID=\"EUR\">50.00</cbc:LineExtensionAmount><cac:Item><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item></cac:InvoiceLine>",
             )
             .replace(
-                "<cbc:TaxableAmount currencyID=\\"EUR\\">100.00</cbc:TaxableAmount>",
-                "<cbc:TaxableAmount currencyID=\\"EUR\\">150.00</cbc:TaxableAmount>",
+                "<cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount>",
+                "<cbc:TaxableAmount currencyID=\"EUR\">150.00</cbc:TaxableAmount>",
             )
             .replace(
-                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
-                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">150.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">150.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
             )
             .replace(
-                "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">100.00</cbc:TaxExclusiveAmount>",
-                "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">150.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">100.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">150.00</cbc:TaxExclusiveAmount>",
             )
             .replace(
-                "<cbc:TaxInclusiveAmount currencyID=\\"EUR\\">119.00</cbc:TaxInclusiveAmount>",
-                "<cbc:TaxInclusiveAmount currencyID=\\"EUR\\">178.50</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">119.00</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">178.50</cbc:TaxInclusiveAmount>",
             )
             .replace(
-                "<cbc:PayableAmount currencyID=\\"EUR\\">119.00</cbc:PayableAmount>",
-                "<cbc:PayableAmount currencyID=\\"EUR\\">178.50</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\"EUR\">178.50</cbc:PayableAmount>",
             )
             .replace(
-                "<cbc:TaxAmount currencyID=\\"EUR\\">19.00</cbc:TaxAmount>",
-                "<cbc:TaxAmount currencyID=\\"EUR\\">28.50</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\"EUR\">28.50</cbc:TaxAmount>",
             );
         assert!(validate(&xml).unwrap().is_empty());
     }
@@ -1646,31 +1646,31 @@ mod tests {
         let xml = VALID
             .replace(
                 "  <cac:TaxTotal>",
-                "  <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\\"EUR\\">10.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>\n  <cac:TaxTotal>",
+                "  <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>\n  <cac:TaxTotal>",
             )
             .replace(
-                "<cbc:TaxableAmount currencyID=\\"EUR\\">100.00</cbc:TaxableAmount>",
-                "<cbc:TaxableAmount currencyID=\\"EUR\\">90.00</cbc:TaxableAmount>",
+                "<cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount>",
+                "<cbc:TaxableAmount currencyID=\"EUR\">90.00</cbc:TaxableAmount>",
             )
             .replace(
-                "<cbc:TaxAmount currencyID=\\"EUR\\">19.00</cbc:TaxAmount>",
-                "<cbc:TaxAmount currencyID=\\"EUR\\">17.10</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\"EUR\">17.10</cbc:TaxAmount>",
             )
             .replace(
-                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
-                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\n    <cbc:AllowanceTotalAmount currencyID=\\"EUR\\">10.00</cbc:AllowanceTotalAmount>\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>\n    <cbc:AllowanceTotalAmount currencyID=\"EUR\">10.00</cbc:AllowanceTotalAmount>\n    <cbc:TaxExclusiveAmount",
             )
             .replace(
-                "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">100.00</cbc:TaxExclusiveAmount>",
-                "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">90.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">100.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\"EUR\">90.00</cbc:TaxExclusiveAmount>",
             )
             .replace(
-                "<cbc:TaxInclusiveAmount currencyID=\\"EUR\\">119.00</cbc:TaxInclusiveAmount>",
-                "<cbc:TaxInclusiveAmount currencyID=\\"EUR\\">107.10</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">119.00</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\"EUR\">107.10</cbc:TaxInclusiveAmount>",
             )
             .replace(
-                "<cbc:PayableAmount currencyID=\\"EUR\\">119.00</cbc:PayableAmount>",
-                "<cbc:PayableAmount currencyID=\\"EUR\\">107.10</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\"EUR\">107.10</cbc:PayableAmount>",
             );
         assert!(validate(&xml).unwrap().is_empty(), "{:?}", validate(&xml).unwrap());
     }
