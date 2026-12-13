@@ -353,10 +353,7 @@ fn validate_tax_category(
     }
 
     let Some(rate) = percent else {
-        if code_supported
-            && category_code != Some("O")
-            && require_rate
-        {
+        if code_supported && category_code != Some("O") && require_rate {
             errors.push(format!(
                 "{context}: для VAT-категории {} отсутствует ставка Percent",
                 category_code.unwrap_or_default()
