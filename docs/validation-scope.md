@@ -165,6 +165,17 @@ NL-R-008 restricts each supplied payment means code to 30, 48, 49, 57, 58, or
 when an order-line LineID is supplied. These are selected national checks, not
 complete Dutch or Peppol conformance.
 
+The selected Norwegian national rules NO-R-001 and NO-R-002 are also implemented
+for Peppol UBL Invoice and CreditNote. NO-R-001 validates a supplied VAT
+PartyTaxScheme CompanyID when it begins with NO: the complete value must match
+NO + nine digits + MVA, and the nine-digit organization number must pass the
+official MOD-11 check. In accordance with the published XPath, this assertion
+does not itself require a VAT identifier to be present or reject a non-NO VAT
+identifier. NO-R-002 emits a non-blocking warning unless a supplier
+PartyTaxScheme has normalized TaxScheme/ID TAX and normalized CompanyID
+Foretaksregisteret. The warning does not invalidate the document. These are
+selected national checks, not full Norwegian or Peppol conformance.
+
 
 Conditional VAT identifier rules from the November 2026 EN 16931 UBL rule set are
 also checked for Peppol Invoice and CreditNote documents:
