@@ -110,9 +110,52 @@ struct Money {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+struct TaxSubtotalData {
+    taxable_amount: Option<Money>,
+    tax_amount: Option<Money>,
+    category_code: Option<String>,
+    percent: Option<String>,
+    tax_scheme: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct TaxTotalData {
     tax_amount: Option<Money>,
-    subtotal_count: usize,
+    subtotals: Vec<TaxSubtotalData>,
+}
+
+fn extract_money(node: Node) -> Option<Money> {
+    let amount_cents = parse_cents(node.text()?.trim())?;
+    Some(Money {
+        amount_cents,
+        currency: node.attribute("currencyID").map(str::to_owned),
+    })
+}
+
+fn optional_text(node: Node, path: &[&str]) -> Option<String> {
+    find_path(node, path)
+        .and_then(|value| value.text())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+}
+
+fn extract_tax_subtotals(total: Node) -> Vec<TaxSubtotalData> {
+    total
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "TaxSubtotal"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .map(|subtotal| TaxSubtotalData {
+            taxable_amount: child(subtotal, "TaxableAmount").and_then(extract_money),
+            tax_amount: child(subtotal, "TaxAmount").and_then(extract_money),
+            category_code: optional_text(subtotal, &["TaxCategory", "ID"]),
+            percent: optional_text(subtotal, &["TaxCategory", "Percent"]),
+            tax_scheme: optional_text(subtotal, &["TaxCategory", "TaxScheme", "ID"]),
+        })
+        .collect()
 }
 
 fn extract_tax_totals(root: Node) -> Vec<TaxTotalData> {
@@ -122,30 +165,27 @@ fn extract_tax_totals(root: Node) -> Vec<TaxTotalData> {
                 && n.tag_name().name() == "TaxTotal"
                 && n.tag_name().namespace() == Some(CAC_NS)
         })
-        .map(|total| {
-            let tax_amount = child(total, "TaxAmount").and_then(|amount_node| {
-                let amount_cents = parse_cents(amount_node.text()?.trim())?;
-                Some(Money {
-                    amount_cents,
-                    currency: amount_node.attribute("currencyID").map(str::to_owned),
-                })
-            });
-
-            let subtotal_count = total
-                .children()
-                .filter(|n| {
-                    n.is_element()
-                        && n.tag_name().name() == "TaxSubtotal"
-                        && n.tag_name().namespace() == Some(CAC_NS)
-                })
-                .count();
-
-            TaxTotalData {
-                tax_amount,
-                subtotal_count,
-            }
+        .map(|total| TaxTotalData {
+            tax_amount: child(total, "TaxAmount").and_then(extract_money),
+            subtotals: extract_tax_subtotals(total),
         })
         .collect()
+}
+
+fn valid_decimal(value: &str) -> bool {
+    let raw = value.strip_prefix(['-', '+']).unwrap_or(value);
+    if raw.is_empty() {
+        return false;
+    }
+    let mut parts = raw.split('.');
+    let whole = parts.next().unwrap_or_default();
+    let fraction = parts.next();
+    parts.next().is_none()
+        && (whole.is_empty() || whole.bytes().all(|byte| byte.is_ascii_digit()))
+        && fraction.is_none_or(|digits| {
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        && (!whole.is_empty() || fraction.is_some())
 }
 
 fn document_tax_amount(
@@ -275,6 +315,70 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                 "TaxTotal {}: отсутствует или некорректен TaxAmount",
                 i + 1
             ));
+        }
+
+        let mut subtotal_tax_sum = 0_i64;
+        let mut subtotal_amounts_valid = !total.subtotals.is_empty();
+        for (j, subtotal) in total.subtotals.iter().enumerate() {
+            if subtotal.taxable_amount.is_none() {
+                errors.push(format!(
+                    "TaxTotal {}, TaxSubtotal {}: отсутствует или некорректен TaxableAmount",
+                    i + 1, j + 1
+                ));
+                subtotal_amounts_valid = false;
+            }
+            match subtotal.tax_amount.as_ref() {
+                Some(amount) => match subtotal_tax_sum.checked_add(amount.amount_cents) {
+                    Some(sum) => subtotal_tax_sum = sum,
+                    None => {
+                        errors.push(format!(
+                            "TaxTotal {}: переполнение при суммировании TaxSubtotal TaxAmount",
+                            i + 1
+                        ));
+                        subtotal_amounts_valid = false;
+                    }
+                },
+                None => {
+                    errors.push(format!(
+                        "TaxTotal {}, TaxSubtotal {}: отсутствует или некорректен TaxAmount",
+                        i + 1, j + 1
+                    ));
+                    subtotal_amounts_valid = false;
+                }
+            }
+            if subtotal.category_code.is_none() {
+                errors.push(format!(
+                    "TaxTotal {}, TaxSubtotal {}: отсутствует код TaxCategory/ID",
+                    i + 1, j + 1
+                ));
+            }
+            if subtotal.tax_scheme.is_none() {
+                errors.push(format!(
+                    "TaxTotal {}, TaxSubtotal {}: отсутствует TaxCategory/TaxScheme/ID",
+                    i + 1, j + 1
+                ));
+            }
+            if let Some(percent) = subtotal.percent.as_deref() {
+                if !valid_decimal(percent) {
+                    errors.push(format!(
+                        "TaxTotal {}, TaxSubtotal {}: некорректная ставка TaxCategory/Percent",
+                        i + 1, j + 1
+                    ));
+                }
+            }
+        }
+
+        if subtotal_amounts_valid {
+            if let Some(total_amount) = total.tax_amount.as_ref() {
+                if subtotal_tax_sum != total_amount.amount_cents {
+                    errors.push(format!(
+                        "TaxTotal {}: сумма TaxSubtotal TaxAmount ({}) не равна TaxTotal TaxAmount ({})",
+                        i + 1,
+                        fmt(subtotal_tax_sum),
+                        fmt(total_amount.amount_cents)
+                    ));
+                }
+            }
         }
     }
     let document_currency = find_path(root, &["DocumentCurrencyCode"])
@@ -568,11 +672,61 @@ mod tests {
         let totals = extract_tax_totals(doc.root_element());
 
         assert_eq!(totals.len(), 2);
-        assert_eq!(totals[0].subtotal_count, 1);
-        assert_eq!(totals[1].subtotal_count, 0);
+        assert_eq!(totals[0].subtotals.len(), 1);
+        assert_eq!(totals[1].subtotals.len(), 0);
         assert_eq!(document_tax_amount(&totals, Some("EUR")), Ok(Some(1900)));
         assert_eq!(document_tax_amount(&totals, Some("USD")), Ok(Some(2050)));
         assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn tax_subtotal_fields_are_extracted() {
+        let xml = VALID.replace(
+            "</cac:TaxTotal>",
+            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
+        );
+        let doc = Document::parse(&xml).unwrap();
+        let totals = extract_tax_totals(doc.root_element());
+        let subtotal = &totals[0].subtotals[0];
+
+        assert_eq!(subtotal.taxable_amount.as_ref().unwrap().amount_cents, 10_000);
+        assert_eq!(subtotal.tax_amount.as_ref().unwrap().amount_cents, 1_900);
+        assert_eq!(subtotal.category_code.as_deref(), Some("S"));
+        assert_eq!(subtotal.percent.as_deref(), Some("19"));
+        assert_eq!(subtotal.tax_scheme.as_deref(), Some("VAT"));
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn tax_subtotal_amount_mismatch_is_reported() {
+        let xml = VALID.replace(
+            "</cac:TaxTotal>",
+            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">18.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("сумма TaxSubtotal TaxAmount")));
+    }
+
+    #[test]
+    fn tax_subtotal_required_structure_is_reported() {
+        let xml = VALID.replace(
+            "</cac:TaxTotal>",
+            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:Percent>invalid-rate</cbc:Percent></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("код TaxCategory/ID")));
+        assert!(errors.iter().any(|error| error.contains("TaxScheme/ID")));
+        assert!(errors.iter().any(|error| error.contains("некорректная ставка")));
+    }
+
+    #[test]
+    fn tax_subtotal_sum_overflow_is_reported() {
+        let xml = VALID.replace(
+            "</cac:TaxTotal>",
+            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">1.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">92233720368547758.07</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal><cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">1.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">0.01</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("переполнение при суммировании TaxSubtotal")));
     }
 
     #[test]
@@ -580,7 +734,7 @@ mod tests {
         let totals = vec![
             TaxTotalData {
                 tax_amount: Some(Money { amount_cents: 1900, currency: Some("EUR".to_string()) }),
-                subtotal_count: 1,
+                subtotals: vec![],
             },
             TaxTotalData {
                 tax_amount: Some(Money { amount_cents: 1900, currency: Some("EUR".to_string()) }),
@@ -610,7 +764,7 @@ mod tests {
             },
             TaxTotalData {
                 tax_amount: Some(Money { amount_cents: 2050, currency: Some("USD".to_string()) }),
-                subtotal_count: 0,
+                subtotals: vec![],
             },
         ];
 
