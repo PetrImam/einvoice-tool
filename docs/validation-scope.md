@@ -314,6 +314,7 @@ and CreditNote when both postal-address country codes are DE:
   make the detailed validation report invalid.
 - DE-R-019 emits a non-blocking warning when a German domestic Peppol UBL Invoice/CreditNote uses PaymentMeansCode 58 and PayeeFinancialAccount/ID (BT-84) is missing or fails the published IBAN validation. Code 30 is explicitly skipped by the assertion.
 - DE-R-020 emits a non-blocking warning when a German domestic Peppol UBL Invoice/CreditNote uses PaymentMeansCode 59 and PaymentMandate/PayerFinancialAccount/ID (BT-91) is missing or fails the published IBAN validation.
+- DE-R-022 rejects duplicate filenames among embedded supporting documents on German domestic Peppol UBL Invoices/CreditNotes, comparing filenames without case sensitivity. The 2026-Q4 rule prose says case-insensitive, but its published XPath uses case-sensitive string equality without explicit case folding; this implementation follows the prose requirement. External references without EmbeddedDocumentBinaryObject filenames do not participate.
 - DE-R-018 validates Skonto entries in the first `cbc:Note` of each
   `cac:PaymentTerms` group. Each entry must use the exact uppercase format
   `#SKONTO#TAGE=N#PROZENT=N.NN#` with optional
