@@ -1141,7 +1141,11 @@ mod tests {
             "</cbc:CustomizationID><cbc:CustomizationID>urn:example:second-profile</cbc:CustomizationID>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("CustomizationID (BT-24) не должен повторяться")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("CustomizationID (BT-24) не должен повторяться"))
+        );
     }
 
     #[test]
@@ -1151,7 +1155,11 @@ mod tests {
             "</cbc:ProfileID><cbc:ProfileID>urn:example:second-process</cbc:ProfileID>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("ProfileID (BT-23) не должен повторяться")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("ProfileID (BT-23) не должен повторяться"))
+        );
     }
 
     #[test]
