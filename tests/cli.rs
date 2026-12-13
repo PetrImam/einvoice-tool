@@ -7,10 +7,8 @@ static NEXT_FILE_ID: AtomicU64 = AtomicU64::new(0);
 
 fn write_temp_xml(contents: &str) -> PathBuf {
     let id = NEXT_FILE_ID.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "einvoice-tool-cli-{}-{id}.xml",
-        std::process::id()
-    ));
+    let path =
+        std::env::temp_dir().join(format!("einvoice-tool-cli-{}-{id}.xml", std::process::id()));
     fs::write(&path, contents).expect("temporary XML fixture should be written");
     path
 }
