@@ -618,6 +618,42 @@ fn validate_peppol_endpoint_addresses(
     }
 }
 
+fn validate_peppol_no_empty_elements(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    // PEPPOL-EN16931-R008 context:
+    // //*[not(*) and not(normalize-space())]
+    // XPath normalize-space() recognizes only XML whitespace characters.
+    for node in root.descendants().filter(|node| node.is_element()) {
+        if node.children().any(|child| child.is_element()) {
+            continue;
+        }
+
+        let has_non_whitespace_text = node
+            .children()
+            .filter(|child| child.is_text())
+            .filter_map(|child| child.text())
+            .flat_map(str::chars)
+            .any(|character| !matches!(character, ' ' | '\\t' | '\\n' | '\\r'));
+
+        if !has_non_whitespace_text {
+            errors.push(format!(
+                "PEPPOL-EN16931-R008: элемент {} не должен быть пустым",
+                node.tag_name().name()
+            ));
+        }
+    }
+}
+
 fn validate_billing_references(root: Node, errors: &mut Vec<String>) {
     // BG-3 is optional (0..n). If a BillingReference is supplied, it must
     // identify exactly one preceding invoice document (BR-55 / Peppol R166).
@@ -1758,6 +1794,7 @@ fn validate_document(root: Node) -> Vec<String> {
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
+    validate_peppol_no_empty_elements(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
 
     // 2. Document lines (InvoiceLine or CreditNoteLine).
@@ -2474,6 +2511,47 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R010")),
             "present buyer EndpointID must satisfy R010: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_r008_rejects_empty_and_whitespace_only_leaf_elements() {
+        for empty_element in ["<cbc:Note/>", "<cbc:Note> \\t\\r\\n </cbc:Note>"] {
+            let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+                "</cbc:InvoiceTypeCode>",
+                &format!("</cbc:InvoiceTypeCode>{empty_element}"),
+            );
+            let errors = validate(&xml).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains("PEPPOL-EN16931-R008")),
+                "R008 must reject empty leaf elements: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_r008_accepts_nonempty_leaf_elements() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</cbc:InvoiceTypeCode>",
+            "</cbc:InvoiceTypeCode><cbc:Note>Information</cbc:Note>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R008")),
+            "R008 must accept non-empty leaf elements: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn r008_is_not_applied_to_non_peppol_profiles() {
+        let xml = VALID.replace(
+            "</cbc:InvoiceTypeCode>",
+            "</cbc:InvoiceTypeCode><cbc:Note/>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R008")),
+            "R008 is scoped to the Peppol profile: {errors:?}"
         );
     }
 
@@ -4334,6 +4412,19 @@ mod credit_note_tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R010")),
             "present buyer EndpointID must satisfy R010 on CreditNote: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_r008_rejects_empty_credit_note_elements() {
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
+            "</cbc:CreditNoteTypeCode>",
+            "</cbc:CreditNoteTypeCode><cbc:Note/>",
+        ));
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R008")),
+            "R008 must reject empty leaf elements in CreditNote: {errors:?}"
         );
     }
 
