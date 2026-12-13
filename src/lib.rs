@@ -2928,3 +2928,48 @@ mod xrechnung_mandatory_fields_tests {
         assert!(errors.iter().any(|e| e.starts_with("BR-DE-3:")));
     }
 }
+
+
+#[cfg(test)]
+mod kosit_official_fixtures_tests {
+    use super::*;
+
+    const STANDARD_01_01: &str =
+        include_str!("../tests/fixtures/kosit/01.01a-INVOICE_ubl.xml");
+    const EXTENSION_04_01: &str =
+        include_str!("../tests/fixtures/kosit/04.01a-INVOICE_ubl.xml");
+    const EXTENSION_04_02: &str =
+        include_str!("../tests/fixtures/kosit/04.02a-INVOICE_ubl.xml");
+    const EXTENSION_05_01: &str =
+        include_str!("../tests/fixtures/kosit/05.01a-INVOICE_ubl.xml");
+
+    fn assert_official_fixture_is_accepted(name: &str, xml: &str) {
+        let errors = validate(xml)
+            .unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
+        assert!(
+            errors.is_empty(),
+            "{name}: official positive KoSIT fixture was rejected:\\n{}",
+            errors.join("\\n")
+        );
+    }
+
+    #[test]
+    fn accepts_kosit_standard_business_case_01_01() {
+        assert_official_fixture_is_accepted("01.01a-INVOICE_ubl.xml", STANDARD_01_01);
+    }
+
+    #[test]
+    fn accepts_kosit_extension_sub_invoice_case_04_01() {
+        assert_official_fixture_is_accepted("04.01a-INVOICE_ubl.xml", EXTENSION_04_01);
+    }
+
+    #[test]
+    fn accepts_kosit_extension_sub_invoice_case_04_02() {
+        assert_official_fixture_is_accepted("04.02a-INVOICE_ubl.xml", EXTENSION_04_02);
+    }
+
+    #[test]
+    fn accepts_kosit_extension_third_party_payment_case_05_01() {
+        assert_official_fixture_is_accepted("05.01a-INVOICE_ubl.xml", EXTENSION_05_01);
+    }
+}
