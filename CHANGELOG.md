@@ -24,6 +24,10 @@ changes are grouped under `Unreleased`. The project is currently version
   in the November 2026 Peppol release.
 - Peppol PEPPOL-EN16931-R002 document-level note cardinality on UBL Invoice
   and UBL CreditNote, including the German seller-and-buyer exception.
+- Peppol PEPPOL-EN16931-R040/R041/R042/R043 allowance/charge calculation,
+  paired base/percentage, and boolean ChargeIndicator checks on document and
+  line level; R044/R046 validate price-level discounts for Invoice and
+  CreditNote, including the official R040 0.02 tolerance.
 - VAT category/rate checks, VAT breakdown calculations, taxable-base
   reconciliation, and checked monetary arithmetic.
 - Selected XRechnung Standard and Extension business rules, including
