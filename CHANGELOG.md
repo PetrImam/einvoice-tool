@@ -5,10 +5,11 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
-- Peppol November 2026 German domestic rules DE-R-001–DE-R-016, DE-R-018–DE-R-020, DE-R-022, and DE-R-023-1–DE-R-025-2 for UBL Invoice and CreditNote, plus DE-R-017 non-blocking type-code warning. Fatal checks activate only when both postal-address countries are DE.
+- Peppol November 2026 German domestic rules DE-R-001–DE-R-016, DE-R-018–DE-R-020, DE-R-022, DE-R-023-1–DE-R-028, and DE-R-030–DE-R-031 for UBL Invoice and CreditNote, plus DE-R-017 non-blocking type-code warning. Fatal checks activate only when both postal-address countries are DE.
 - Peppol November 2026 Slovakia domestic UBL postal-address recommendations SK-R-002–SK-R-007 for seller and buyer street, city, and postal code; non-blocking warnings for Invoice and CreditNote when both postal countries are SK.
 
 ### Added
+- Peppol DE-R-027/DE-R-028 non-blocking German domestic seller telephone and email format warnings, plus fatal DE-R-030/DE-R-031 direct-debit creditor and debited-account identifier requirements.
 - Peppol DE-R-023-1/2, DE-R-024-1/2, and DE-R-025-1/2 fatal checks for German domestic payment means: credit transfer (30/58), payment card (48/54/55), and direct debit (59) require their matching group and forbid the incompatible groups, per PaymentMeans.
 - Peppol DE-R-022 fatal validation for duplicate embedded supporting-document filenames in German domestic UBL Invoice/CreditNote, compared case-insensitively. The official rule text and published XPath disagree on case handling; implementation follows the explicit prose requirement.
 - Peppol DE-R-018 fatal validation for German domestic Skonto entries in BT-20, including exact segment syntax, optional BASISBETRAG, and mandatory XML line termination.
