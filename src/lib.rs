@@ -1440,6 +1440,105 @@ fn validate_peppol_not_subject_vat_breakdown_exclusivity(
     }
 }
 
+fn validate_peppol_vat_exemption_reasons(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    // EN 16931 BR-*‑10 rules apply to VAT breakdowns (BG-23), not to
+    // invoice-line or allowance/charge TaxCategory elements.
+    // Peppol P0104-P0111 bind selected VATEX codes to one VAT category.
+    const VATEX_CATEGORY_RULES: &[(&str, &str, &str)] = &[
+        ("VATEX-EU-G", "G", "P0104"),
+        ("VATEX-EU-O", "O", "P0105"),
+        ("VATEX-EU-IC", "K", "P0106"),
+        ("VATEX-EU-AE", "AE", "P0107"),
+        ("VATEX-EU-D", "E", "P0108"),
+        ("VATEX-EU-F", "E", "P0109"),
+        ("VATEX-EU-I", "E", "P0110"),
+        ("VATEX-EU-J", "E", "P0111"),
+    ];
+
+    for subtotal in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "TaxTotal"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .flat_map(|total| {
+            total.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "TaxSubtotal"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+        })
+    {
+        let Some(category) = child(subtotal, "TaxCategory") else {
+            continue;
+        };
+        let is_vat = child(category, "TaxScheme")
+            .and_then(|scheme| optional_text(scheme, &["ID"]))
+            .is_some_and(|value| value.eq_ignore_ascii_case("VAT"));
+        if !is_vat {
+            continue;
+        }
+
+        let category_code = optional_text(category, &["ID"]).unwrap_or_default();
+        let reason_code = child(category, "TaxExemptionReasonCode");
+        let reason_text = child(category, "TaxExemptionReason");
+        let has_reason = reason_code.is_some() || reason_text.is_some();
+
+        let required_reason_rule = match category_code.as_str() {
+            "S" if has_reason => Some("BR-S-10"),
+            "Z" if has_reason => Some("BR-Z-10"),
+            "E" if !has_reason => Some("BR-E-10"),
+            "AE" if !has_reason => Some("BR-AE-10"),
+            "K" if !has_reason => Some("BR-IC-10"),
+            "G" if !has_reason => Some("BR-G-10"),
+            "O" if !has_reason => Some("BR-O-10"),
+            _ => None,
+        };
+        if let Some(rule) = required_reason_rule {
+            let message = match rule {
+                "BR-S-10" => "VAT category S must not contain a VAT exemption reason code or text",
+                "BR-Z-10" => "VAT category Z must not contain a VAT exemption reason code or text",
+                "BR-E-10" => "VAT category E requires a VAT exemption reason code or text",
+                "BR-AE-10" => "VAT category AE requires a VAT exemption reason code or text",
+                "BR-IC-10" => "VAT category K requires a VAT exemption reason code or text",
+                "BR-G-10" => "VAT category G requires a VAT exemption reason code or text",
+                _ => "VAT category O requires a VAT exemption reason code or text",
+            };
+            errors.push(format!("{rule}: {message}"));
+        }
+
+        if let Some(code_node) = reason_code {
+            let code = code_node
+                .text()
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_uppercase();
+            if let Some((_, required_category, rule)) = VATEX_CATEGORY_RULES
+                .iter()
+                .find(|(vat_exemption_code, _, _)| *vat_exemption_code == code)
+            {
+                if category_code != *required_category {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{rule}: VATEX code {code} requires VAT category {required_category}, found {category_code}"
+                    ));
+                }
+            }
+        }
+    }
+}
+
 fn validate_peppol_vat_breakdown_rate_presence(
     root: Node,
     profile: &ProfileDetection,
@@ -2967,6 +3066,7 @@ fn validate_document(root: Node) -> Vec<String> {
     );
     validate_vat_breakdowns(root, &lines, &tax_totals, document_currency, &mut errors);
     validate_peppol_vat_breakdown_rate_presence(root, &profile, &mut errors);
+    validate_peppol_vat_exemption_reasons(root, &profile, &mut errors);
     validate_peppol_not_subject_vat_breakdown_exclusivity(root, &profile, &mut errors);
     let tax = match document_tax_amount(&tax_totals, document_currency) {
         Ok(amount) => amount,
@@ -4992,6 +5092,107 @@ mod tests {
                 .iter()
                 .any(|error| error.starts_with("BR-48:")),
             "Peppol CreditNote VAT breakdown without Percent must fail BR-48: {credit_note_errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_vat_exemption_reason_presence_rules_cover_invoice_and_credit_note() {
+        let invoice_base = peppol_invoice_with_endpoint_ids(true, true);
+        let cases = [
+            ("E", "BR-E-10"),
+            ("AE", "BR-AE-10"),
+            ("K", "BR-IC-10"),
+            ("G", "BR-G-10"),
+            ("O", "BR-O-10"),
+        ];
+
+        for (category, rule) in cases {
+            let invoice = invoice_base
+                .replace(
+                    "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
+                    &format!("<cbc:ID>{category}</cbc:ID>\n        <cbc:Percent>0</cbc:Percent>"),
+                );
+            let invoice_errors = validate(&invoice).unwrap();
+            assert!(
+                invoice_errors.iter().any(|error| error.starts_with(&format!("{rule}:"))),
+                "Invoice VAT category {category} without exemption reason must fail {rule}: {invoice_errors:?}"
+            );
+
+            let credit_note = as_peppol_credit_note(
+                &VALID_CREDIT_NOTE.replace(
+                    "<cbc:ID>S</cbc:ID>",
+                    &format!("<cbc:ID>{category}</cbc:ID>"),
+                ),
+            );
+            let credit_note_errors = validate(&credit_note).unwrap();
+            assert!(
+                credit_note_errors.iter().any(|error| error.starts_with(&format!("{rule}:"))),
+                "CreditNote VAT category {category} without exemption reason must fail {rule}: {credit_note_errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_br_s_10_and_br_z_10_forbid_vat_exemption_reasons() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let with_reason = base.replace(
+            "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
+            "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>\n        <cbc:TaxExemptionReason>Exempt</cbc:TaxExemptionReason>",
+        );
+        let errors = validate(&with_reason).unwrap();
+        assert!(errors.iter().any(|error| error.starts_with("BR-S-10:")));
+
+        let zero_rated = base
+            .replace(
+                "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
+                "<cbc:ID>Z</cbc:ID>\n        <cbc:Percent>0</cbc:Percent>\n        <cbc:TaxExemptionReasonCode>VATEX-EU-G</cbc:TaxExemptionReasonCode>",
+            );
+        let errors = validate(&zero_rated).unwrap();
+        assert!(errors.iter().any(|error| error.starts_with("BR-Z-10:")));
+    }
+
+    #[test]
+    fn peppol_vatex_codes_must_match_their_required_vat_category() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let mappings = [
+            ("VATEX-EU-G", "P0104"),
+            ("VATEX-EU-O", "P0105"),
+            ("VATEX-EU-IC", "P0106"),
+            ("VATEX-EU-AE", "P0107"),
+            ("VATEX-EU-D", "P0108"),
+            ("VATEX-EU-F", "P0109"),
+            ("VATEX-EU-I", "P0110"),
+            ("VATEX-EU-J", "P0111"),
+        ];
+
+        for (code, rule) in mappings {
+            let invoice = base.replace(
+                "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
+                &format!(
+                    "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>\n        <cbc:TaxExemptionReasonCode>{code}</cbc:TaxExemptionReasonCode>"
+                ),
+            );
+            let errors = validate(&invoice).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(rule)),
+                "VATEX code {code} with category S must fail {rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_vatex_category_mapping_is_applied_to_credit_notes() {
+        let credit_note = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replace(
+                    "<cbc:ID>S</cbc:ID>",
+                    "<cbc:ID>S</cbc:ID><cbc:TaxExemptionReasonCode>VATEX-EU-IC</cbc:TaxExemptionReasonCode>",
+                ),
+        );
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("P0106")),
+            "CreditNote VATEX-EU-IC must require category K: {errors:?}"
         );
     }
 
