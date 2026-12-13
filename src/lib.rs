@@ -11287,6 +11287,10 @@ mod peppol_greek_supplier_rule_tests {
             with_invoice_url_reference(greek_peppol_credit_note(), Some("https://example.gr/1")),
             Some("https://example.gr/2"),
         );
+        let parsed = Document::parse(&credit_note).unwrap();
+        let root = parsed.root_element();
+        let supplier = find_path(root, &["AccountingSupplierParty", "Party"]).unwrap();
+        assert_eq!(party_postal_country(supplier).as_deref(), Some("GR"));
         let report = validate_detailed(&credit_note).unwrap();
         assert!(has_error(&report, "GR-R-008-2"));
     }
@@ -11383,6 +11387,11 @@ mod peppol_greek_supplier_rule_tests {
     #[test]
     fn gr_r_004_rules_apply_to_credit_notes_and_require_seller_postal_gr() {
         let credit_note = with_mark_reference(greek_peppol_credit_note(), Some("123"));
+        let parsed = Document::parse(&credit_note).unwrap();
+        let root = parsed.root_element();
+        let supplier = find_path(root, &["AccountingSupplierParty", "Party"]).unwrap();
+        assert_eq!(party_postal_country(supplier).as_deref(), Some("GR"));
+        assert_eq!(supplier_country(root, supplier).as_deref(), Some("EL"));
         let report = validate_detailed(&credit_note).unwrap();
         assert!(!has_error(&report, "GR-R-004-1"));
         assert!(!has_error(&report, "GR-R-004-2"));
