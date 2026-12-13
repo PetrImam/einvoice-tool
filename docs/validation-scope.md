@@ -495,3 +495,20 @@ CreditNote:
 - **GR-S-011:** a non-blocking warning is emitted unless exactly one seller
   VAT CompanyID exists under a VAT TaxScheme (TaxScheme ID XML-whitespace
   normalized), begins with `EL`, and passes Greek TIN verification.
+
+
+The following Icelandic Peppol rules are implemented for UBL Invoice and
+CreditNote:
+
+- **IS-R-001:** non-blocking warning unless the seller-country variable is
+  `IS` and the document type code normalizes to exactly `380` or `381`.
+- **IS-R-002:** Icelandic seller requires a `PartyLegalEntity/CompanyID`
+  whose `schemeID` is exactly `0196`. The XPath checks element presence
+  and attribute value, not identifier content or uniqueness.
+- **IS-R-003:** Icelandic seller PostalAddress must contain StreetName and
+  PostalZone elements. Presence is tested, so empty elements still satisfy
+  the published XPath.
+- **IS-R-004:** when seller and buyer country variables are both `IS`,
+  buyer requires a PartyLegalEntity/CompanyID with `schemeID="0196"`.
+- **IS-R-005:** for IS/IS transactions, buyer PostalAddress must contain
+  StreetName and PostalZone elements.
