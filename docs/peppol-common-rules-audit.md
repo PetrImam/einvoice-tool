@@ -2,33 +2,61 @@
 
 ## Scope and baseline
 
-This inventory tracks the common Peppol rules in the OpenPeppol BIS Billing 3.1.0 November 2026 release (2026-Q4). The project currently validates UBL Invoice and UBL CreditNote; this audit does not claim CII support or complete Peppol conformance.
+This inventory is based on the OpenPeppol BIS Billing 3.1.0 November 2026 release (2026-Q4), specifically the UBL common-rule assertions in `rules/sch/PEPPOL-EN16931-UBL.sch` and the official Billing release notes.
 
-A rule is marked implemented only after its published context, test, severity, document scope, and regression coverage have been checked. Similar country-specific logic is not automatically treated as proof that a common rule is covered.
+The project currently validates UBL Invoice and UBL CreditNote. This audit does not claim CII support or complete Peppol conformance. The rule catalogue below contains 21 PEPPOL-COMMON assertions in the 2026-Q4 UBL Schematron.
 
-## Audited rules
+A rule is marked implemented only when the project has been checked for the published assertion's exact context, test, severity, Invoice/CreditNote scope, and regression coverage. Similar national-rule logic or a matching scheme identifier is not, by itself, proof that a common rule is implemented.
 
-| Rule | Official 2026-Q4 behavior | Project status |
-|---|---|---|
-| PEPPOL-COMMON-R058 | Luxembourg VAT identifier: LU plus eight digits; final two digits equal the first six digits modulo 89. Applies to VAT PartyTaxScheme/CompanyID for seller, buyer, and tax representative on Invoice and CreditNote. | Implemented as a non-blocking warning. Regression tests cover valid/invalid check digits, seller/buyer/tax representative contexts, Invoice/CreditNote, XML outer-whitespace normalization, and VAT scheme scoping. |
-| PEPPOL-COMMON-R059 | Luxembourg Register of Legal Persons (Matricule, schemeID 0240): exactly 11 ASCII digits; digits 5–6 are a legal-form code from 20 through 99; weighted MOD-11 check digit over the first 10 digits using weights 5,4,3,2,7,6,5,4,3,2. Legal-form code 24 also accepts the published alternative check digit. The Schematron context selects EndpointID, PartyIdentification/ID, and CompanyID carrying schemeID 0240, for seller and buyer on Invoice and CreditNote. | Implemented as a non-blocking warning. Regression tests cover MOD-11, invalid length/non-digits/legal-form code, both accepted check digits for legal-form code 24, EndpointID, PartyIdentification/ID, CompanyID under legal-entity and tax-scheme groups, buyer context, and CreditNote. |
+## Complete 2026-Q4 UBL common-rule inventory
 
-## Remaining inventory
+| Rule | Official context and check | 2026-Q4 severity | Project audit status |
+|---|---|---:|---|
+| R040 | schemeID 0088 on EndpointID, PartyIdentification/ID, or CompanyID; exactly 13 digits and valid GS1 GLN | Fatal | Not yet demonstrated. Existing code-list handling is not a GLN checksum validator. |
+| R041 | schemeID 0192 on the same three identifier paths; 9 digits and Norwegian MOD-11 | Fatal | Not yet demonstrated. Norwegian VAT/national rules are not equivalent to this identifier assertion. |
+| R042 | schemeID 0184 on the same three paths; Danish CVR format (DK + 8 digits or 8 digits) | Fatal | Partial related Danish scheme checks exist, but exact common-rule contexts and both accepted formats are not established. |
+| R043 | schemeID 0208 on the same three paths; 10 digits, starts 0 or 1, Belgian MOD-97 | Fatal | Not yet demonstrated. |
+| R044 | schemeID 0201 on the same three paths; Italian Codice IPA check | Warning | Not yet demonstrated. |
+| R045 | schemeID 0210 on the same three paths; Italian Codice Fiscale check | Warning | Not yet demonstrated. |
+| R046 | schemeID 9907 on EndpointID only; Italian Codice Fiscale check | Warning | Not yet demonstrated. |
+| R047 | schemeID 0211 on the same three paths; Italian Partita IVA check | Warning | Not yet demonstrated. |
+| R048 | schemeID 9906 on EndpointID only; Italian Partita IVA check | Warning | Not yet demonstrated. |
+| R049 | schemeID 0007 on the same three paths; 10-digit Swedish organization number and check digit | Fatal | Not yet demonstrated against the common-rule contexts. Swedish national rules are not assumed to cover it. |
+| R050 | schemeID 0151 on the same three paths; 11-digit Australian ABN checksum | Fatal | Not yet demonstrated. |
+| R052 | schemeID 0096 on the same three paths; exactly 10 digits | Fatal | Not yet demonstrated. |
+| R053 | schemeID 0198 on the same three paths; exactly DK followed by 8 digits | Fatal | Not yet demonstrated. |
+| R054 | schemeID 0106 on the same three paths; exactly 8 digits | Fatal | Related Dutch legal-entity checks exist, but the common assertion's full three-path context and value check are not established. |
+| R055 | schemeID 0190 on the same three paths; exactly 20 digits | Fatal | Related Dutch legal-entity checks exist, but the common assertion's full three-path context and value check are not established. |
+| R056-1 | schemeID 9944 on the same three paths; NL followed by 9 digits, B, and 2 digits | Fatal | Not yet demonstrated. |
+| R056-2 | VAT PartyTaxScheme/CompanyID starting with NL; same Dutch VAT format | Fatal | Not yet demonstrated. |
+| R057 | schemeID 0217 on the same three paths; exactly 12 digits | Fatal | Not yet demonstrated. |
+| R058 | VAT PartyTaxScheme/CompanyID starting with LU; LU + 8 digits and first-six-digits MOD-89 | Warning | Implemented. Tests cover seller, buyer, tax representative, Invoice/CreditNote, normalization, check digits, and VAT scheme scoping. |
+| R059 | schemeID 0240 on EndpointID, PartyIdentification/ID, or CompanyID; Luxembourg Matricule (11 digits, legal-form code, MOD-11 with legal-form-24 alternative) | Warning | Implemented. Tests cover checksum, legal-form boundaries, all identifier contexts, buyer, Invoice/CreditNote, and warning-only severity. |
+| R062 | VAT PartyTaxScheme/CompanyID starting with BE; BE + 0/1 + 9 digits and Belgian MOD-97 | Warning | Not yet demonstrated. |
 
-The following rule families still require rule-by-rule comparison against the official Schematron context and test, including severity and Invoice/CreditNote coverage:
+## Severity transitions in the 2026-Q4 baseline
 
-- PEPPOL-COMMON-R040–R050 (GLN, Norwegian, Danish, Belgian, Italian, Swedish, and Australian identifiers).
-- PEPPOL-COMMON-R052–R057 (Danish and Dutch identifiers; note the 2026-Q4 severity changes to fatal).
-- PEPPOL-COMMON-R062 (Belgian VAT identifier warning).
-- Any other common rules present in the 2026-Q4 UBL rule catalogue.
+- R040–R043, R049–R050, and R052–R057 are fatal.
+- R044–R048 are warnings.
+- R058, R059, and R062 are warnings. R058/R059 are announced to become fatal in a future release; R062 is announced to become fatal in the May 2027 release.
+- R054, R055, R056-1, R056-2, and R057 changed from transitional warnings to fatal in 2026-Q4. R052/R053 are also fatal in this baseline.
 
-## Release-severity notes
+## Audit findings and next work
 
-- R052 and R053 are fatal in 2026-Q4.
-- R054, R055, R056-1, R056-2, and R057 are fatal in 2026-Q4 (they were transitional warnings in the preceding release).
-- R058 and R059 are warnings in 2026-Q4 and are announced to become fatal in a future release. The implementation therefore must not block documents for these rules in this baseline.
+The current implementation contains explicit common-rule validators and rule codes for R058 and R059. The other 19 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
+
+The next implementation batches should compare each remaining assertion with its official Schematron test and helper function, then add tests for:
+- positive and negative identifier values, including checksum edge cases where applicable;
+- EndpointID, PartyIdentification/ID, and CompanyID separately, only where the official context selects them;
+- Invoice and CreditNote applicability;
+- exact schemeID matching and XML whitespace normalization as specified by the XPath;
+- fatal versus warning severity in the 2026-Q4 baseline;
+- exclusion cases proving that similar-looking values outside the assertion context are not checked.
+
+No common-rule implementation is considered complete until its rule-level tests and full CI pass on the same commit.
 
 ## Evidence
 
-- OpenPeppol BIS Billing 3.1.0, November 2026 release notes and UBL rule catalogue.
-- Rule-level pages for PEPPOL-COMMON-R058 and PEPPOL-COMMON-R059.
+- OpenPeppol BIS Billing 3.1.0, November 2026 release notes: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/release-notes/
+- Official UBL common assertions: https://github.com/OpenPEPPOL/peppol-bis-invoice-3/blob/master/rules/sch/PEPPOL-EN16931-UBL.sch
+- Official rule catalogue/release notes distinguish common rules from national rules; this inventory is deliberately limited to the PEPPOL-COMMON assertions in the UBL Schematron.
