@@ -7,10 +7,11 @@ Fast, offline validator for European e-invoices, written in Rust.
 
 ## Status
 
-Early prototype. Checks required fields and totals of UBL invoices
-(XRechnung-style) and has been tried on a handful of invoices from the
-official XRechnung test suite. It is **not** a full standard validator yet:
-VAT categories, rates and code lists are not checked.
+Early prototype. Checks required fields, totals, and basic VAT category/rate
+consistency for UBL invoices (XRechnung-style). It is **not** a full EN 16931
+or XRechnung validator: national VAT deviations, VAT exemption reason code
+lists, and the complete set of profile-specific business rules are not yet
+implemented.
 
 ## Usage
 
@@ -25,12 +26,13 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 - Totals: sum of lines, amount without tax, tax, amount with tax, amount
   payable (including prepaid amounts and rounding)
 - Third-party payments in the XRechnung `extension` profile
+- Basic VAT category and rate checks for `AE`, `E`, `S`, `Z`, `G`, `O`, `K`, `L` and `M` on invoice lines, allowances/charges, and VAT breakdowns
 
 ## Roadmap
 
 - [x] Read UBL invoice, check required fields
 - [x] Check totals (VAT category checks still to do)
-- [ ] VAT categories, rates and code lists
+- [ ] Complete VAT code lists, VAT exemption reasons, and national deviations
 - [ ] Factur-X / ZUGFeRD (CII format)
 - [ ] Polish KSeF FA(3) format
 - [ ] WebAssembly build: validate in the browser, no upload
