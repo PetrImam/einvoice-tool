@@ -549,8 +549,8 @@ fn validate_peppol_invoice_type_country_restrictions(
     let supplier_country = supplier_country(root, supplier);
     let customer_country = customer_country(customer);
     let german_pair = supplier_is_de && customer_is_de;
-    let slovak_pair = supplier_country.as_deref() == Some("SK")
-        && customer_country.as_deref() == Some("SK");
+    let slovak_pair =
+        supplier_country.as_deref() == Some("SK") && customer_country.as_deref() == Some("SK");
 
     let allowed = match code {
         "326" | "389" => german_pair,
@@ -2425,9 +2425,7 @@ mod tests {
     #[test]
     fn peppol_p0112_allows_german_invoice_types_326_384_and_389_by_postal_country() {
         for code in ["326", "384", "389"] {
-            let xml = peppol_invoice_with_countries(
-                code, "DE123456789", "DE987654321", "DE", "DE",
-            );
+            let xml = peppol_invoice_with_countries(code, "DE123456789", "DE987654321", "DE", "DE");
             let errors = validate(&xml).unwrap();
             assert!(
                 !errors.iter().any(|error| error.contains("P0112")),
@@ -2438,9 +2436,7 @@ mod tests {
 
     #[test]
     fn peppol_p0112_allows_corrected_invoice_for_slovak_parties() {
-        let xml = peppol_invoice_with_countries(
-            "384", "SK1234567890", "SK9876543210", "SK", "SK",
-        );
+        let xml = peppol_invoice_with_countries("384", "SK1234567890", "SK9876543210", "SK", "SK");
         let errors = validate(&xml).unwrap();
         assert!(
             !errors.iter().any(|error| error.contains("P0112")),
@@ -2451,16 +2447,12 @@ mod tests {
     #[test]
     fn peppol_p0112_uses_postal_country_for_german_restrictions() {
         // VAT prefixes alone must not make a non-German postal pair German.
-        let xml = peppol_invoice_with_countries(
-            "326", "DE123456789", "DE987654321", "FR", "FR",
-        );
+        let xml = peppol_invoice_with_countries("326", "DE123456789", "DE987654321", "FR", "FR");
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("P0112")));
 
         // German postal countries allow 326 even when the buyer VAT ID is absent.
-        let xml = peppol_invoice_with_countries(
-            "326", "DE123456789", "", "DE", "DE",
-        );
+        let xml = peppol_invoice_with_countries("326", "DE123456789", "", "DE", "DE");
         let errors = validate(&xml).unwrap();
         assert!(!errors.iter().any(|error| error.contains("P0112")));
     }
@@ -2468,9 +2460,8 @@ mod tests {
     #[test]
     fn peppol_p0112_rejects_restricted_codes_for_non_german_parties() {
         for code in ["326", "389"] {
-            let xml = peppol_invoice_with_countries(
-                code, "SK1234567890", "SK9876543210", "SK", "SK",
-            );
+            let xml =
+                peppol_invoice_with_countries(code, "SK1234567890", "SK9876543210", "SK", "SK");
             let errors = validate(&xml).unwrap();
             assert!(
                 errors.iter().any(|error| error.contains("P0112")),
