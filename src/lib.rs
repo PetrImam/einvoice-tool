@@ -9829,7 +9829,7 @@ mod peppol_danish_rules_tests {
             .map(|value| format!("<cbc:AllowanceChargeReason>{value}</cbc:AllowanceChargeReason>"))
             .unwrap_or_default();
         let allowance = format!(
-            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>{reason_code}</cbc:AllowanceChargeReasonCode>{reason}<cbc:Amount currencyID=\\\"EUR\\\">1.00</cbc:Amount></cac:AllowanceCharge>"
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>{reason_code}</cbc:AllowanceChargeReasonCode>{reason}<cbc:Amount currencyID=\"EUR\">1.00</cbc:Amount></cac:AllowanceCharge>"
         );
         xml.replacen("<cac:Item>", &format!("{allowance}<cac:Item>"), 1)
     }
