@@ -9257,7 +9257,11 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
 
     #[test]
     fn de_r_028_warns_for_invalid_email_without_blocking() {
-        for email in ["accounts@@example.de", "accounts@.example.de", "accounts@example."] {
+        for email in [
+            "accounts@@example.de",
+            "accounts@.example.de",
+            "accounts@example.",
+        ] {
             let xml = german_peppol_invoice().replace(
                 "<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>",
                 &format!("<cbc:ElectronicMail>{email}</cbc:ElectronicMail>"),
