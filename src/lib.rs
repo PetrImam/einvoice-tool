@@ -2998,6 +2998,59 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
 // Matches the November 2026 DE-R-019/020 IBAN assertion. The rule removes
 // whitespace before checking the country/check-digit shape and MOD-97.
 // It deliberately does not enforce country-specific IBAN lengths.
+fn normalize_peppol_xml_space(value: &str) -> String {
+    value
+        .split(|character| matches!(character as u32, 9 | 10 | 13 | 32))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn is_valid_german_telephone(value: &str) -> bool {
+    let normalized = normalize_peppol_xml_space(value);
+    normalized
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .count()
+        >= 3
+}
+
+fn is_valid_german_email(value: &str) -> bool {
+    let normalized = normalize_peppol_xml_space(value);
+    if normalized.contains([' ', '\t', '\n', '\r']) {
+        return false;
+    }
+
+    let mut parts = normalized.split('@');
+    let Some(local) = parts.next() else {
+        return false;
+    };
+    let Some(domain) = parts.next() else {
+        return false;
+    };
+    if parts.next().is_some() || local.is_empty() || domain.is_empty() {
+        return false;
+    }
+
+    let labels: Vec<&str> = domain.split('.').collect();
+    labels.len() >= 2 && labels.iter().all(|label| !label.is_empty())
+}
+
+fn has_peppol_sepa_party_identifier(party: Node) -> bool {
+    party.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PartyIdentification"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }).any(|identification| {
+        identification.children().any(|identifier| {
+            identifier.is_element()
+                && identifier.tag_name().name() == "ID"
+                && identifier.tag_name().namespace() == Some(CBC_NS)
+                && identifier.attribute("schemeID") == Some("SEPA")
+        })
+    })
+}
+
 fn is_valid_peppol_iban(value: &str) -> bool {
     let compact: String = value
         .chars()
@@ -3284,6 +3337,44 @@ fn validate_peppol_german_domestic_rules(
             "DE-R-016: при указанных немецких VAT-категориях требуется Seller VAT ID, налоговый регистрационный номер или TaxRepresentativeParty"
                 .to_string(),
         );
+    }
+
+    // DE-R-030/031 are document-level fatal assertions. Their Schematron
+    // tests check node presence (not non-empty text) whenever any BG-19 exists.
+    let has_direct_debit = root.children().any(|payment_means| {
+        payment_means.is_element()
+            && payment_means.tag_name().name() == "PaymentMeans"
+            && payment_means.tag_name().namespace() == Some(CAC_NS)
+            && child(payment_means, "PaymentMandate").is_some()
+    });
+    if has_direct_debit {
+        let has_creditor_identifier = has_peppol_sepa_party_identifier(supplier)
+            || child(root, "PayeeParty")
+                .is_some_and(has_peppol_sepa_party_identifier);
+        if !has_creditor_identifier {
+            errors.push(
+                "DE-R-030: при прямом списании требуется идентификатор кредитора SEPA (BT-90) у продавца или получателя платежа"
+                    .to_string(),
+            );
+        }
+
+        let has_debited_account_identifier = root.children().any(|payment_means| {
+            if !payment_means.is_element()
+                || payment_means.tag_name().name() != "PaymentMeans"
+                || payment_means.tag_name().namespace() != Some(CAC_NS)
+            {
+                return false;
+            }
+            child(payment_means, "PaymentMandate")
+                .and_then(|mandate| child(mandate, "PayerFinancialAccount"))
+                .is_some_and(|account| child(account, "ID").is_some())
+        });
+        if !has_debited_account_identifier {
+            errors.push(
+                "DE-R-031: при прямом списании требуется идентификатор списываемого счёта (BT-91)"
+                    .to_string(),
+            );
+        }
     }
 }
 
@@ -4045,6 +4136,30 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                         ),
                     });
                 }
+            }
+        }
+    }
+
+    // DE-R-027/028 are contact-context warnings for every German domestic
+    // Invoice/CreditNote, not only corrected documents (type code 384).
+    if german_domestic {
+        if let Some(contact) = child(supplier, "Contact") {
+            let telephone = child(contact, "Telephone").and_then(|node| node.text()).unwrap_or("");
+            if !is_valid_german_telephone(telephone) {
+                warnings.push(ValidationIssue {
+                    severity: ValidationSeverity::Warning,
+                    code: Some("DE-R-027".to_string()),
+                    message: "DE-R-027: телефон продавца (BT-42) рекомендуется указывать минимум с тремя цифрами".to_string(),
+                });
+            }
+
+            let email = child(contact, "ElectronicMail").and_then(|node| node.text()).unwrap_or("");
+            if !is_valid_german_email(email) {
+                warnings.push(ValidationIssue {
+                    severity: ValidationSeverity::Warning,
+                    code: Some("DE-R-028".to_string()),
+                    message: "DE-R-028: адрес электронной почты продавца (BT-43) рекомендуется привести к формату Peppol".to_string(),
+                });
             }
         }
     }
