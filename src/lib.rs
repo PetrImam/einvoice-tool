@@ -1,3 +1,6 @@
+mod profile;
+pub use profile::{detect_profile, ProfileDetection, ProfileKind};
+
 use roxmltree::{Document, Node};
 
 const INVOICE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
@@ -362,6 +365,25 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
 
     let mut errors: Vec<String> = Vec::new();
 
+    let customization_id = optional_text(root, &["CustomizationID"]);
+    let profile_id = optional_text(root, &["ProfileID"]);
+    let profile = detect_profile(customization_id.as_deref(), profile_id.as_deref());
+    match &profile {
+        ProfileDetection::Detected(_) => {}
+        ProfileDetection::MissingCustomizationId => errors.push(
+            "Не хватает идентификатора спецификации CustomizationID (BT-24)".to_string(),
+        ),
+        ProfileDetection::MissingProfileId => errors.push(
+            "Не хватает идентификатора бизнес-процесса ProfileID (BT-23)".to_string(),
+        ),
+        ProfileDetection::UnsupportedCustomizationId(value) => errors.push(format!(
+            "Неподдерживаемый CustomizationID (BT-24): {value}"
+        )),
+        ProfileDetection::MismatchedIdentifiers => errors.push(
+            "CustomizationID и ProfileID не образуют поддерживаемую комбинацию профиля".to_string(),
+        ),
+    }
+
     // 1. Обязательные поля
     let checks: Vec<(&str, Vec<&str>)> = vec![
         ("Номер счёта (BT-1)", vec!["ID"]),
@@ -579,10 +601,10 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let charge = charge_result.ok().flatten().unwrap_or(0);
     let prepaid = prepaid_result.ok().flatten().unwrap_or(0);
     let rounding = rounding_result.ok().flatten().unwrap_or(0);
-    let is_extension = find_path(root, &["CustomizationID"])
-        .and_then(|n| n.text())
-        .map(|t| t.contains("extension"))
-        .unwrap_or(false);
+    let is_extension = matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+    );
     let mut third_party: i64 = 0;
     let mut third_party_ok = true;
     if is_extension {
@@ -767,7 +789,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
             )
             .replace("<cac:TaxTotal>", &format!("{payment}{payment}<cac:TaxTotal>"));
         let errors = validate(&xml).unwrap();
@@ -881,7 +903,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
             )
             .replace(
                 "<cac:TaxTotal>",
@@ -901,7 +923,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
             )
             .replace(
                 "<cac:TaxTotal>",
@@ -1321,7 +1343,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
             )
             .replace(
                 "<cac:TaxTotal>",
