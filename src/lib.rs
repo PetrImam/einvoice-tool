@@ -320,6 +320,7 @@ fn validate_currency_attributes(
     root: Node,
     document_currency: Option<&str>,
     tax_currency: Option<&str>,
+    is_peppol: bool,
     errors: &mut Vec<String>,
 ) {
     if let Some(currency) = document_currency {
@@ -359,28 +360,32 @@ fn validate_currency_attributes(
             continue;
         }
 
-        let is_document_tax_total_without_subtotals = element_name == "TaxAmount"
+        let is_document_tax_total = element_name == "TaxAmount"
             && node.parent().is_some_and(|parent| {
                 parent.tag_name().name() == "TaxTotal"
                     && parent.tag_name().namespace() == Some(CAC_NS)
-                    && parent.parent().is_some_and(|grandparent| {
-                        grandparent == root
-                            && !parent.children().any(|child| {
-                                child.is_element()
-                                    && child.tag_name().name() == "TaxSubtotal"
-                                    && child.tag_name().namespace() == Some(CAC_NS)
-                            })
-                    })
+                    && parent.parent() == Some(root)
+            });
+        let is_document_tax_total_without_subtotals = is_document_tax_total
+            && node.parent().is_some_and(|parent| {
+                !parent.children().any(|child| {
+                    child.is_element()
+                        && child.tag_name().name() == "TaxSubtotal"
+                        && child.tag_name().namespace() == Some(CAC_NS)
+                })
             });
 
-        // PEPPOL-EN16931-R051: only BT-111, represented by the single
-        // root-level TaxTotal without TaxSubtotal, may use TaxCurrencyCode.
+        // PEPPOL-EN16931-R051 narrows the accounting-currency exception to
+        // BT-111 (the separate TaxTotal without TaxSubtotal). Preserve the
+        // pre-existing generic/XRechnung behavior outside the Peppol profile.
+        let accounting_currency_exception = is_document_tax_total
+            && (!is_peppol || is_document_tax_total_without_subtotals)
+            && tax_currency.is_some_and(|tax| currency == tax);
         let allowed = currency == document_currency.unwrap_or("")
-            || (is_document_tax_total_without_subtotals
-                && tax_currency.is_some_and(|tax| currency == tax));
+            || accounting_currency_exception;
 
         if !allowed {
-            let expected = if is_document_tax_total_without_subtotals {
+            let expected = if is_document_tax_total {
                 match (document_currency, tax_currency) {
                     (Some(document), Some(tax)) => format!("{document} или {tax}"),
                     (Some(document), None) => document.to_string(),
@@ -2287,7 +2292,16 @@ fn validate_document(root: Node) -> Vec<String> {
         errors.push("TaxCurrencyCode присутствует, но пуст".to_string());
     }
     let tax_currency = tax_currency.filter(|value| !value.is_empty());
-    validate_currency_attributes(root, document_currency, tax_currency, &mut errors);
+    validate_currency_attributes(
+        root,
+        document_currency,
+        tax_currency,
+        matches!(
+            profile,
+            ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+        ),
+        &mut errors,
+    );
     validate_peppol_tax_currency_rules(
         root,
         &profile,
