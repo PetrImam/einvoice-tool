@@ -3986,8 +3986,8 @@ mod tests {
             .replace("</cac:PaymentMeans>", "</cac:RemovedPaymentMeans>");
         let errors = validate(&xml).unwrap();
         for code in [
-            "DE-R-001", "DE-R-003", "DE-R-004", "DE-R-005", "DE-R-006",
-            "DE-R-007", "DE-R-008", "DE-R-009",
+            "DE-R-001", "DE-R-003", "DE-R-004", "DE-R-005", "DE-R-006", "DE-R-007", "DE-R-008",
+            "DE-R-009",
         ] {
             assert!(
                 errors
