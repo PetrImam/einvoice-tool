@@ -2565,7 +2565,8 @@ mod xrechnung_extension_fields_tests {
     #[test]
     fn third_party_payment_requires_description() {
         let payment = "<cac:PrepaidPayment><cbc:ID>Rent</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount></cac:PrepaidPayment>";
-        let xml = as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let xml =
+            as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.starts_with("BR-DEX-12:")));
     }
@@ -2644,10 +2645,7 @@ mod xrechnung_extension_fields_tests {
     fn sub_invoice_line_extension_rules_do_not_apply_to_standard_profile() {
         let xml = VALID.replace(
             "<cac:InvoiceLine>",
-            &format!(
-                "<cac:InvoiceLine>{}",
-                sub_invoice_line("")
-            ),
+            &format!("<cac:InvoiceLine>{}", sub_invoice_line("")),
         );
         let errors = validate(&xml).unwrap();
         assert!(!errors.iter().any(|e| e.starts_with("BR-DEX-")));
