@@ -173,7 +173,7 @@ fn extract_tax_totals(root: Node) -> Vec<TaxTotalData> {
 }
 
 fn valid_decimal(value: &str) -> bool {
-    let raw = value.strip_prefix(['-', '+']).unwrap_or(value);
+    let raw = value.strip_prefix('-').or_else(|| value.strip_prefix('+')).unwrap_or(value);
     if raw.is_empty() {
         return false;
     }
@@ -738,7 +738,7 @@ mod tests {
             },
             TaxTotalData {
                 tax_amount: Some(Money { amount_cents: 1900, currency: Some("EUR".to_string()) }),
-                subtotal_count: 1,
+                subtotals: vec![],
             },
         ];
 
@@ -749,7 +749,7 @@ mod tests {
     fn single_tax_total_without_currency_remains_selectable_temporarily() {
         let totals = vec![TaxTotalData {
             tax_amount: Some(Money { amount_cents: 1900, currency: None }),
-            subtotal_count: 1,
+            subtotals: vec![],
         }];
 
         assert_eq!(document_tax_amount(&totals, Some("EUR")), Ok(Some(1900)));
@@ -760,7 +760,7 @@ mod tests {
         let totals = vec![
             TaxTotalData {
                 tax_amount: Some(Money { amount_cents: 1900, currency: None }),
-                subtotal_count: 1,
+                subtotals: vec![],
             },
             TaxTotalData {
                 tax_amount: Some(Money { amount_cents: 2050, currency: Some("USD".to_string()) }),
