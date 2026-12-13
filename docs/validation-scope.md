@@ -161,3 +161,17 @@ severity override to the relevant rule.
 - Factur-X / ZUGFeRD CII syntax.
 - KSeF FA(3).
 - A certification or conformance guarantee.
+
+
+### Peppol party postal-address checks
+
+For Peppol BIS Billing 3.0 UBL Invoice and UBL CreditNote, the validator
+checks that the seller and buyer each have exactly one postal address, that
+the address contains exactly one Country, and that Country contains exactly
+one non-empty IdentificationCode. The corresponding November 2026 rules are
+R225/R227/R228 and R215/R217/R218 for Invoice, and R156/R158/R159 and
+R146/R148/R149 for CreditNote.
+
+These checks enforce element presence and cardinality only. They do not yet
+validate that the country code belongs to the complete ISO 3166-1 code list,
+nor do they claim full party/address conformance.
