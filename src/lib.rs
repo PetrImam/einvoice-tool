@@ -4970,8 +4970,8 @@ mod tests {
     fn peppol_br_48_requires_vat_breakdown_rate_for_invoice_and_credit_note() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true)
             .replace(
-                "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent>",
-                "<cac:TaxCategory><cbc:ID>AE</cbc:ID>",
+                "<cac:TaxCategory>\n        <cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
+                "<cac:TaxCategory>\n        <cbc:ID>AE</cbc:ID>",
             );
         let invoice_errors = validate(&invoice).unwrap();
         assert!(
