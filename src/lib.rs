@@ -14628,9 +14628,10 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&unrelated).unwrap();
         assert!(
-            !report.issues.iter().any(|issue| {
-                issue.code.as_deref() == Some("PEPPOL-COMMON-R041")
-            }),
+            !report
+                .issues
+                .iter()
+                .any(|issue| { issue.code.as_deref() == Some("PEPPOL-COMMON-R041") }),
             "{report:?}"
         );
 
