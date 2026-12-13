@@ -5982,6 +5982,52 @@ fn parse_cents_overflow_is_rejected() {
 fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MAX), "92233720368547758.07");
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
+}
+
+#[cfg(test)]
+mod peppol_reference_period_tests {
+    use super::*;
+
+    const VALID: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn as_peppol_credit_note(xml: &str) -> String {
+        xml.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
+
+    fn peppol_invoice_with_endpoint_ids(seller: bool, buyer: bool) -> String {
+        let xml = VALID.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        );
+        let seller_endpoint = if seller {
+            "<cbc:EndpointID schemeID=\"EM\">seller@example.test</cbc:EndpointID>\n      "
+        } else {
+            ""
+        };
+        let buyer_endpoint = if buyer {
+            "<cbc:EndpointID schemeID=\"EM\">buyer@example.test</cbc:EndpointID>\n      "
+        } else {
+            ""
+        };
+        xml.replace(
+            "<cac:AccountingSupplierParty>\n    <cac:Party>\n",
+            &format!("<cac:AccountingSupplierParty>\n    <cac:Party>\n      {seller_endpoint}"),
+        )
+        .replace(
+            "<cac:AccountingCustomerParty>\n    <cac:Party>\n",
+            &format!("<cac:AccountingCustomerParty>\n    <cac:Party>\n      {buyer_endpoint}"),
+        )
+        .replace(
+            "</cac:PostalAddress>",
+            "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>\n      </cac:PostalAddress>",
+        )
+    }
+
     #[test]
     fn peppol_r061_requires_mandate_reference_for_direct_debit_invoice_and_credit_note() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true)
