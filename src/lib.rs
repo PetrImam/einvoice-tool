@@ -2992,12 +2992,14 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
     }
 }
 
-
 // Matches the November 2026 DE-R-019/020 IBAN assertion. The rule removes
 // whitespace before checking the country/check-digit shape and MOD-97.
 // It deliberately does not enforce country-specific IBAN lengths.
 fn is_valid_peppol_iban(value: &str) -> bool {
-    let compact: String = value.chars().filter(|character| !character.is_whitespace()).collect();
+    let compact: String = value
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
     let bytes = compact.as_bytes();
     if bytes.len() < 4
         || bytes.len() > 34
@@ -3897,11 +3899,15 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
     // DE-R-019/020 are non-blocking recommendations in the November 2026
     // release. Their published XPath contexts are domestic DE/DE PaymentMeans.
     if german_domestic {
-        for (index, payment_means) in root.children().filter(|node| {
-            node.is_element()
-                && node.tag_name().name() == "PaymentMeans"
-                && node.tag_name().namespace() == Some(CAC_NS)
-        }).enumerate() {
+        for (index, payment_means) in root
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PaymentMeans"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .enumerate()
+        {
             let code = optional_text(payment_means, &["PaymentMeansCode"]).unwrap_or_default();
             if code == "58" {
                 let iban = optional_text(payment_means, &["PayeeFinancialAccount", "ID"]);
@@ -3979,7 +3985,6 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             message: "SK-R-001: для внутреннего исправленного счёта типа 384 рекомендуется указать предыдущий счёт в BillingReference (BG-3)".to_string(),
         });
     }
-
 
     warnings
 }
@@ -4901,7 +4906,6 @@ mod tests {
         )));
     }
 
-
     #[test]
     fn peppol_de_r_019_warns_for_invalid_sepa_credit_transfer_iban() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
@@ -4911,7 +4915,11 @@ mod tests {
         </cac:PaymentMeans>"#;
         let xml = base.replace("</Invoice>", &format!("{payment}</Invoice>"));
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-019")));
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-019"))
+        );
         assert!(report.is_valid(), "DE-R-019 must remain non-blocking");
     }
 
@@ -4927,7 +4935,11 @@ mod tests {
         </cac:PaymentMeans>"#;
         let xml = base.replace("</Invoice>", &format!("{valid}{code_30}</Invoice>"));
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-019")));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-019"))
+        );
     }
 
     #[test]
@@ -4941,7 +4953,11 @@ mod tests {
         </cac:PaymentMeans>"#;
         let xml = base.replace("</Invoice>", &format!("{payment}</Invoice>"));
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-020")));
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-020"))
+        );
         assert!(report.is_valid(), "DE-R-020 must remain non-blocking");
     }
 
@@ -4956,7 +4972,11 @@ mod tests {
         </cac:PaymentMeans>"#;
         let xml = base.replace("</ubl:CreditNote>", &format!("{payment}</ubl:CreditNote>"));
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.warnings().any(|issue| issue.code.as_deref() == Some("DE-R-020")));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-020"))
+        );
     }
 
     #[test]
@@ -4975,10 +4995,11 @@ mod tests {
         </cac:PaymentMeans>"#;
         let xml = base.replace("</Invoice>", &format!("{payment}</Invoice>"));
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.warnings().any(|issue| matches!(
-            issue.code.as_deref(),
-            Some("DE-R-019" | "DE-R-020")
-        )));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| matches!(issue.code.as_deref(), Some("DE-R-019" | "DE-R-020")))
+        );
     }
 
     #[test]
