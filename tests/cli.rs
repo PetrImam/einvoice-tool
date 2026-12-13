@@ -85,6 +85,38 @@ fn cli_returns_two_for_missing_file() {
 }
 
 #[test]
+fn cli_rejects_xml_file_over_the_configured_size_limit() {
+    let path = std::env::temp_dir().join(format!(
+        "einvoice-tool-cli-oversized-{}.xml",
+        std::process::id()
+    ));
+    let mut contents = Vec::with_capacity(einvoice_tool::MAX_XML_SIZE_BYTES + 1);
+    contents.extend(std::iter::repeat_n(b' ', einvoice_tool::MAX_XML_SIZE_BYTES + 1));
+    fs::write(&path, contents).expect("oversized temporary file should be written");
+
+    let output = run_cli(&[path.to_str().unwrap()]);
+    let _ = fs::remove_file(path);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("допустимый предел"));
+}
+
+#[test]
+fn cli_returns_two_for_invalid_utf8_input() {
+    let path = std::env::temp_dir().join(format!(
+        "einvoice-tool-cli-invalid-utf8-{}.xml",
+        std::process::id()
+    ));
+    fs::write(&path, [0xFF, 0xFE, 0x00]).expect("invalid UTF-8 fixture should be written");
+
+    let output = run_cli(&[path.to_str().unwrap()]);
+    let _ = fs::remove_file(path);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Не удалось прочитать XML-файл"));
+}
+
+#[test]
 fn cli_returns_two_when_no_input_path_is_given() {
     let output = run_cli(&[]);
     assert_eq!(output.status.code(), Some(2));
