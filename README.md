@@ -132,6 +132,13 @@ These regression tests exercise this project's current validation scope; they
 do not replace the full KoSIT Validator or establish complete XRechnung
 conformance.
 
+## Documentation
+
+- [Implemented validation scope](docs/validation-scope.md): supported document
+  types, profiles, rule groups, warnings, security limits, and known gaps.
+- [Usage guide](docs/usage.md): CLI exit codes and Rust library examples.
+- [Changelog](CHANGELOG.md): project changes and known limitations.
+
 ## Development
 
     cargo test
