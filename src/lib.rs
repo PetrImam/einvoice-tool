@@ -24,9 +24,7 @@ fn expected_namespace(name: &str) -> &'static str {
 fn child<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
     let namespace = expected_namespace(name);
     node.children().find(|n| {
-        n.is_element()
-            && n.tag_name().name() == name
-            && n.tag_name().namespace() == Some(namespace)
+        n.is_element() && n.tag_name().name() == name && n.tag_name().namespace() == Some(namespace)
     })
 }
 
@@ -172,11 +170,14 @@ fn validate_duplicate_monetary_elements(root: Node, errors: &mut Vec<String>) {
     }
 
     for name in ["DocumentCurrencyCode", "TaxCurrencyCode"] {
-        let count = root.children().filter(|node| {
-            node.is_element()
-                && node.tag_name().name() == name
-                && node.tag_name().namespace() == Some(CBC_NS)
-        }).count();
+        let count = root
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == name
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
         if count > 1 {
             errors.push(format!("{name}: элемент не должен повторяться"));
         }
@@ -207,15 +208,14 @@ fn validate_currency_attributes(
                 "TaxCurrencyCode содержит некорректный код валюты: {currency}"
             ));
         } else if document_currency == Some(currency) {
-            errors.push(
-                "TaxCurrencyCode должен отличаться от DocumentCurrencyCode".to_string(),
-            );
+            errors.push("TaxCurrencyCode должен отличаться от DocumentCurrencyCode".to_string());
         }
     }
 
-    for node in root.descendants().filter(|node| {
-        node.is_element() && node.tag_name().name().ends_with("Amount")
-    }) {
+    for node in root
+        .descendants()
+        .filter(|node| node.is_element() && node.tag_name().name().ends_with("Amount"))
+    {
         let element_name = node.tag_name().name();
         let Some(currency) = node.attribute("currencyID") else {
             errors.push(format!(
@@ -234,7 +234,9 @@ fn validate_currency_attributes(
         let is_document_tax_total = element_name == "TaxAmount"
             && node.parent().is_some_and(|parent| {
                 parent.tag_name().name() == "TaxTotal"
-                    && parent.parent().is_some_and(|grandparent| grandparent == root)
+                    && parent
+                        .parent()
+                        .is_some_and(|grandparent| grandparent == root)
             });
 
         let allowed = if is_document_tax_total {
@@ -352,9 +354,7 @@ fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
 pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let doc = Document::parse(text).map_err(|e| format!("Это не корректный XML: {e}"))?;
     let root = doc.root_element();
-    if root.tag_name().name() != "Invoice"
-        || root.tag_name().namespace() != Some(INVOICE_NS)
-    {
+    if root.tag_name().name() != "Invoice" || root.tag_name().namespace() != Some(INVOICE_NS) {
         return Ok(vec![
             "Корневой элемент должен быть Invoice в пространстве имён UBL Invoice-2".to_string(),
         ]);
@@ -413,7 +413,9 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             Some(v) => match lines_sum.checked_add(v) {
                 Some(sum) => lines_sum = sum,
                 None => {
-                    errors.push("Переполнение при суммировании LineExtensionAmount строк счёта".to_string());
+                    errors.push(
+                        "Переполнение при суммировании LineExtensionAmount строк счёта".to_string(),
+                    );
                     lines_ok = false;
                 }
             },
@@ -447,7 +449,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             if subtotal.taxable_amount.is_none() {
                 errors.push(format!(
                     "TaxTotal {}, TaxSubtotal {}: отсутствует или некорректен TaxableAmount",
-                    i + 1, j + 1
+                    i + 1,
+                    j + 1
                 ));
                 subtotal_amounts_valid = false;
             }
@@ -465,7 +468,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                 None => {
                     errors.push(format!(
                         "TaxTotal {}, TaxSubtotal {}: отсутствует или некорректен TaxAmount",
-                        i + 1, j + 1
+                        i + 1,
+                        j + 1
                     ));
                     subtotal_amounts_valid = false;
                 }
@@ -473,20 +477,23 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             if subtotal.category_code.is_none() {
                 errors.push(format!(
                     "TaxTotal {}, TaxSubtotal {}: отсутствует код TaxCategory/ID",
-                    i + 1, j + 1
+                    i + 1,
+                    j + 1
                 ));
             }
             if subtotal.tax_scheme.is_none() {
                 errors.push(format!(
                     "TaxTotal {}, TaxSubtotal {}: отсутствует TaxCategory/TaxScheme/ID",
-                    i + 1, j + 1
+                    i + 1,
+                    j + 1
                 ));
             }
             if let Some(percent) = subtotal.percent.as_deref() {
                 if !valid_decimal(percent) {
                     errors.push(format!(
                         "TaxTotal {}, TaxSubtotal {}: некорректная ставка TaxCategory/Percent",
-                        i + 1, j + 1
+                        i + 1,
+                        j + 1
                     ));
                 }
             }
@@ -499,9 +506,10 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             .as_ref()
             .map(|total_amount| {
                 total.subtotals.iter().all(|subtotal| {
-                    subtotal.tax_amount.as_ref().is_some_and(|amount| {
-                        amount.currency == total_amount.currency
-                    })
+                    subtotal
+                        .tax_amount
+                        .as_ref()
+                        .is_some_and(|amount| amount.currency == total_amount.currency)
                 })
             })
             .unwrap_or(false);
@@ -635,7 +643,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     }
     if optional_totals_valid {
         if let (Some(a), Some(b)) = (line_total, net) {
-        match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
+            match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
             Some(expected) => {
                 if b != expected {
                     errors.push(format!(
@@ -649,7 +657,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                 "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
             ),
         }
-    }
+        }
     }
 
     if let (Some(n), Some(t), Some(g)) = (net, tax, gross) {
@@ -664,7 +672,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                 }
             }
             None => errors.push(
-                "Переполнение при расчёте TaxInclusiveAmount (TaxExclusiveAmount + TaxAmount)".to_string(),
+                "Переполнение при расчёте TaxInclusiveAmount (TaxExclusiveAmount + TaxAmount)"
+                    .to_string(),
             ),
         }
     }
@@ -745,7 +754,11 @@ mod tests {
                 "<cac:InvoiceLine><cbc:ID>2</cbc:ID><cbc:LineExtensionAmount currencyID=\"EUR\">92233720368547758.07</cbc:LineExtensionAmount></cac:InvoiceLine></Invoice>",
             );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("Переполнение при суммировании")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("Переполнение при суммировании"))
+        );
     }
 
     #[test]
@@ -758,7 +771,11 @@ mod tests {
             )
             .replace("<cac:TaxTotal>", &format!("{payment}{payment}<cac:TaxTotal>"));
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("Переполнение при суммировании сторонних платежей")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("Переполнение при суммировании сторонних платежей"))
+        );
     }
 
     #[test]
@@ -774,7 +791,11 @@ mod tests {
             "<cbc:AllowanceTotalAmount currencyID=\"EUR\">-0.01</cbc:AllowanceTotalAmount></cac:LegalMonetaryTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("Переполнение при расчёте TaxExclusiveAmount")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("Переполнение при расчёте TaxExclusiveAmount"))
+        );
     }
 
     #[test]
@@ -789,7 +810,11 @@ mod tests {
                 "<cbc:TaxAmount currencyID=\"EUR\">0.01</cbc:TaxAmount>",
             );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("Переполнение при расчёте TaxInclusiveAmount")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("Переполнение при расчёте TaxInclusiveAmount"))
+        );
     }
 
     #[test]
@@ -804,7 +829,11 @@ mod tests {
                 "<cbc:PrepaidAmount currencyID=\"EUR\">-0.01</cbc:PrepaidAmount></cac:LegalMonetaryTotal>",
             );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("Переполнение при расчёте PayableAmount")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("Переполнение при расчёте PayableAmount"))
+        );
     }
 
     #[test]
@@ -819,11 +848,32 @@ mod tests {
             "<cbc:AllowanceTotalAmount currencyID=\"EUR\">bad</cbc:AllowanceTotalAmount><cbc:ChargeTotalAmount currencyID=\"EUR\"></cbc:ChargeTotalAmount><cbc:PrepaidAmount currencyID=\"EUR\">oops</cbc:PrepaidAmount><cbc:PayableRoundingAmount currencyID=\"EUR\">x</cbc:PayableRoundingAmount></cac:LegalMonetaryTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("AllowanceTotalAmount") && error.contains("некорректную денежную сумму")));
-        assert!(errors.iter().any(|error| error.contains("ChargeTotalAmount") && error.contains("некорректную денежную сумму")));
-        assert!(errors.iter().any(|error| error.contains("PrepaidAmount") && error.contains("некорректную денежную сумму")));
-        assert!(errors.iter().any(|error| error.contains("PayableRoundingAmount") && error.contains("некорректную денежную сумму")));
-        assert!(!errors.iter().any(|error| error.contains("TaxExclusiveAmount (") || error.contains("Сумма к оплате (")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("AllowanceTotalAmount")
+                    && error.contains("некорректную денежную сумму"))
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("ChargeTotalAmount")
+                    && error.contains("некорректную денежную сумму"))
+        );
+        assert!(errors.iter().any(|error| error.contains("PrepaidAmount")
+            && error.contains("некорректную денежную сумму")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PayableRoundingAmount")
+                    && error.contains("некорректную денежную сумму"))
+        );
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("TaxExclusiveAmount (")
+                    || error.contains("Сумма к оплате ("))
+        );
     }
 
     #[test]
@@ -838,7 +888,12 @@ mod tests {
                 "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">invalid</cbc:PaidAmount></cac:PrepaidPayment><cac:TaxTotal>",
             );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PrepaidPayment/PaidAmount") && error.contains("некорректную денежную сумму")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PrepaidPayment/PaidAmount")
+                    && error.contains("некорректную денежную сумму"))
+        );
     }
 
     #[test]
@@ -853,7 +908,11 @@ mod tests {
                 "<cac:PrepaidPayment><cbc:ID>X</cbc:ID></cac:PrepaidPayment><cac:TaxTotal>",
             );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("отсутствует обязательный PaidAmount")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("отсутствует обязательный PaidAmount"))
+        );
     }
 
     #[test]
@@ -863,16 +922,19 @@ mod tests {
             "urn:example:wrong-invoice",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("пространстве имён UBL Invoice-2")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("пространстве имён UBL Invoice-2"))
+        );
     }
 
     #[test]
     fn wrong_cbc_namespace_is_not_accepted() {
-        let xml = VALID
-            .replace(
-                "xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"",
-                "xmlns:cbc=\"urn:example:wrong-cbc\"",
-            );
+        let xml = VALID.replace(
+            "xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"",
+            "xmlns:cbc=\"urn:example:wrong-cbc\"",
+        );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.contains("Валюта")));
         assert!(errors.iter().any(|e| e.contains("Номер счёта")));
@@ -886,7 +948,11 @@ mod tests {
                 "xmlns:cac=\"urn:example:wrong-cac\"",
             );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("хотя бы одной строки счёта")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("хотя бы одной строки счёта"))
+        );
     }
 
     #[test]
@@ -942,7 +1008,11 @@ mod tests {
             ">100.00</cbc:LineExtensionAmount>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("отсутствует обязательный атрибут currencyID")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("отсутствует обязательный атрибут currencyID"))
+        );
     }
 
     #[test]
@@ -967,7 +1037,11 @@ mod tests {
             "<cbc:DocumentCurrencyCode>eu1</cbc:DocumentCurrencyCode>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("некорректный код валюты")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("некорректный код валюты"))
+        );
     }
 
     #[test]
@@ -977,7 +1051,11 @@ mod tests {
             "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode></cbc:TaxCurrencyCode>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("TaxCurrencyCode присутствует, но пуст")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("TaxCurrencyCode присутствует, но пуст"))
+        );
     }
 
     #[test]
@@ -987,7 +1065,9 @@ mod tests {
             "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount></cac:LegalMonetaryTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("LegalMonetaryTotal: повторяется денежный элемент PayableAmount")));
+        assert!(errors.iter().any(|error| {
+            error.contains("LegalMonetaryTotal: повторяется денежный элемент PayableAmount")
+        }));
     }
 
     #[test]
@@ -997,7 +1077,11 @@ mod tests {
             "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount></cac:TaxTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("TaxTotal: повторяется денежный элемент TaxAmount")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("TaxTotal: повторяется денежный элемент TaxAmount"))
+        );
     }
 
     #[test]
@@ -1007,7 +1091,11 @@ mod tests {
             "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:DocumentCurrencyCode>USD</cbc:DocumentCurrencyCode>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("DocumentCurrencyCode: элемент не должен повторяться")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("DocumentCurrencyCode: элемент не должен повторяться"))
+        );
     }
 
     #[test]
@@ -1017,7 +1105,11 @@ mod tests {
             "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>EUR</cbc:TaxCurrencyCode>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("TaxCurrencyCode должен отличаться")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("TaxCurrencyCode должен отличаться"))
+        );
     }
 
     #[test]
@@ -1027,7 +1119,11 @@ mod tests {
             "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"USD\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"USD\">18.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(!errors.iter().any(|error| error.contains("сумма TaxSubtotal TaxAmount")));
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("сумма TaxSubtotal TaxAmount"))
+        );
     }
 
     #[test]
@@ -1040,7 +1136,10 @@ mod tests {
         let totals = extract_tax_totals(doc.root_element());
         let subtotal = &totals[0].subtotals[0];
 
-        assert_eq!(subtotal.taxable_amount.as_ref().unwrap().amount_cents, 10_000);
+        assert_eq!(
+            subtotal.taxable_amount.as_ref().unwrap().amount_cents,
+            10_000
+        );
         assert_eq!(subtotal.tax_amount.as_ref().unwrap().amount_cents, 1_900);
         assert_eq!(subtotal.category_code.as_deref(), Some("S"));
         assert_eq!(subtotal.percent.as_deref(), Some("19"));
@@ -1055,7 +1154,11 @@ mod tests {
             "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">18.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("сумма TaxSubtotal TaxAmount")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("сумма TaxSubtotal TaxAmount"))
+        );
     }
 
     #[test]
@@ -1065,9 +1168,17 @@ mod tests {
             "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:Percent>invalid-rate</cbc:Percent></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("код TaxCategory/ID")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("код TaxCategory/ID"))
+        );
         assert!(errors.iter().any(|error| error.contains("TaxScheme/ID")));
-        assert!(errors.iter().any(|error| error.contains("некорректная ставка")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("некорректная ставка"))
+        );
     }
 
     #[test]
@@ -1077,18 +1188,28 @@ mod tests {
             "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">1.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">92233720368547758.07</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal><cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">1.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">0.01</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("переполнение при суммировании TaxSubtotal")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("переполнение при суммировании TaxSubtotal"))
+        );
     }
 
     #[test]
     fn duplicate_document_currency_tax_totals_are_rejected() {
         let totals = vec![
             TaxTotalData {
-                tax_amount: Some(Money { amount_cents: 1900, currency: Some("EUR".to_string()) }),
+                tax_amount: Some(Money {
+                    amount_cents: 1900,
+                    currency: Some("EUR".to_string()),
+                }),
                 subtotals: vec![],
             },
             TaxTotalData {
-                tax_amount: Some(Money { amount_cents: 1900, currency: Some("EUR".to_string()) }),
+                tax_amount: Some(Money {
+                    amount_cents: 1900,
+                    currency: Some("EUR".to_string()),
+                }),
                 subtotals: vec![],
             },
         ];
@@ -1099,7 +1220,10 @@ mod tests {
     #[test]
     fn tax_total_without_currency_is_not_selectable() {
         let totals = vec![TaxTotalData {
-            tax_amount: Some(Money { amount_cents: 1900, currency: None }),
+            tax_amount: Some(Money {
+                amount_cents: 1900,
+                currency: None,
+            }),
             subtotals: vec![],
         }];
 
@@ -1110,11 +1234,17 @@ mod tests {
     fn multiple_tax_totals_without_matching_currency_are_ambiguous() {
         let totals = vec![
             TaxTotalData {
-                tax_amount: Some(Money { amount_cents: 1900, currency: None }),
+                tax_amount: Some(Money {
+                    amount_cents: 1900,
+                    currency: None,
+                }),
                 subtotals: vec![],
             },
             TaxTotalData {
-                tax_amount: Some(Money { amount_cents: 2050, currency: Some("USD".to_string()) }),
+                tax_amount: Some(Money {
+                    amount_cents: 2050,
+                    currency: Some("USD".to_string()),
+                }),
                 subtotals: vec![],
             },
         ];
