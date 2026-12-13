@@ -1,6 +1,7 @@
-use einvoice_tool::validate_detailed;
+use einvoice_tool::{validate_detailed, MAX_XML_SIZE_BYTES};
 use std::env;
-use std::fs;
+use std::fs::File;
+use std::io::Read;
 use std::process;
 
 fn main() {
@@ -12,13 +13,24 @@ fn main() {
         }
     };
 
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
+    let file = match File::open(&path) {
+        Ok(file) => file,
         Err(error) => {
-            println!("Не удалось прочитать файл: {error}");
+            println!("Не удалось открыть файл: {error}");
             process::exit(2);
         }
     };
+
+    // Read at most one byte beyond the library limit so oversized files are
+    // rejected without loading the entire file into memory.
+    let mut text = String::new();
+    if let Err(error) = file
+        .take(MAX_XML_SIZE_BYTES as u64 + 1)
+        .read_to_string(&mut text)
+    {
+        println!("Не удалось прочитать XML-файл: {error}");
+        process::exit(2);
+    }
 
     let report = match validate_detailed(&text) {
         Ok(report) => report,
