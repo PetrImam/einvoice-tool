@@ -592,6 +592,48 @@ fn validate_profile_buyer_reference(
     }
 }
 
+fn validate_peppol_document_notes(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    // PEPPOL-EN16931-R002 counts document-level cbc:Note elements only.
+    let note_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "Note"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+    if note_count <= 1 {
+        return;
+    }
+
+    let supplier_is_de = find_path(root, &["AccountingSupplierParty", "Party"])
+        .and_then(party_postal_country)
+        .as_deref()
+        == Some("DE");
+    let customer_is_de = find_path(root, &["AccountingCustomerParty", "Party"])
+        .and_then(party_postal_country)
+        .as_deref()
+        == Some("DE");
+
+    if !(supplier_is_de && customer_is_de) {
+        errors.push(
+            "PEPPOL-EN16931-R002: допускается не более одного примечания на уровне документа, кроме случая когда продавец и покупатель находятся в Германии"
+                .to_string(),
+        );
+    }
+}
+
 fn validate_peppol_endpoint_addresses(
     root: Node,
     profile: &ProfileDetection,
@@ -1802,6 +1844,7 @@ fn validate_document(root: Node) -> Vec<String> {
         validate_invoice_type_code(root, &profile, &mut errors);
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
+    validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
     validate_peppol_no_empty_elements(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
@@ -2435,6 +2478,79 @@ mod tests {
     #[test]
     fn valid_invoice_passes() {
         assert!(validate(VALID).unwrap().is_empty());
+    }
+
+    #[test]
+    fn peppol_r002_rejects_multiple_document_notes_for_non_german_parties() {
+        let xml = peppol_invoice_with_countries(
+            "380",
+            "DE123456789",
+            "DE987654321",
+            "FR",
+            "FR",
+        )
+        .replace(
+            "</cbc:DocumentCurrencyCode>",
+            "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R002")),
+            "R002 must reject multiple document-level notes outside the German exception: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_r002_allows_multiple_document_notes_for_german_parties() {
+        let xml = peppol_invoice_with_countries(
+            "380",
+            "DE123456789",
+            "DE987654321",
+            "DE",
+            "DE",
+        )
+        .replace(
+            "</cbc:DocumentCurrencyCode>",
+            "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R002")),
+            "R002 German exception must allow multiple document-level notes: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_r002_rejects_multiple_document_notes_on_credit_note_outside_germany() {
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replace(
+                    "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+                )
+                .replace(
+                    "</cbc:DocumentCurrencyCode>",
+                    "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
+                ),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R002")),
+            "R002 must apply to CreditNote document-level notes: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_r002_allows_a_single_document_note() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</cbc:DocumentCurrencyCode>",
+            "</cbc:DocumentCurrencyCode><cbc:Note>Only note</cbc:Note>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R002")),
+            "R002 must allow one document-level note: {errors:?}"
+        );
     }
 
     #[test]
