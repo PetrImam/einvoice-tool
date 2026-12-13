@@ -820,7 +820,13 @@ fn validate_peppol_greek_supplier_rules(
 }
 
 fn is_valid_icelandic_xs_date(value: &str) -> bool {
-    if value.len() != 10 || value.as_bytes()[4] != b'-' || value.as_bytes()[7] != b'-' {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10
+        || !bytes.iter().enumerate().all(|(index, byte)| match index {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+    {
         return false;
     }
     let Some(year) = value[0..4].parse::<u32>().ok() else {
@@ -951,7 +957,7 @@ fn validate_peppol_icelandic_rules(
                 .unwrap_or_default();
             if account_id.chars().count() != 12 {
                 errors.push(format!(
-                    "{rule_code}: íslenskur greiðslumáti {payment_code} þarf 12 stafa PayeeFinancialAccount/ID"
+                    "{rule_code}: íslenskur greiðslumáti {payment_code} þarf PayeeFinancialAccount/ID með lengd 12"
                 ));
             }
         }
