@@ -979,9 +979,7 @@ fn validate_peppol_icelandic_rules(
     if !eindagi_references.is_empty() {
         let due_date = optional_text(root, &["DueDate"]).unwrap_or_default();
         if due_date.is_empty() {
-            errors.push(
-                "IS-R-009: ef EINDAGI fylgir þarf DueDate á reikningnum".to_string(),
-            );
+            errors.push("IS-R-009: ef EINDAGI fylgir þarf DueDate á reikningnum".to_string());
         }
 
         for reference in eindagi_references {
@@ -999,13 +997,11 @@ fn validate_peppol_icelandic_rules(
                 && is_valid_icelandic_xs_date(&eindagi_date)
                 && eindagi_date < due_date
             {
-                errors.push(
-                    "IS-R-010: EINDAGI dagsetning má ekki vera fyrr en DueDate".to_string(),
-                );
+                errors
+                    .push("IS-R-010: EINDAGI dagsetning má ekki vera fyrr en DueDate".to_string());
             }
         }
     }
-
 }
 
 fn validate_peppol_greek_invoice_id_rules(
