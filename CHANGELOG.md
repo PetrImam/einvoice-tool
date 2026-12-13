@@ -10,6 +10,8 @@ changes are grouped under `Unreleased`. The project is currently version
 - UBL Invoice and UBL CreditNote validation with profile-aware checks.
 - Exact profile detection for generic EN 16931 UBL, XRechnung 3.0 Standard,
   XRechnung 3.0 Extension, and Peppol BIS Billing 3.0.
+- Peppol PEPPOL-EN16931-P0112 country restrictions for UBL Invoice type codes
+  326, 384, and 389, based on the first VAT identifier prefix for each party.
 - VAT category/rate checks, VAT breakdown calculations, taxable-base
   reconciliation, and checked monetary arithmetic.
 - Selected XRechnung Standard and Extension business rules, including
