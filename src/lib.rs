@@ -3465,6 +3465,59 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
         return warnings;
     }
 
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return warnings;
+    };
+    let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
+        return warnings;
+    };
+
+    // SK-R-002..SK-R-007 are non-blocking UBL rules for domestic Slovak
+    // transactions. Their context uses postal-address countries, not VAT IDs.
+    let slovak_domestic = party_postal_country(supplier).as_deref() == Some("SK")
+        && party_postal_country(customer).as_deref() == Some("SK");
+    if slovak_domestic {
+        let parties = [
+            (
+                supplier,
+                "AccountingSupplierParty",
+                [
+                    ("StreetName", "SK-R-002", "BT-35 Seller street name"),
+                    ("CityName", "SK-R-003", "BT-37 Seller city name"),
+                    ("PostalZone", "SK-R-004", "BT-38 Seller postal code"),
+                ],
+            ),
+            (
+                customer,
+                "AccountingCustomerParty",
+                [
+                    ("StreetName", "SK-R-005", "BT-50 Buyer street name"),
+                    ("CityName", "SK-R-006", "BT-52 Buyer city name"),
+                    ("PostalZone", "SK-R-007", "BT-53 Buyer postal code"),
+                ],
+            ),
+        ];
+
+        for (party, account_path, rules) in parties {
+            let Some(address) = find_path(party, &["PostalAddress"]) else {
+                continue;
+            };
+            for (element, code, label) in rules {
+                // The official Schematron tests for the element's presence,
+                // not for non-whitespace text content.
+                if child(address, element).is_none() {
+                    warnings.push(ValidationIssue {
+                        severity: ValidationSeverity::Warning,
+                        code: Some(code.to_string()),
+                        message: format!(
+                            "{code}: для внутренней словацкой операции рекомендуется указать {label} ({account_path})"
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
     let type_code_name = if is_credit_note {
         "CreditNoteTypeCode"
     } else {
@@ -3473,13 +3526,6 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
     if optional_text(root, &[type_code_name]).as_deref() != Some("384") {
         return warnings;
     }
-
-    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
-        return warnings;
-    };
-    let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
-        return warnings;
-    };
 
     let has_billing_reference = root.children().any(|node| {
         node.is_element()
@@ -3821,6 +3867,95 @@ mod tests {
             !report
                 .warnings()
                 .any(|issue| matches!(issue.code.as_deref(), Some("DE-R-026" | "SK-R-001")))
+        );
+    }
+
+    #[test]
+    fn peppol_sk_r_002_to_r_007_warn_for_missing_domestic_invoice_address_fields() {
+        let cases = [
+            (
+                "SK-R-002",
+                "<cac:PostalAddress>\\n        <cbc:CityName>Berlin</cbc:CityName>",
+                "<cac:PostalAddress>\\n        <cbc:CityName>Berlin</cbc:CityName>",
+            ),
+            (
+                "SK-R-003",
+                "<cbc:CityName>Berlin</cbc:CityName>",
+                "<cbc:CityName>Berlin</cbc:CityName>",
+            ),
+            (
+                "SK-R-004",
+                "<cbc:PostalZone>10115</cbc:PostalZone>",
+                "<cbc:PostalZone>10115</cbc:PostalZone>",
+            ),
+            (
+                "SK-R-005",
+                "<cac:PostalAddress>\\n        <cbc:CityName>Hamburg</cbc:CityName>",
+                "<cac:PostalAddress>\\n        <cbc:CityName>Hamburg</cbc:CityName>",
+            ),
+            (
+                "SK-R-006",
+                "<cbc:CityName>Hamburg</cbc:CityName>",
+                "<cbc:CityName>Hamburg</cbc:CityName>",
+            ),
+            (
+                "SK-R-007",
+                "<cbc:PostalZone>20095</cbc:PostalZone>",
+                "<cbc:PostalZone>20095</cbc:PostalZone>",
+            ),
+        ];
+
+        for (code, needle, replacement) in cases {
+            let mut xml = peppol_invoice_with_countries(
+                "380",
+                "SK1234567890",
+                "SK9876543210",
+                "SK",
+                "SK",
+            );
+            if code == "SK-R-002" || code == "SK-R-005" {
+                let position = if code == "SK-R-002" { 0 } else { 1 };
+                let matches: Vec<usize> = xml.match_indices(needle).map(|(i, _)| i).collect();
+                let index = *matches.get(position).expect("postal address fixture");
+                xml.replace_range(index..index + needle.len(), replacement);
+            } else {
+                let unique = match code {
+                    "SK-R-003" => "<cbc:CityName>Berlin</cbc:CityName>",
+                    "SK-R-004" => "<cbc:PostalZone>10115</cbc:PostalZone>",
+                    "SK-R-006" => "<cbc:CityName>Hamburg</cbc:CityName>",
+                    "SK-R-007" => "<cbc:PostalZone>20095</cbc:PostalZone>",
+                    _ => unreachable!(),
+                };
+                xml = xml.replace(unique, "");
+            }
+
+            let report = validate_detailed(&xml).unwrap();
+            assert!(
+                report.warnings().any(|issue| issue.code.as_deref() == Some(code)),
+                "{code} must warn when its address element is absent"
+            );
+            assert!(
+                report.is_valid(),
+                "{code} is a warning in November 2026, not a blocking error"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_sk_r_002_to_r_007_do_not_warn_for_non_domestic_postal_countries() {
+        let xml = peppol_invoice_with_countries(
+            "380",
+            "SK1234567890",
+            "SK9876543210",
+            "SK",
+            "CZ",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report.warnings().any(|issue| matches!(
+                issue.code.as_deref(),
+                Some("SK-R-002" | "SK-R-003" | "SK-R-004" | "SK-R-005" | "SK-R-006" | "SK-R-007")
+            ))
         );
     }
 
