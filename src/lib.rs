@@ -330,7 +330,6 @@ fn validate_credit_note_type_code(root: Node, errors: &mut Vec<String>) {
     }
 }
 
-
 fn validate_billing_references(root: Node, errors: &mut Vec<String>) {
     // BG-3 is optional (0..n). If a BillingReference is supplied, it must
     // identify exactly one preceding invoice document (BR-55 / Peppol R166).
@@ -3482,7 +3481,6 @@ mod credit_note_tests {
         assert!(errors.iter().any(|error| error.contains("CreditNoteLine")));
     }
 
-
     #[test]
     fn credit_note_381_does_not_require_preceding_invoice_reference() {
         assert!(
@@ -3516,7 +3514,11 @@ mod credit_note_tests {
             "    <cac:BillingReference/>\n    <cac:AccountingSupplierParty>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("BR-55") || error.contains("R166")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("BR-55") || error.contains("R166"))
+        );
     }
 
     #[test]
