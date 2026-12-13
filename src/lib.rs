@@ -924,7 +924,11 @@ fn validate_peppol_no_empty_elements(
 }
 
 fn parse_peppol_calendar_date(value: &str) -> Option<(u32, u32, u32)> {
-    let mut parts = value.trim().split('-');
+    let value = value.trim();
+    if value.len() != 10 {
+        return None;
+    }
+    let mut parts = value.split('-');
     let year: u32 = parts.next()?.parse().ok()?;
     let month: u32 = parts.next()?.parse().ok()?;
     let day: u32 = parts.next()?.parse().ok()?;
@@ -989,9 +993,12 @@ fn validate_peppol_reference_and_period_rules(
             node.is_element()
                 && node.tag_name().name() == "AdditionalDocumentReference"
                 && node.tag_name().namespace() == Some(CAC_NS)
-                && child(*node, "DocumentTypeCode")
-                    .and_then(|code| code.text())
-                    .is_some_and(|value| value.trim() == "50")
+                && node.children().any(|code| {
+                    code.is_element()
+                        && code.tag_name().name() == "DocumentTypeCode"
+                        && code.tag_name().namespace() == Some(CBC_NS)
+                        && code.text().is_some_and(|value| value.trim() == "50")
+                })
         })
         .count();
     if project_reference_count > 1 {
