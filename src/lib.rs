@@ -1076,9 +1076,21 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)".to_string(),
         ]);
     }
-    let line_element = if is_credit_note { "CreditNoteLine" } else { "InvoiceLine" };
-    let type_code_element = if is_credit_note { "CreditNoteTypeCode" } else { "InvoiceTypeCode" };
-    let line_label = if is_credit_note { "CreditNoteLine" } else { "InvoiceLine" };
+    let line_element = if is_credit_note {
+        "CreditNoteLine"
+    } else {
+        "InvoiceLine"
+    };
+    let type_code_element = if is_credit_note {
+        "CreditNoteTypeCode"
+    } else {
+        "InvoiceTypeCode"
+    };
+    let line_label = if is_credit_note {
+        "CreditNoteLine"
+    } else {
+        "InvoiceLine"
+    };
 
     let mut errors: Vec<String> = Vec::new();
 
@@ -1171,7 +1183,9 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         })
         .collect();
     if lines.is_empty() {
-        errors.push(format!("Не хватает: хотя бы одной строки документа ({line_element})"));
+        errors.push(format!(
+            "Не хватает: хотя бы одной строки документа ({line_element})"
+        ));
     }
     if is_credit_note
         && matches!(
@@ -1399,7 +1413,10 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let prepaid = prepaid_result.ok().flatten().unwrap_or(0);
     let rounding = rounding_result.ok().flatten().unwrap_or(0);
     let is_extension = !is_credit_note
-        && matches!(profile, ProfileDetection::Detected(ProfileKind::XRechnungExtension));
+        && matches!(
+            profile,
+            ProfileDetection::Detected(ProfileKind::XRechnungExtension)
+        );
     let mut third_party: i64 = 0;
     let mut third_party_ok = true;
     if is_extension {
@@ -3037,7 +3054,6 @@ mod kosit_derived_negative_fixture_tests {
     }
 }
 
-
 #[cfg(test)]
 mod credit_note_tests {
     use super::*;
@@ -3065,10 +3081,8 @@ mod credit_note_tests {
 
     #[test]
     fn requires_credit_note_type_code() {
-        let xml = VALID_CREDIT_NOTE.replace(
-            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
-            "",
-        );
+        let xml =
+            VALID_CREDIT_NOTE.replace("<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>", "");
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("BT-3")));
     }
@@ -3089,7 +3103,11 @@ mod credit_note_tests {
             "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("does not support") || error.contains("не поддерживает")));
+        assert!(
+            errors.iter().any(
+                |error| error.contains("does not support") || error.contains("не поддерживает")
+            )
+        );
         assert!(!errors.iter().any(|error| error.starts_with("BR-DEX-")));
     }
 
