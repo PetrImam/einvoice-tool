@@ -2006,6 +2006,26 @@ fn extract_rule_code(message: &str) -> Option<String> {
 
 fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
     let mut warnings = Vec::new();
+    let customization_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CustomizationID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+    let profile_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "ProfileID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+    if customization_id_count != 1 || profile_id_count != 1 {
+        return warnings;
+    }
+
     let customization_id = optional_text(root, &["CustomizationID"]);
     let profile_id = optional_text(root, &["ProfileID"]);
     let profile = detect_profile(customization_id.as_deref(), profile_id.as_deref());
