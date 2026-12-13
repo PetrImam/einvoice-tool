@@ -31,6 +31,11 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
   creditor/account identifiers (BR-DE-10..11, BR-DE-23..25, BR-DE-30..31)
 - Totals: sum of lines, amount without tax, tax, amount with tax, amount
   payable (including prepaid amounts and rounding)
+- XRechnung Extension: required third-party payment type/amount/description,
+  two-decimal amount precision and invoice-currency consistency (BR-DEX-10..14)
+- XRechnung Extension: exactly one VAT information group on every SubInvoiceLine
+  (BR-DEX-03); BR-DEX-02 remains a warning-level recommendation and is not
+  emitted as a hard validation error
 - Third-party payments in the XRechnung `extension` profile
 - Basic VAT category and rate checks for `AE`, `E`, `S`, `Z`, `G`, `O`, `K`, `L` and `M` on invoice lines, document-level allowances/charges, and VAT breakdowns
 - VAT breakdown tax calculations using decimal arithmetic and two-decimal rounding
