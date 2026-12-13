@@ -5,10 +5,11 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
-- Peppol November 2026 German domestic rules DE-R-001–DE-R-016 and DE-R-018–DE-R-020 for UBL Invoice and CreditNote, plus DE-R-017 non-blocking type-code warning. Fatal checks activate only when both postal-address countries are DE.
+- Peppol November 2026 German domestic rules DE-R-001–DE-R-016, DE-R-018–DE-R-020, and DE-R-022 for UBL Invoice and CreditNote, plus DE-R-017 non-blocking type-code warning. Fatal checks activate only when both postal-address countries are DE.
 - Peppol November 2026 Slovakia domestic UBL postal-address recommendations SK-R-002–SK-R-007 for seller and buyer street, city, and postal code; non-blocking warnings for Invoice and CreditNote when both postal countries are SK.
 
 ### Added
+- Peppol DE-R-022 fatal validation for duplicate embedded supporting-document filenames in German domestic UBL Invoice/CreditNote, compared case-insensitively. The official rule text and published XPath disagree on case handling; implementation follows the explicit prose requirement.
 - Peppol DE-R-018 fatal validation for German domestic Skonto entries in BT-20, including exact segment syntax, optional BASISBETRAG, and mandatory XML line termination.
 - Peppol DE-R-019/DE-R-020 non-blocking German domestic IBAN warnings for SEPA credit transfer (58) and direct debit (59), using the published IBAN shape and MOD-97 validation.
 - Peppol DE-R-014 requires VAT breakdown rate even for category O; DE-R-015 requires BuyerReference specifically; DE-R-016 requires seller tax identifier or tax representative for categories S/Z/E/AE/K/G/L/M; DE-R-017 warns for German domestic type codes outside the official eight-code subset.
