@@ -3689,7 +3689,11 @@ mod kosit_official_fixtures_tests {
         assert_ne!(xml, EXTENSION_04_01, "fixture mutation must match exactly");
 
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.is_valid(), "BR-DEX-02 is non-blocking: {:#?}", report.issues);
+        assert!(
+            report.is_valid(),
+            "BR-DEX-02 is non-blocking: {:#?}",
+            report.issues
+        );
         assert_eq!(report.error_count(), 0);
         let warnings: Vec<&ValidationIssue> = report
             .warnings()
