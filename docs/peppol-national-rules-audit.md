@@ -34,10 +34,10 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 |---|---|---|
 | DE-R-001–DE-R-009 | Fatal | Implemented: DE-R-001 requires PaymentMeans; DE-R-002 requires seller Contact; DE-R-003/004 require non-empty seller CityName/PostalZone; DE-R-005/006/007 require non-empty seller Contact Name/Telephone/ElectronicMail when Contact exists; DE-R-008/009 require non-empty buyer CityName/PostalZone. Invoice and CreditNote. Trigger uses both postal-address country codes, exactly as supplierCountryIsDE/customerCountryIsDE in the November 2026 UBL Schematron. |
 | DE-R-010–DE-R-011 | Fatal | Implemented: when the optional UBL Delivery/DeliveryLocation/Address (BG-15) context exists in German domestic Invoice or CreditNote, DE-R-010 requires non-empty CityName (BT-77) and DE-R-011 requires non-empty PostalZone (BT-78). Missing Address context does not trigger either rule. |
-| DE-R-014 | Fatal | Partial overlap only: generic BR-48 requires VAT rate except category O; the German rule's exact context/test must be checked separately, including category O. |
-| DE-R-015 | Fatal | Partial overlap only: generic R-003 permits BuyerReference OR OrderReference; DE-R-015 specifically requires non-empty BuyerReference. |
-| DE-R-016 | Fatal | Partial overlap only: conditional VAT identifier logic exists for selected categories, but DE-R-016 also names categories L and M and has its own DE/DE context. |
-| DE-R-017 | Warning | Not implemented: recommended German invoice/credit-note type-code subset. |
+| DE-R-014 | Fatal | Implemented: every root-level TaxTotal/TaxSubtotal in DE/DE Invoice or CreditNote requires non-empty TaxCategory/Percent, including category O. |
+| DE-R-015 | Fatal | Implemented: non-empty root-level BuyerReference is required; OrderReference alone does not satisfy the rule. Invoice and CreditNote. |
+| DE-R-016 | Fatal | Implemented: when line or document-level allowance/charge VAT category is S, Z, E, AE, K, G, L, or M, require seller PartyTaxScheme CompanyID (BT-31/BT-32) or presence of TaxRepresentativeParty (BG-11). Invoice and CreditNote. |
+| DE-R-017 | Warning | Implemented as non-blocking detailed-API warning when InvoiceTypeCode/CreditNoteTypeCode is not one of 326, 380, 384, 389, 381, 875, 876, 877. Invoice and CreditNote. |
 | DE-R-018 | Fatal | Not implemented: German Skonto PaymentTerms note syntax. |
 | DE-R-019–DE-R-020 | Warning | Not implemented: IBAN format warnings for SEPA credit transfer/direct debit. |
 | DE-R-022 | Fatal | Not implemented: unique attached-document filenames (case-insensitive). |
@@ -107,7 +107,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. Recommended first batch: German domestic rules DE-R-001–DE-R-009, after a focused review of the official country-variable semantics and fixture requirements. DE-R-010–DE-R-031 and DE-R-T02 follow as separate batches. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
+5. German domestic DE-R-001–DE-R-017 are now implemented in selected batches. DE-R-018–DE-R-031 and DE-R-T02 remain separate follow-up work. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
