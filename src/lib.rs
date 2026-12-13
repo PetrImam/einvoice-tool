@@ -4917,7 +4917,10 @@ mod tests {
     #[test]
     fn peppol_br_o_11_rejects_not_subject_vat_breakdown_mixed_with_other_categories() {
         let mixed_subtotal = "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>";
-        let xml = as_peppol_credit_note(&VALID.replace(
+        let not_subject = VALID
+            .replacen("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>", 1)
+            .replacen("<cbc:Percent>19</cbc:Percent>", "", 1);
+        let xml = as_peppol_credit_note(&not_subject.replace(
             "</cac:TaxTotal>",
             &format!("{mixed_subtotal}</cac:TaxTotal>"),
         ));
