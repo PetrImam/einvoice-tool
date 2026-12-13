@@ -123,6 +123,7 @@ fn expected_namespace(name: &str) -> &'static str {
         | "OrderReference"
         | "InvoicePeriod"
         | "AdditionalDocumentReference"
+        | "Attachment"
         | "DocumentReference"
         | "InvoiceDocumentReference"
         | "PartyTaxScheme"
