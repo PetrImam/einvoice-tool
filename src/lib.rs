@@ -2913,9 +2913,10 @@ mod tests {
             "<cbc:BaseAmount currencyID=\"EUR\">298.79</cbc:BaseAmount>",
             "</cac:AllowanceCharge>"
         );
-        let valid_credit_note = as_peppol_credit_note(&VALID_CREDIT_NOTE).replace(
+        let valid_credit_note = as_peppol_credit_note(&VALID_CREDIT_NOTE).replacen(
             "</cac:Price>",
             &format!("{credit_note_discount}</cac:Price>"),
+            1,
         );
         assert!(
             !validate(&valid_credit_note)
