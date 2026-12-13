@@ -72,11 +72,14 @@ to CreditNote as though the Extension syntax binding supported it.
 
 Profile-specific checks include the supported InvoiceTypeCode and
 CreditNoteTypeCode subsets, buyer-reference/order-reference alternatives,
-and the UBL Invoice country restrictions in PEPPOL-EN16931-P0112. P0112 uses
-the first VAT identifier prefix for each party: codes 326 and 389 require
-DE/DE, while code 384 permits DE/DE or SK/SK. This country restriction is
-implemented for Peppol UBL Invoice only. These checks cover only the currently
-encoded subset of Peppol rules.
+and the UBL Invoice country restrictions in PEPPOL-EN16931-P0112. The DE/DE
+condition uses each party's postal-address country. The country fallback used
+for the SK/SK condition checks the seller VAT prefix, then seller tax
+representative VAT prefix, then seller postal country; for the buyer it checks
+the buyer VAT prefix, then buyer postal country. Codes 326 and 389 require
+DE/DE; code 384 permits DE/DE or SK/SK. This country restriction is implemented
+for Peppol UBL Invoice only. These checks cover only the currently encoded
+subset of Peppol rules.
 
 ### Warnings
 
