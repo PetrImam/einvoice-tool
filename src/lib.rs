@@ -373,7 +373,7 @@ fn validate_invoice_type_code(
     let Some(node) = type_codes.first() else {
         return;
     };
-n    let code = node.text().unwrap_or_default().trim();
+    let code = node.text().unwrap_or_default().trim();
 
     // Peppol BIS Billing 3.0 profiles 01 and 02 apply P0100.
     const PEPPOL_INVOICE_CODES: &[&str] = &[
