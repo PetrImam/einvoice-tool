@@ -10,7 +10,13 @@
     <cbc:Note>#ADU#Es gelten unsere Allgem. Geschäftsbedingungen, die Sie unter […] finden.</cbc:Note>
     <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
     <cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>
-    <cac:BillingReference>\n        <cac:InvoiceDocumentReference>\n            \n            <cbc:IssueDate>2016-01-01</cbc:IssueDate>\n        </cac:InvoiceDocumentReference>\n    </cac:BillingReference>\n    <cac:AccountingSupplierParty>
+    <cac:BillingReference>
+        <cac:InvoiceDocumentReference>
+            
+            <cbc:IssueDate>2016-01-01</cbc:IssueDate>
+        </cac:InvoiceDocumentReference>
+    </cac:BillingReference>
+    <cac:AccountingSupplierParty>
         <cac:Party>
             <cbc:EndpointID schemeID="EM">seller@email.de</cbc:EndpointID>
             <cac:PartyName>
