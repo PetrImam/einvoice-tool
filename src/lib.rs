@@ -527,12 +527,10 @@ fn validate_peppol_invoice_type_country_restrictions(
 
     let allowed = match code {
         "326" | "389" => {
-            supplier_country.as_deref() == Some("DE")
-                && customer_country.as_deref() == Some("DE")
+            supplier_country.as_deref() == Some("DE") && customer_country.as_deref() == Some("DE")
         }
         "384" => {
-            (supplier_country.as_deref() == Some("DE")
-                && customer_country.as_deref() == Some("DE"))
+            (supplier_country.as_deref() == Some("DE") && customer_country.as_deref() == Some("DE"))
                 || (supplier_country.as_deref() == Some("SK")
                     && customer_country.as_deref() == Some("SK"))
         }
