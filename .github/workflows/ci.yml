@@ -15,6 +15,6 @@ jobs:
       - run: cargo test
       - run: cargo clippy --all-targets
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
-      - run: cargo package --no-verify
+      - run: cargo package
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo check --lib --target wasm32-unknown-unknown
