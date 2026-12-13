@@ -38,13 +38,15 @@ pub(super) const PEPPOL_CUSTOMIZATION_ID: &str =
     "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0";
 const PEPPOL_BILLING_PROFILE_ID: &str = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
 const PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID: &str = "urn:peppol:bis:billing_with_response";
+const PEPPOL_FRANCE_REGULATED_PROFILE_ID: &str = "urn:peppol:france:billing:regulated";
+const PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID: &str = "urn:peppol:france:billing:non-regulated";
 
 /// Identifies a supported UBL profile using exact BT-24 and BT-23 values.
 ///
 /// Whitespace around XML text values is ignored, but identifiers are otherwise
 /// compared exactly. XRechnung allows its business-process identifier to be
-/// selected by the applicable process; Peppol Billing 3.0 accepts its two
-/// documented billing process identifiers.
+/// selected by the applicable process; Peppol Billing 3.0 accepts the standard billing identifiers and the two
+/// temporary French national process identifiers introduced for the November 2026 release.
 pub fn detect_profile(
     customization_id: Option<&str>,
     profile_id: Option<&str>,
@@ -64,7 +66,9 @@ pub fn detect_profile(
         }
         PEPPOL_CUSTOMIZATION_ID
             if profile_id == PEPPOL_BILLING_PROFILE_ID
-                || profile_id == PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID =>
+                || profile_id == PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID
+                || profile_id == PEPPOL_FRANCE_REGULATED_PROFILE_ID
+                || profile_id == PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID =>
         {
             ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
         }
@@ -119,6 +123,19 @@ mod tests {
             ),
             ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
         );
+    }
+
+    #[test]
+    fn detects_temporary_french_peppol_billing_profiles() {
+        for profile_id in [
+            PEPPOL_FRANCE_REGULATED_PROFILE_ID,
+            PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID,
+        ] {
+            assert_eq!(
+                detect_profile(Some(PEPPOL_CUSTOMIZATION_ID), Some(profile_id)),
+                ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+            );
+        }
     }
 
     #[test]
