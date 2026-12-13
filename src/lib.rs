@@ -9963,7 +9963,7 @@ mod peppol_danish_rules_tests {
 
     fn add_seller_company_id_with_scheme(xml: String, scheme: Option<&str>) -> String {
         let scheme_attribute = scheme
-            .map(|value| format!(" schemeID=\\\"{value}\\\""))
+            .map(|value| format!(" schemeID=\"{value}\""))
             .unwrap_or_default();
         let company_id = format!("<cbc:CompanyID{scheme_attribute}>12345678</cbc:CompanyID>");
         xml.replacen(
@@ -9975,7 +9975,7 @@ mod peppol_danish_rules_tests {
 
     fn add_seller_party_identification(xml: String, scheme: Option<&str>) -> String {
         let scheme_attribute = scheme
-            .map(|value| format!(" schemeID=\\\"{value}\\\""))
+            .map(|value| format!(" schemeID=\"{value}\""))
             .unwrap_or_default();
         let identification = format!(
             "<cac:PartyIdentification><cbc:ID{scheme_attribute}>SELLER-123</cbc:ID></cac:PartyIdentification>"
@@ -9989,7 +9989,7 @@ mod peppol_danish_rules_tests {
 
     fn add_buyer_party_identification(xml: String, scheme: Option<&str>) -> String {
         let scheme_attribute = scheme
-            .map(|value| format!(" schemeID=\\\"{value}\\\""))
+            .map(|value| format!(" schemeID=\"{value}\""))
             .unwrap_or_default();
         let identification = format!(
             "<cac:PartyIdentification><cbc:ID{scheme_attribute}>BUYER-123</cbc:ID></cac:PartyIdentification>"
@@ -10204,14 +10204,14 @@ mod peppol_danish_rules_tests {
     fn dk_r_014_applies_to_cross_border_credit_note_and_normalizes_scheme_id() {
         let valid_credit_note = danish_peppol_credit_note_with_buyer_nl().replace(
             "<cbc:CompanyID>[HRA-Eintrag]</cbc:CompanyID>",
-            "<cbc:CompanyID schemeID=\\\" 0184 \\\">12345678</cbc:CompanyID>",
+            "<cbc:CompanyID schemeID=\" 0184 \">12345678</cbc:CompanyID>",
         );
         let report = validate_detailed(&valid_credit_note).unwrap();
         assert!(!has_error(&report, "DK-R-014"));
 
         let invalid_credit_note = danish_peppol_credit_note_with_buyer_nl().replace(
             "<cbc:CompanyID>[HRA-Eintrag]</cbc:CompanyID>",
-            "<cbc:CompanyID schemeID=\\\"0184X\\\">12345678</cbc:CompanyID>",
+            "<cbc:CompanyID schemeID=\"0184X\">12345678</cbc:CompanyID>",
         );
         let report = validate_detailed(&invalid_credit_note).unwrap();
         assert!(has_error(&report, "DK-R-014"));
