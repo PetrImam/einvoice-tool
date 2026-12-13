@@ -615,9 +615,7 @@ fn validate_peppol_greek_supplier_rules(
         .map(xml_node_string_value)
         .unwrap_or_default();
     if supplier_name.is_empty() {
-        errors.push(
-            "GR-R-002: греческий поставщик должен предоставить PartyName/Name".to_string(),
-        );
+        errors.push("GR-R-002: греческий поставщик должен предоставить PartyName/Name".to_string());
     }
 
     // GR-R-003 applies to each CompanyID in a VAT PartyTaxScheme. The
@@ -11028,17 +11026,13 @@ mod peppol_greek_supplier_rule_tests {
 
     #[test]
     fn gr_r_003_uses_normalized_tax_scheme_id_and_does_not_require_a_vat_id() {
-        let normalized_scheme = greek_peppol_invoice().replace(
-            "<cbc:ID>VAT</cbc:ID>",
-            "<cbc:ID> VAT </cbc:ID>",
-        );
+        let normalized_scheme =
+            greek_peppol_invoice().replace("<cbc:ID>VAT</cbc:ID>", "<cbc:ID> VAT </cbc:ID>");
         let report = validate_detailed(&normalized_scheme).unwrap();
         assert!(!has_error(&report, "GR-R-003"));
 
-        let no_vat_scheme = greek_peppol_invoice().replace(
-            "<cbc:ID>VAT</cbc:ID>",
-            "<cbc:ID>OTHER</cbc:ID>",
-        );
+        let no_vat_scheme =
+            greek_peppol_invoice().replace("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>OTHER</cbc:ID>");
         let report = validate_detailed(&no_vat_scheme).unwrap();
         assert!(!has_error(&report, "GR-R-003"));
     }
