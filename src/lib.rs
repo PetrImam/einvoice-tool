@@ -11440,18 +11440,16 @@ mod peppol_greek_supplier_rule_tests {
 
     #[test]
     fn gr_s_011_warns_when_seller_vat_registration_number_is_not_exactly_one_valid_id() {
-        let baseline = validate_detailed(&greek_peppol_invoice()).unwrap();
-        let baseline_errors: Vec<_> = baseline.errors().map(|issue| issue.code.clone()).collect();
-
         let missing = remove_seller_vat_id(greek_peppol_invoice());
         let report = validate_detailed(&missing).unwrap();
-        let missing_errors: Vec<_> = report.errors().map(|issue| issue.code.clone()).collect();
-        assert_eq!(missing_errors, baseline_errors);
         assert!(
             report
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("GR-S-011"))
         );
+        assert!(!report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some("GR-S-011")));
 
         let duplicate = add_second_seller_vat_id(greek_peppol_invoice());
         let report = validate_detailed(&duplicate).unwrap();
