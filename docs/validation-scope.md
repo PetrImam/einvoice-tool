@@ -481,3 +481,17 @@ Greek invoice URL rules are implemented for Peppol UBL Invoice and CreditNote:
   require seller postal country `GR`.
 - **GR-S-008-1:** a non-blocking warning recommends exactly one invoice URL
   reference for a Greek sender with seller postal country exactly `GR`.
+
+
+Greek electronic-address rules are implemented for Peppol UBL Invoice and
+CreditNote:
+
+- **GR-R-009:** if a Greek sender has a Seller EndpointID, its `schemeID`
+  must be exactly `9933` and its raw string value must pass the published
+  Greek TIN verification. The value is not whitespace-normalized.
+- **GR-R-010:** when both supplier and customer country variables resolve to
+  Greece, an existing Buyer EndpointID must also use scheme `9933` and
+  contain a valid Greek TIN.
+- **GR-S-011:** a non-blocking warning is emitted unless exactly one seller
+  VAT CompanyID exists under a VAT TaxScheme (TaxScheme ID XML-whitespace
+  normalized), begins with `EL`, and passes Greek TIN verification.
