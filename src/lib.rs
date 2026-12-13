@@ -3406,34 +3406,33 @@ mod credit_note_tests {
     #[test]
     fn credit_note_accepts_negative_monetary_values_without_sign_inversion() {
         let xml = VALID_CREDIT_NOTE
-            .replace(">22.04</cbc:TaxAmount>", ">-22.04</cbc:TaxAmount>")
+            .replacen(
+                "<cbc:CreditedQuantity unitCode=\"XPP\">1</cbc:CreditedQuantity>",
+                "<cbc:CreditedQuantity unitCode=\"XPP\">-1</cbc:CreditedQuantity>",
+                1,
+            )
+            .replace(">22.04</cbc:TaxAmount>", ">-18.39</cbc:TaxAmount>")
             .replace(
                 ">314.86</cbc:TaxableAmount>",
-                ">-314.86</cbc:TaxableAmount>",
+                ">-262.72</cbc:TaxableAmount>",
             )
             .replace(
                 ">314.86</cbc:LineExtensionAmount>",
-                ">-314.86</cbc:LineExtensionAmount>",
+                ">-262.72</cbc:LineExtensionAmount>",
             )
             .replace(
                 ">314.86</cbc:TaxExclusiveAmount>",
-                ">-314.86</cbc:TaxExclusiveAmount>",
+                ">-262.72</cbc:TaxExclusiveAmount>",
             )
             .replace(
                 ">336.9</cbc:TaxInclusiveAmount>",
-                ">-336.9</cbc:TaxInclusiveAmount>",
+                ">-281.11</cbc:TaxInclusiveAmount>",
             )
-            .replace(">336.9</cbc:PayableAmount>", ">-336.9</cbc:PayableAmount>")
+            .replace(">336.9</cbc:PayableAmount>", ">-281.11</cbc:PayableAmount>")
             .replace(
                 ">288.79</cbc:LineExtensionAmount>",
                 ">-288.79</cbc:LineExtensionAmount>",
-            )
-            .replace(">288.79</cbc:PriceAmount>", ">-288.79</cbc:PriceAmount>")
-            .replace(
-                ">26.07</cbc:LineExtensionAmount>",
-                ">-26.07</cbc:LineExtensionAmount>",
-            )
-            .replace(">26.07</cbc:PriceAmount>", ">-26.07</cbc:PriceAmount>");
+            );
         let errors = validate(&xml).unwrap();
         assert!(
             errors.is_empty(),
