@@ -3456,9 +3456,6 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
     let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
         return;
     };
-    let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
-        return;
-    };
 
     // The November 2026 UBL Schematron defines DKSupplierCountry and
     // DKCustomerCountry directly from the respective postal-address country
@@ -3470,14 +3467,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
     )
     .and_then(|node| node.text())
     .unwrap_or("");
-    let customer_postal_country = find_path(
-        customer,
-        &["PostalAddress", "Country", "IdentificationCode"],
-    )
-    .and_then(|node| node.text())
-    .unwrap_or("");
     let danish_supplier = supplier_postal_country == "DK";
-    let danish_domestic = danish_supplier && customer_postal_country == "DK";
 
     // DK-R-002: seller legal registration identifier is required whenever
     // the Danish supplier country variable is DK, even for cross-border buyers.
@@ -3499,6 +3489,19 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 .to_string(),
         );
     }
+
+    // DK-R-003..DK-R-006 require the buyer-country variable as well.
+    // DK-R-002 above intentionally remains applicable without a buyer party.
+    let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
+        return;
+    };
+    let customer_postal_country = find_path(
+        customer,
+        &["PostalAddress", "Country", "IdentificationCode"],
+    )
+    .and_then(|node| node.text())
+    .unwrap_or("");
+    let danish_domestic = danish_supplier && customer_postal_country == "DK";
 
     if danish_domestic {
         // DK-R-003: on each InvoiceLine/CreditNoteLine, a TST classification
@@ -9788,6 +9791,19 @@ mod peppol_danish_rules_tests {
             )
     }
 
+    fn remove_customer_party(xml: String) -> String {
+        let start = xml
+            .find("<cac:AccountingCustomerParty>")
+            .expect("fixture must contain AccountingCustomerParty");
+        let closing = "</cac:AccountingCustomerParty>";
+        let end = xml[start..]
+            .find(closing)
+            .expect("fixture must close AccountingCustomerParty")
+            + start
+            + closing.len();
+        format!("{}{}", &xml[..start], &xml[end..])
+    }
+
     fn add_seller_cvr(xml: String) -> String {
         xml.replacen(
             "<cac:PartyLegalEntity>",
@@ -9868,6 +9884,10 @@ mod peppol_danish_rules_tests {
             "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
         );
         let report = validate_detailed(&cross_border_buyer).unwrap();
+        assert!(has_error(&report, "DK-R-002"));
+
+        let missing_buyer = remove_customer_party(danish_peppol_invoice());
+        let report = validate_detailed(&missing_buyer).unwrap();
         assert!(has_error(&report, "DK-R-002"));
     }
 
