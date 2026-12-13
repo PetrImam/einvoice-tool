@@ -14662,7 +14662,7 @@ mod peppol_common_rule_tests {
     #[test]
     fn peppol_common_r043_validates_belgian_enterprise_number_format_and_mod97() {
         assert!(is_valid_belgian_enterprise_number("0123456749"));
-        assert!(is_valid_belgian_enterprise_number("1123456749"));
+        assert!(is_valid_belgian_enterprise_number("1123456770"));
         assert!(!is_valid_belgian_enterprise_number("0123456750"));
         assert!(!is_valid_belgian_enterprise_number("2123456749"));
         assert!(!is_valid_belgian_enterprise_number("123456749"));
