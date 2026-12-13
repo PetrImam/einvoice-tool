@@ -5435,7 +5435,7 @@ mod tests {
 
     #[test]
     fn peppol_de_r_020_warns_for_invalid_sepa_direct_debit_iban() {
-        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let base = add_seller_sepa_creditor_identifier(peppol_invoice_with_endpoint_ids(true, true));
         let baseline = validate_detailed(&base).unwrap();
         let payment = r#"<cac:PaymentMeans>
             <cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>
