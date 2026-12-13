@@ -5816,6 +5816,85 @@ fn is_peppol_r059_identifier(node: Node) -> bool {
     }
 }
 
+// PEPPOL-COMMON-R040: GS1 Global Location Number (GLN), scheme 0088.
+fn is_valid_gln(value: &str) -> bool {
+    let value = normalize_xml_space(value);
+    let bytes = value.as_bytes();
+    if bytes.len() != 13 || !bytes.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+
+    // OpenPeppol u:gln: from the right, alternate weights 3 and 1
+    // over the twelve data digits; the final digit is the modulo-10 check digit.
+    let weighted_sum: u32 = bytes[..12]
+        .iter()
+        .rev()
+        .enumerate()
+        .map(|(index, digit)| {
+            u32::from(digit - b'0') * if index % 2 == 0 { 3 } else { 1 }
+        })
+        .sum();
+    let expected_check_digit = (10 - (weighted_sum % 10)) % 10;
+    u32::from(bytes[12] - b'0') == expected_check_digit
+}
+
+fn is_peppol_r040_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0088")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
+fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
+    let mut errors = Vec::new();
+    let customization_id = optional_text(root, &["CustomizationID"]);
+    let profile_id = optional_text(root, &["ProfileID"]);
+    if !matches!(
+        detect_profile(customization_id.as_deref(), profile_id.as_deref()),
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return errors;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return errors;
+    }
+
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r040_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        if !is_valid_gln(&value) {
+            errors.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: Some("PEPPOL-COMMON-R040".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R040: GLN {value:?} должен содержать 13 цифр и иметь корректную контрольную цифру GS1"
+                ),
+            });
+        }
+    }
+
+    errors
+}
+
 fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
     let mut warnings = Vec::new();
     let customization_id = optional_text(root, &["CustomizationID"]);
@@ -6487,6 +6566,7 @@ pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
         })
         .collect();
     issues.extend(collect_peppol_billing_reference_warnings(root));
+    issues.extend(collect_peppol_common_errors(root));
     issues.extend(collect_peppol_common_warnings(root));
     issues.extend(collect_xrechnung_warnings(root));
 
@@ -14457,6 +14537,57 @@ mod peppol_common_rule_tests {
             .unwrap()
             .warnings()
             .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R062"))
+    }
+
+    #[test]
+    fn peppol_common_r040_validates_gln_length_digits_and_gs1_check_digit() {
+        assert!(is_valid_gln("4006381333931"));
+        assert!(is_valid_gln(" 4006381333931 "));
+        assert!(!is_valid_gln("4006381333932"));
+        assert!(!is_valid_gln("400638133393"));
+        assert!(!is_valid_gln("40063813339310"));
+        assert!(!is_valid_gln("40063813339A1"));
+        assert!(!is_valid_gln(""));
+
+        // A second known valid GLN exercises a different check digit.
+        assert!(is_valid_gln("9506000134352"));
+    }
+
+    #[test]
+    fn peppol_common_r040_checks_all_three_contexts_and_is_fatal() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0088\">4006381333932</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0088\">4006381333932</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0088\">4006381333932</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040")).count(),
+            3,
+            "EndpointID, PartyIdentification/ID, and CompanyID must all be checked"
+        );
+        assert_eq!(
+            report.warnings().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040")).count(),
+            0
+        );
+    }
+
+    #[test]
+    fn peppol_common_r040_checks_credit_note_and_ignores_other_schemes() {
+        let invalid = peppol_credit_note().replace(
+            "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+            "<cbc:CompanyID schemeID=\"0088\">4006381333932</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(report.errors().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040")));
+
+        let unrelated = peppol_invoice().replace(
+            "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+            "<cbc:CompanyID schemeID=\"0089\">4006381333932</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&unrelated).unwrap();
+        assert!(!report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R040")));
     }
 
     #[test]
