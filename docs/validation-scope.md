@@ -1,0 +1,123 @@
+# Validation scope
+
+This document describes the validator's implemented scope, not the complete
+requirements of EN 16931, XRechnung, or Peppol BIS Billing. A detected profile
+does not mean that every rule belonging to that profile is implemented.
+
+## Document syntax
+
+| Document | Supported |
+| --- | --- |
+| UBL Invoice | Yes |
+| UBL CreditNote | Yes |
+| XRechnung Extension with UBL Invoice | Selected rules |
+| XRechnung Extension with UBL CreditNote | No; rejected as unsupported |
+| Factur-X / ZUGFeRD (CII) | No |
+| Polish KSeF FA(3) | No |
+
+## Recognized profiles
+
+Profile identification uses exact BT-24 (CustomizationID) and BT-23
+(ProfileID) values:
+
+- Generic EN 16931 UBL syntax binding.
+- XRechnung 3.0 Standard.
+- XRechnung 3.0 Extension.
+- Peppol BIS Billing 3.0, including the two supported process identifiers.
+
+Whitespace surrounding XML identifier text is trimmed. Identifiers are
+otherwise compared exactly. Missing, duplicate, unsupported, and mismatched
+identifiers are distinguished. Recognition is not a certification claim.
+
+## Implemented validation areas
+
+### General UBL and monetary checks
+
+- Required document identifiers, dates, currency, parties, and line structures.
+- UBL namespace and document-root checks for Invoice and CreditNote.
+- Monetary totals and reconciliation of line totals, document allowances and
+  charges, tax-exclusive/tax-inclusive totals, prepaid amounts, rounding, and
+  payable amount.
+- Decimal/integer monetary arithmetic with checked operations; no binary
+  floating-point arithmetic for monetary calculations.
+- Monetary currency attributes and document/tax currency consistency.
+- Duplicate monetary elements and duplicate VAT breakdown groups.
+
+### VAT
+
+The implemented VAT category set is AE, E, S, Z, G, O, K, L, and M. Checks
+cover category/rate consistency, TaxScheme identifiers, line and
+document-level allowance/charge VAT data, VAT breakdown calculations, and
+taxable-base reconciliation by category and normalized rate.
+
+This is not a complete validation of every VAT exemption reason code, national
+VAT deviation, or external code list.
+
+### XRechnung Standard and Extension
+
+Implemented mandatory and conditional rule groups include:
+
+- BR-DE-1 through BR-DE-9 and BR-DE-16.
+- BR-DE-10 and BR-DE-11 for delivery address data when supplied.
+- BR-DE-23 through BR-DE-25 for payment-means compatibility.
+- BR-DE-30 and BR-DE-31 for direct-debit identifiers.
+- Extension BR-DEX-03 for SubInvoiceLine VAT information.
+- Extension BR-DEX-10 through BR-DEX-14 for third-party payment data,
+  precision, and currency.
+
+The XRechnung Extension checks apply to UBL Invoice only. They are not applied
+to CreditNote as though the Extension syntax binding supported it.
+
+### Peppol BIS Billing 3.0
+
+Profile-specific checks include the supported InvoiceTypeCode and
+CreditNoteTypeCode subsets, and buyer-reference/order-reference alternatives
+where implemented. These checks cover only the currently encoded subset of
+Peppol rules.
+
+### Warnings
+
+The detailed API currently emits only these non-blocking XRechnung warnings:
+
+- BR-DE-26: corrected invoice (type code 384) without a root-level
+  BillingReference.
+- BR-DEX-02: parent/sub-invoice-line amount difference in the supported
+  Extension structure.
+
+Warnings do not make a report invalid and do not cause the CLI to return exit
+code 1. Other recommendation-level and warning rules are not yet implemented.
+
+## XML safety and resource limits
+
+All validation entry points share parser restrictions:
+
+- Maximum XML input size: 10 MiB.
+- Maximum parsed XML nodes: 100,000.
+- DTD declarations are rejected.
+- External entity resolution is disabled.
+
+The CLI reads no more than one byte beyond the configured input-size limit
+before rejecting an oversized file. Applications using the Rust API should
+also apply their own bounded-read policy before constructing a large String.
+
+## Test evidence and its limits
+
+The repository includes focused positive KoSIT fixtures and controlled
+negative mutations. The KoSIT differential workflow runs the pinned KoSIT
+Validator and XRechnung 3.0.2 configuration against a 16-document matrix.
+The expected result is 8 ACCEPTABLE and 8 REJECT.
+
+This focused matrix is regression evidence only. It is not the complete
+upstream KoSIT test suite and does not establish certification or full
+conformance. In particular, a fixture named as a negative mutation can still
+be ACCEPTABLE when the official XRechnung scenario applies a non-blocking
+severity override to the relevant rule.
+
+## Not currently implemented
+
+- Full EN 16931, XRechnung, or Peppol BIS Billing rule coverage.
+- Complete validation of all external code lists and VAT exemption reasons.
+- All national CIUS rules and national VAT deviations.
+- Factur-X / ZUGFeRD CII syntax.
+- KSeF FA(3).
+- A certification or conformance guarantee.

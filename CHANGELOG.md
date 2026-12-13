@@ -1,0 +1,40 @@
+# Changelog
+
+All notable project changes are documented here. Until the first stable release,
+changes are grouped under `Unreleased`. The project is currently version
+`0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
+
+## [Unreleased]
+
+### Added
+- UBL Invoice and UBL CreditNote validation with profile-aware checks.
+- Exact profile detection for generic EN 16931 UBL, XRechnung 3.0 Standard,
+  XRechnung 3.0 Extension, and Peppol BIS Billing 3.0.
+- VAT category/rate checks, VAT breakdown calculations, taxable-base
+  reconciliation, and checked monetary arithmetic.
+- Selected XRechnung Standard and Extension business rules, including
+  mandatory seller/buyer and payment information, conditional delivery and
+  payment checks, and Extension third-party payment checks.
+- Structured validation reports with separate blocking errors and warnings,
+  while retaining the legacy `validate(&str)` API.
+- CLI and WebAssembly text interfaces.
+- XML input protections: 10 MiB input limit, 100,000-node parser limit,
+  DTD rejection, and disabled external entity resolution.
+- Regression tests, KoSIT differential validation, Rust 1.85 MSRV checks,
+  package verification, and scheduled RustSec dependency auditing.
+
+### Changed
+- CreditNote documents use their UBL CreditNote namespace, type code, and
+  line elements; XRechnung Extension remains limited to UBL Invoice.
+- The published Cargo package is restricted to the MIT-licensed library and
+  CLI source. Apache-2.0 KoSIT test fixtures remain in the source repository
+  and are excluded from the package.
+
+### Known limitations
+- The validator implements a selected subset of EN 16931, XRechnung, and
+  Peppol BIS Billing rules. It is not a complete or certified conformance
+  validator.
+- The currently implemented non-blocking XRechnung warnings are BR-DE-26
+  and BR-DEX-02 only.
+- National VAT deviations, complete external code-list validation, all
+  profile-specific rules, and non-UBL invoice syntaxes are not implemented.
