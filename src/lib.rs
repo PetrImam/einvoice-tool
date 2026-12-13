@@ -352,7 +352,9 @@ fn validate_tax_category(
 
     let Some(rate) = percent else {
         if code != "O" && require_rate {
-            errors.push(format!("{context}: для VAT-категории {code} отсутствует ставка Percent"));
+            errors.push(format!(
+                "{context}: для VAT-категории {code} отсутствует ставка Percent"
+            ));
         }
         return;
     };
@@ -365,7 +367,9 @@ fn validate_tax_category(
     }
 
     if !valid_decimal(rate) {
-        errors.push(format!("{context}: некорректная ставка VAT Percent: {rate}"));
+        errors.push(format!(
+            "{context}: некорректная ставка VAT Percent: {rate}"
+        ));
         return;
     }
 
@@ -373,11 +377,16 @@ fn validate_tax_category(
         .strip_prefix('-')
         .or_else(|| rate.strip_prefix('+'))
         .unwrap_or(rate);
-    let is_zero = unsigned.chars().filter(|character| *character != '.').all(|c| c == '0');
+    let is_zero = unsigned
+        .chars()
+        .filter(|character| *character != '.')
+        .all(|c| c == '0');
     let is_negative = rate.starts_with('-') && !is_zero;
 
     if is_negative {
-        errors.push(format!("{context}: ставка VAT не может быть отрицательной: {rate}"));
+        errors.push(format!(
+            "{context}: ставка VAT не может быть отрицательной: {rate}"
+        ));
         return;
     }
 
@@ -612,10 +621,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                 }
             }
             let context = format!("TaxTotal {}, TaxSubtotal {}", i + 1, j + 1);
-            let subtotal_rate_required = matches!(
-                subtotal.category_code.as_deref(),
-                Some("S" | "L" | "M")
-            );
+            let subtotal_rate_required =
+                matches!(subtotal.category_code.as_deref(), Some("S" | "L" | "M"));
             validate_tax_category(
                 subtotal.category_code.as_deref(),
                 subtotal.percent.as_deref(),
@@ -676,11 +683,15 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     }
 
     // VAT category checks on document-level allowances and charges (BT-95/96, BT-102/103).
-    for (i, allowance_charge) in root.children().filter(|node| {
-        node.is_element()
-            && node.tag_name().name() == "AllowanceCharge"
-            && node.tag_name().namespace() == Some(CAC_NS)
-    }).enumerate() {
+    for (i, allowance_charge) in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AllowanceCharge"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
         if let Some(category) = child(allowance_charge, "TaxCategory") {
             validate_tax_category_node(
                 category,
