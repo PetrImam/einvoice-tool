@@ -819,6 +819,33 @@ fn validate_peppol_greek_supplier_rules(
     }
 }
 
+fn is_valid_icelandic_xs_date(value: &str) -> bool {
+    if value.len() != 10 || value.as_bytes()[4] != b'-' || value.as_bytes()[7] != b'-' {
+        return false;
+    }
+    let Some(year) = value[0..4].parse::<u32>().ok() else {
+        return false;
+    };
+    let Some(month) = value[5..7].parse::<u32>().ok() else {
+        return false;
+    };
+    let Some(day) = value[8..10].parse::<u32>().ok() else {
+        return false;
+    };
+    if year == 0 || !(1..=12).contains(&month) {
+        return false;
+    }
+    let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days_in_month = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap_year => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days_in_month).contains(&day)
+}
+
 fn validate_peppol_icelandic_rules(
     root: Node,
     profile: &ProfileDetection,
@@ -902,6 +929,77 @@ fn validate_peppol_icelandic_rules(
             }
         }
     }
+    // IS-R-006 and IS-R-007: every matching payment means group must carry
+    // a 12-character account identifier after XML normalize-space.
+    for payment_means in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PaymentMeans"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let payment_code = child(payment_means, "PaymentMeansCode")
+            .map(xml_node_string_value)
+            .unwrap_or_default();
+        let rule_code = match payment_code.as_str() {
+            "9" => Some("IS-R-006"),
+            "42" => Some("IS-R-007"),
+            _ => None,
+        };
+        if let Some(rule_code) = rule_code {
+            let account_id = find_path(payment_means, &["PayeeFinancialAccount", "ID"])
+                .map(xml_node_string_value)
+                .map(|value| normalize_xml_space(&value))
+                .unwrap_or_default();
+            if account_id.chars().count() != 12 {
+                errors.push(format!(
+                    "{rule_code}: íslenskur greiðslumáti {payment_code} þarf 12 stafa PayeeFinancialAccount/ID"
+                ));
+            }
+        }
+    }
+
+    // IS-R-008..IS-R-010 apply when an EINDAGI supporting reference exists.
+    let eindagi_references: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AdditionalDocumentReference"
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && child(*node, "DocumentDescription")
+                    .map(xml_node_string_value)
+                    .as_deref()
+                    == Some("EINDAGI")
+        })
+        .collect();
+    if !eindagi_references.is_empty() {
+        let due_date = optional_text(root, &["DueDate"]).unwrap_or_default();
+        if due_date.is_empty() {
+            errors.push(
+                "IS-R-009: ef EINDAGI fylgir þarf DueDate á reikningnum".to_string(),
+            );
+        }
+
+        for reference in eindagi_references {
+            let eindagi_date = child(reference, "ID")
+                .map(xml_node_string_value)
+                .unwrap_or_default();
+            if !is_valid_icelandic_xs_date(&eindagi_date) {
+                errors.push(
+                    "IS-R-008: EINDAGI ID þarf að vera gild dagsetning á sniðinu YYYY-MM-DD"
+                        .to_string(),
+                );
+            }
+
+            if is_valid_icelandic_xs_date(&due_date)
+                && is_valid_icelandic_xs_date(&eindagi_date)
+                && eindagi_date < due_date
+            {
+                errors.push(
+                    "IS-R-010: EINDAGI dagsetning má ekki vera fyrr en DueDate".to_string(),
+                );
+            }
+        }
+    }
+
 }
 
 fn validate_peppol_greek_invoice_id_rules(
