@@ -9777,8 +9777,8 @@ mod peppol_danish_rules_tests {
                 "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
             )
             .replace(
-                "</cac:PostalAddress>",
-                "<cac:Country><cbc:IdentificationCode>DK</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>DK</cbc:IdentificationCode>",
             )
     }
 
@@ -9828,7 +9828,10 @@ mod peppol_danish_rules_tests {
         let report = validate_detailed(&present).unwrap();
         assert!(!has_error(&report, "DK-R-002"));
 
-        let credit_note = danish_peppol_credit_note();
+        let credit_note = danish_peppol_credit_note().replace(
+            "<cbc:CompanyID>[HRA-Eintrag]</cbc:CompanyID>",
+            "<cbc:CompanyID> </cbc:CompanyID>",
+        );
         let report = validate_detailed(&credit_note).unwrap();
         assert!(has_error(&report, "DK-R-002"));
 
