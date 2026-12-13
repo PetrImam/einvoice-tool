@@ -10,6 +10,7 @@ changes are grouped under `Unreleased`. The project is currently version
 - Peppol November 2026 Danish UBL national rules DK-R-002–DK-R-014 and DK-R-016–DK-R-017: seller CVR, TST classification version, non-VAT AllowanceCharge reason syntax, allowed domestic invoice payment means, bank/registration identifiers, SEPA direct-debit identifiers, and Giro/FIK PaymentID/account formats.
 
 ### Added
+- Peppol November 2026 Dutch national UBL rules NL-R-001–NL-R-009: Dutch supplier/buyer and tax-representative address and legal-identifier checks, CreditNote invoice reference, conditional payment instructions, NL/NL payment-means code restrictions, and order-line/document-order reference consistency.
 - Peppol Greek GR-R-002 and GR-R-003 fatal validation for Greek supplier PartyName/Name and VAT CompanyID prefix/TIN checksum, including the published raw string-length and TaxScheme normalization semantics.
 - Peppol Greek GR-R-001-1–GR-R-001-4 and GR-R-001-6–GR-R-001-7 fatal validation for Greek supplier Invoice/CreditNote IDs: six segments, seller/tax-representative TIN matching and checksum, issue-date match, non-negative integer segment, and non-empty fifth/sixth segments.
 - Peppol DK-R-016 and DK-R-017 fatal validation for negative Danish domestic CreditNote PayableAmount and buyer CompanyID scheme 0184, respecting the published CreditNote/domestic contexts.
