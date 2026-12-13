@@ -977,8 +977,10 @@ fn validate_peppol_icelandic_rules(
         })
         .collect();
     if !eindagi_references.is_empty() {
-        let due_date = optional_text(root, &["DueDate"]).unwrap_or_default();
-        if due_date.is_empty() {
+        let due_date = child(root, "DueDate")
+            .map(xml_node_string_value)
+            .unwrap_or_default();
+        if child(root, "DueDate").is_none() {
             errors.push("IS-R-009: ef EINDAGI fylgir þarf DueDate á reikningnum".to_string());
         }
 
@@ -12466,6 +12468,11 @@ mod peppol_icelandic_rule_tests {
             "2024-03-01",
         );
         let report = validate_detailed(&due_date).unwrap();
+        assert!(!has_error(&report, "IS-R-009"));
+
+        let empty_but_present_due_date =
+            with_due_date(with_eindagi(icelandic_peppol_invoice(), Some("2024-03-02")), "");
+        let report = validate_detailed(&empty_but_present_due_date).unwrap();
         assert!(!has_error(&report, "IS-R-009"));
 
         let no_eindagi = with_due_date(icelandic_peppol_invoice(), "2024-03-01");
