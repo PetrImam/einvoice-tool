@@ -18,6 +18,8 @@ pub enum ProfileDetection {
     MissingCustomizationId,
     MissingProfileId,
     UnsupportedCustomizationId(String),
+    DuplicateCustomizationId,
+    DuplicateProfileId,
     MismatchedIdentifiers,
 }
 
