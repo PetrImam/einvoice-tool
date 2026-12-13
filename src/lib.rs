@@ -321,6 +321,90 @@ fn valid_decimal(value: &str) -> bool {
         && (!raw.is_empty())
 }
 
+fn validate_tax_category(
+    category_code: Option<&str>,
+    percent: Option<&str>,
+    tax_scheme: Option<&str>,
+    context: &str,
+    require_rate: bool,
+    errors: &mut Vec<String>,
+) {
+    let Some(code) = category_code else {
+        errors.push(format!("{context}: отсутствует код VAT TaxCategory/ID"));
+        return;
+    };
+
+    if !matches!(code, "AE" | "E" | "S" | "Z" | "G" | "O" | "K" | "L" | "M") {
+        errors.push(format!("{context}: неподдерживаемая VAT-категория: {code}"));
+        return;
+    }
+
+    match tax_scheme {
+        Some("VAT") => {}
+        Some(value) => errors.push(format!(
+            "{context}: TaxScheme/ID должен быть VAT, получено: {value}"
+        )),
+        None => errors.push(format!("{context}: отсутствует TaxScheme/ID")),
+    }
+
+    let Some(rate) = percent else {
+        if code != "O" && require_rate {
+            errors.push(format!("{context}: для VAT-категории {code} отсутствует ставка Percent"));
+        }
+        return;
+    };
+
+    if code == "O" {
+        errors.push(format!(
+            "{context}: для VAT-категории O ставка Percent не допускается"
+        ));
+        return;
+    }
+
+    if !valid_decimal(rate) {
+        errors.push(format!("{context}: некорректная ставка VAT Percent: {rate}"));
+        return;
+    }
+
+    let unsigned = rate
+        .strip_prefix('-')
+        .or_else(|| rate.strip_prefix('+'))
+        .unwrap_or(rate);
+    let is_zero = unsigned.chars().filter(|character| *character != '.').all(|c| c == '0');
+    let is_negative = rate.starts_with('-') && !is_zero;
+
+    if is_negative {
+        errors.push(format!("{context}: ставка VAT не может быть отрицательной: {rate}"));
+        return;
+    }
+
+    match code {
+        "S" if is_zero => errors.push(format!(
+            "{context}: для VAT-категории S ставка должна быть больше нуля"
+        )),
+        "Z" | "E" | "AE" | "G" | "K" if !is_zero => errors.push(format!(
+            "{context}: для VAT-категории {code} ставка должна быть равна нулю"
+        )),
+        _ => {}
+    }
+}
+
+fn validate_tax_category_node(
+    category: Node,
+    context: &str,
+    require_rate: bool,
+    errors: &mut Vec<String>,
+) {
+    validate_tax_category(
+        optional_text(category, &["ID"]).as_deref(),
+        optional_text(category, &["Percent"]).as_deref(),
+        optional_text(category, &["TaxScheme", "ID"]).as_deref(),
+        context,
+        require_rate,
+        errors,
+    );
+}
+
 fn document_tax_amount(
     totals: &[TaxTotalData],
     document_currency: Option<&str>,
@@ -524,29 +608,19 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                     subtotal_amounts_valid = false;
                 }
             }
-            if subtotal.category_code.is_none() {
-                errors.push(format!(
-                    "TaxTotal {}, TaxSubtotal {}: отсутствует код TaxCategory/ID",
-                    i + 1,
-                    j + 1
-                ));
-            }
-            if subtotal.tax_scheme.is_none() {
-                errors.push(format!(
-                    "TaxTotal {}, TaxSubtotal {}: отсутствует TaxCategory/TaxScheme/ID",
-                    i + 1,
-                    j + 1
-                ));
-            }
-            if let Some(percent) = subtotal.percent.as_deref() {
-                if !valid_decimal(percent) {
-                    errors.push(format!(
-                        "TaxTotal {}, TaxSubtotal {}: некорректная ставка TaxCategory/Percent",
-                        i + 1,
-                        j + 1
-                    ));
-                }
-            }
+            let context = format!("TaxTotal {}, TaxSubtotal {}", i + 1, j + 1);
+            let subtotal_rate_required = matches!(
+                subtotal.category_code.as_deref(),
+                Some("S" | "L" | "M")
+            );
+            validate_tax_category(
+                subtotal.category_code.as_deref(),
+                subtotal.percent.as_deref(),
+                subtotal.tax_scheme.as_deref(),
+                &context,
+                subtotal_rate_required,
+                &mut errors,
+            );
         }
 
         // Не сравниваем суммы, пока валюты не совпадают. Полная диагностика
@@ -577,6 +651,48 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             }
         }
     }
+    // VAT category checks on invoice lines (BT-151 / BT-152).
+    for (i, line) in lines.iter().enumerate() {
+        if let Some(item) = child(*line, "Item") {
+            if let Some(category) = child(item, "ClassifiedTaxCategory") {
+                validate_tax_category_node(
+                    category,
+                    &format!("InvoiceLine {} ClassifiedTaxCategory", i + 1),
+                    true,
+                    &mut errors,
+                );
+            } else {
+                errors.push(format!(
+                    "InvoiceLine {}: отсутствует Item/ClassifiedTaxCategory",
+                    i + 1
+                ));
+            }
+        } else {
+            errors.push(format!("InvoiceLine {}: отсутствует Item", i + 1));
+        }
+    }
+
+    // VAT category checks on document-level allowances and charges (BT-95/96, BT-102/103).
+    for (i, allowance_charge) in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "AllowanceCharge"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }).enumerate() {
+        if let Some(category) = child(allowance_charge, "TaxCategory") {
+            validate_tax_category_node(
+                category,
+                &format!("AllowanceCharge {} TaxCategory", i + 1),
+                true,
+                &mut errors,
+            );
+        } else {
+            errors.push(format!(
+                "AllowanceCharge {}: отсутствует TaxCategory",
+                i + 1
+            ));
+        }
+    }
+
     let document_currency = find_path(root, &["DocumentCurrencyCode"])
         .and_then(|n| n.text())
         .map(str::trim);
