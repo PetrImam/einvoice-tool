@@ -105,11 +105,11 @@ not every validation finding maps to a single EN 16931 / XRechnung rule ID.
 ## Roadmap
 
 - [x] Read UBL Invoice and CreditNote, check required fields
-- [x] Check totals (VAT category checks still to do)
+- [x] Check document totals, VAT categories and VAT breakdown reconciliation (implemented subset)
 - [ ] Complete VAT code lists, VAT exemption reasons, and national deviations
 - [ ] Factur-X / ZUGFeRD (CII format)
 - [ ] Polish KSeF FA(3) format
-- [ ] WebAssembly build: validate in the browser, no upload
+- [x] WebAssembly browser validation: processing stays in the browser; XML is not uploaded
 
 ## Regression fixtures
 
@@ -129,4 +129,8 @@ conformance.
 
 ## License
 
-MIT
+The validator source code is licensed under MIT (see [LICENSE](LICENSE)).
+The upstream KoSIT regression fixtures in `tests/fixtures/kosit` are
+redistributed under Apache License 2.0; see [LICENSE-APACHE](LICENSE-APACHE)
+and the fixture provenance notes in
+[`tests/fixtures/kosit/README.md`](tests/fixtures/kosit/README.md).
