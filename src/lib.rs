@@ -5836,6 +5836,34 @@ fn is_valid_gln(value: &str) -> bool {
     u32::from(bytes[12] - b'0') == expected_check_digit
 }
 
+// PEPPOL-COMMON-R042: Danish CVR identifier, scheme 0184.
+fn is_peppol_r042_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0184")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
+fn is_valid_danish_cvr_format(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    let digits = |slice: &[u8]| slice.iter().all(u8::is_ascii_digit);
+
+    (bytes.len() == 10 && &bytes[..2] == b"DK" && digits(&bytes[2..]))
+        || (bytes.len() == 8 && digits(bytes))
+}
+
 // PEPPOL-COMMON-R041: Norwegian organization number, scheme 0192.
 fn is_peppol_r041_identifier(node: Node) -> bool {
     if !node.is_element()
@@ -5892,6 +5920,24 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
         && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
     if !is_invoice && !is_credit_note {
         return errors;
+    }
+
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r042_identifier(*node))
+    {
+        // The published XPath uses string() without normalize-space(); preserve
+        // exact value semantics, including rejecting surrounding whitespace.
+        let value = xml_node_string_value(identifier);
+        if !is_valid_danish_cvr_format(&value) {
+            errors.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: Some("PEPPOL-COMMON-R042".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R042: датский CVR {value:?} должен быть DK и 8 цифр либо ровно 8 цифр"
+                ),
+            });
+        }
     }
 
     for identifier in root
@@ -14571,6 +14617,101 @@ mod peppol_common_rule_tests {
             .unwrap()
             .warnings()
             .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R062"))
+    }
+
+    #[test]
+    fn peppol_common_r042_accepts_only_the_two_published_cvr_formats() {
+        assert!(is_valid_danish_cvr_format("12345678"));
+        assert!(is_valid_danish_cvr_format("DK12345678"));
+        assert!(!is_valid_danish_cvr_format("DK1234567"));
+        assert!(!is_valid_danish_cvr_format("DK123456789"));
+        assert!(!is_valid_danish_cvr_format("1234567"));
+        assert!(!is_valid_danish_cvr_format("123456789"));
+        assert!(!is_valid_danish_cvr_format("DK1234ABCD"));
+        assert!(!is_valid_danish_cvr_format("dk12345678"));
+        assert!(!is_valid_danish_cvr_format(" DK12345678"));
+        assert!(!is_valid_danish_cvr_format("12345678 "));
+        assert!(!is_valid_danish_cvr_format(""));
+    }
+
+    #[test]
+    fn peppol_common_r042_checks_all_three_contexts_and_is_fatal() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0184\">DK1234567</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0184\">1234567</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0184\">DK12345678X</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042"))
+                .count(),
+            3,
+            "EndpointID, PartyIdentification/ID, and CompanyID must all be checked"
+        );
+        assert_eq!(
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042"))
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn peppol_common_r042_checks_credit_note_and_ignores_other_schemes() {
+        let mut invalid = peppol_credit_note();
+        let seller_close = invalid.find("</cac:Party>").expect("seller Party exists");
+        invalid.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0184\">DK1234567</cbc:EndpointID>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(
+            report.errors().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
+            "{report:?}"
+        );
+
+        let mut unrelated_scheme = peppol_invoice();
+        let seller_close = unrelated_scheme.find("</cac:Party>").expect("seller Party exists");
+        unrelated_scheme.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0185\">DK1234567</cbc:EndpointID>",
+        );
+        let report = validate_detailed(&unrelated_scheme).unwrap();
+        assert!(
+            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
+            "{report:?}"
+        );
+
+        let mut unrelated_context = peppol_invoice();
+        let seller_close = unrelated_context.find("</cac:Party>").expect("seller Party exists");
+        unrelated_context.insert_str(
+            seller_close,
+            "<cbc:ID schemeID=\"0184\">DK1234567</cbc:ID>",
+        );
+        let report = validate_detailed(&unrelated_context).unwrap();
+        assert!(
+            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r042_accepts_both_formats_in_all_identifier_contexts() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0184\">DK12345678</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0184\">12345678</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0184\">DK87654321</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
+            "{report:?}"
+        );
     }
 
     #[test]
