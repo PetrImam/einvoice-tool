@@ -3561,7 +3561,7 @@ mod tests {
 
         let missing_vat_id = xml.replace(
             "<cbc:CompanyID>FR932874294</cbc:CompanyID>",
-            "<cbc:CompanyID/>",
+            "",
         );
         let errors = validate(&missing_vat_id).unwrap();
         assert!(
