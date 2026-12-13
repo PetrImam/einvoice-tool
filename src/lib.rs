@@ -649,6 +649,99 @@ fn validate_peppol_greek_supplier_rules(
                 );
             }
         }
+
+    // GR-R-004-1 and GR-R-004-2 apply only when the seller's postal
+    // country is exactly GR (in addition to the Greek sender variable).
+    if party_postal_country(supplier).as_deref() == Some("GR") {
+        let mark_references: Vec<Node> = root
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "AdditionalDocumentReference"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+                    && child(*node, "DocumentDescription")
+                        .map(xml_node_string_value)
+                        .as_deref()
+                        == Some("##M.AR.K##")
+            })
+            .collect();
+
+        if mark_references.len() != 1 {
+            errors.push(
+                "GR-R-004-1: для греческого поставщика требуется ровно одна ссылка MARK (##M.AR.K##)"
+                    .to_string(),
+            );
+        }
+
+        // The published XPath regex is intentionally not end-anchored:
+        // any ID beginning with an ASCII digit 1–9 passes this pattern.
+        for reference in mark_references {
+            if let Some(identifier) = child(reference, "ID") {
+                let value = xml_node_string_value(identifier);
+                if !value
+                    .as_bytes()
+                    .first()
+                    .is_some_and(|byte| (b'1'..=b'9').contains(byte))
+                {
+                    errors.push(
+                        "GR-R-004-2: MARK ID должен начинаться с положительной цифры"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
+    // GR-R-005: buyer PartyName/Name uses raw string-length, not normalize-space.
+    if let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
+        let buyer_name = find_path(customer, &["PartyName", "Name"])
+            .map(xml_node_string_value)
+            .unwrap_or_default();
+        if buyer_name.is_empty() {
+            errors.push(
+                "GR-R-005: для греческого поставщика требуется PartyName/Name покупателя"
+                    .to_string(),
+            );
+        }
+
+        // GR-R-006 applies only when both country variables resolve to Greece.
+        let customer_country = customer_country(customer).unwrap_or_default();
+        if matches!(customer_country.as_str(), "GR" | "EL") {
+            let vat_company_ids: Vec<Node> = customer
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "PartyTaxScheme"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                        && child(*node, "TaxScheme")
+                            .and_then(|scheme| child(scheme, "ID"))
+                            .map(xml_node_string_value)
+                            .map(|value| normalize_xml_space(&value))
+                            .as_deref()
+                            == Some("VAT")
+                })
+                .flat_map(|party_tax_scheme| {
+                    party_tax_scheme.children().filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "CompanyID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                })
+                .collect();
+
+            let valid_buyer_vat = vat_company_ids.len() == 1
+                && {
+                    let value = xml_node_string_value(vat_company_ids[0]);
+                    value.starts_with("EL") && is_valid_greek_tin(&value[2..])
+                };
+            if !valid_buyer_vat {
+                errors.push(
+                    "GR-R-006: для греческого покупателя требуется ровно один действительный VAT CompanyID с префиксом EL"
+                        .to_string(),
+                );
+            }
+        }
+    }
     }
 }
 
