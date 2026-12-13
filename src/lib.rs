@@ -35,23 +35,36 @@ pub struct ValidationReport {
 impl ValidationReport {
     /// Returns true when no blocking errors were reported.
     pub fn is_valid(&self) -> bool {
-        !self.issues.iter().any(|issue| issue.severity == ValidationSeverity::Error)
+        !self
+            .issues
+            .iter()
+            .any(|issue| issue.severity == ValidationSeverity::Error)
     }
 
     pub fn error_count(&self) -> usize {
-        self.issues.iter().filter(|issue| issue.severity == ValidationSeverity::Error).count()
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == ValidationSeverity::Error)
+            .count()
     }
 
     pub fn warning_count(&self) -> usize {
-        self.issues.iter().filter(|issue| issue.severity == ValidationSeverity::Warning).count()
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == ValidationSeverity::Warning)
+            .count()
     }
 
     pub fn errors(&self) -> impl Iterator<Item = &ValidationIssue> {
-        self.issues.iter().filter(|issue| issue.severity == ValidationSeverity::Error)
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == ValidationSeverity::Error)
     }
 
     pub fn warnings(&self) -> impl Iterator<Item = &ValidationIssue> {
-        self.issues.iter().filter(|issue| issue.severity == ValidationSeverity::Warning)
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == ValidationSeverity::Warning)
     }
 }
 
@@ -1977,7 +1990,6 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     Ok(errors)
 }
 
-
 fn extract_rule_code(message: &str) -> Option<String> {
     let candidate = message.split(':').next()?.trim();
     if candidate.starts_with("BR-") || candidate.starts_with("PEPPOL-") {
@@ -1998,8 +2010,8 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
     let profile_id = optional_text(root, &["ProfileID"]);
     let profile = detect_profile(customization_id.as_deref(), profile_id.as_deref());
 
-    let is_invoice = root.tag_name().name() == "Invoice"
-        && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
     if !is_invoice {
         return warnings;
     }
@@ -2098,8 +2110,8 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
 /// findings as strings. Use this API when callers need severity and rule IDs.
 pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
     let errors = validate(text)?;
-    let document = Document::parse(text)
-        .map_err(|error| format!("Это не корректный XML: {error}"))?;
+    let document =
+        Document::parse(text).map_err(|error| format!("Это не корректный XML: {error}"))?;
     let root = document.root_element();
 
     let mut issues: Vec<ValidationIssue> = errors
@@ -2129,7 +2141,9 @@ pub fn validate_js(text: &str) -> String {
                         ValidationSeverity::Error => "ОШИБКА",
                         ValidationSeverity::Warning => "ПРЕДУПРЕЖДЕНИЕ",
                     };
-                    let code = issue.code.as_deref()
+                    let code = issue
+                        .code
+                        .as_deref()
                         .map(|code| format!("[{code}] "))
                         .unwrap_or_default();
                     format!("{severity}: {code}{}", issue.message)
@@ -2194,7 +2208,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn detailed_report_keeps_legacy_errors_and_adds_br_de_26_warning() {
         let xml = VALID.replace(
@@ -2227,7 +2240,9 @@ mod tests {
             );
         let report = validate_detailed(&xml).unwrap();
         assert!(
-            !report.warnings().any(|warning| warning.code.as_deref() == Some("BR-DE-26"))
+            !report
+                .warnings()
+                .any(|warning| warning.code.as_deref() == Some("BR-DE-26"))
         );
     }
 
@@ -3664,7 +3679,6 @@ mod kosit_official_fixtures_tests {
         assert_official_fixture_is_accepted("01.01a-INVOICE_ubl.xml", STANDARD_01_01);
     }
 
-
     #[test]
     fn detailed_report_emits_br_dex_02_as_warning_for_subline_mismatch() {
         let xml = EXTENSION_04_01.replace(
@@ -3679,7 +3693,11 @@ mod kosit_official_fixtures_tests {
             .filter(|warning| warning.code.as_deref() == Some("BR-DEX-02"))
             .collect();
         assert!(!warnings.is_empty(), "expected BR-DEX-02 warning");
-        assert!(warnings.iter().all(|warning| warning.severity == ValidationSeverity::Warning));
+        assert!(
+            warnings
+                .iter()
+                .all(|warning| warning.severity == ValidationSeverity::Warning)
+        );
     }
 
     #[test]
