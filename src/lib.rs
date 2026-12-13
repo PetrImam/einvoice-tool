@@ -10221,12 +10221,8 @@ mod peppol_danish_rules_tests {
             assert!(!has_error(&report, "DK-R-010"), "{payment_id}");
         }
 
-        let non_numeric_eight_character_account = with_payment_code_id_and_account(
-            danish_peppol_invoice(),
-            "93",
-            "73#",
-            "ABCDEFGH",
-        );
+        let non_numeric_eight_character_account =
+            with_payment_code_id_and_account(danish_peppol_invoice(), "93", "73#", "ABCDEFGH");
         let report = validate_detailed(&non_numeric_eight_character_account).unwrap();
         assert!(!has_error(&report, "DK-R-010"));
 
