@@ -138,6 +138,7 @@ conformance.
   types, profiles, rule groups, warnings, security limits, and known gaps.
 - [Usage guide](docs/usage.md): CLI exit codes and Rust library examples.
 - [Changelog](CHANGELOG.md): project changes and known limitations.
+- [Release checklist](docs/release-checklist.md): gates that must pass before 1.0.0.
 
 ## Development
 
