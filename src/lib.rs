@@ -2702,6 +2702,227 @@ mod tests {
     }
 
     #[test]
+    fn peppol_r040_validates_document_and_line_allowance_calculations() {
+        let document_allowance = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:MultiplierFactorNumeric>10</cbc:MultiplierFactorNumeric>",
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cbc:BaseAmount currencyID=\"EUR\">100.00</cbc:BaseAmount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+            "</cac:AllowanceCharge>"
+        );
+        let valid_document = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:TaxTotal>",
+            &format!("{document_allowance}<cac:TaxTotal>"),
+        );
+        assert!(
+            !validate(&valid_document)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R040"))
+        );
+        let invalid_document = valid_document.replace(
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cbc:Amount currencyID=\"EUR\">9.00</cbc:Amount>",
+        );
+        assert!(
+            validate(&invalid_document)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R040"))
+        );
+
+        let line_allowance = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:MultiplierFactorNumeric>10</cbc:MultiplierFactorNumeric>",
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cbc:BaseAmount currencyID=\"EUR\">100.00</cbc:BaseAmount>",
+            "</cac:AllowanceCharge>"
+        );
+        let valid_line = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</cac:InvoiceLine>",
+            &format!("{line_allowance}</cac:InvoiceLine>"),
+        );
+        assert!(
+            !validate(&valid_line)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R040"))
+        );
+        let invalid_line = valid_line.replace(
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cbc:Amount currencyID=\"EUR\">9.00</cbc:Amount>",
+        );
+        assert!(
+            validate(&invalid_line)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R040"))
+        );
+    }
+
+    #[test]
+    fn peppol_r040_applies_to_credit_note_document_allowances() {
+        let allowance = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator>",
+            "<cbc:MultiplierFactorNumeric>5</cbc:MultiplierFactorNumeric>",
+            "<cbc:Amount currencyID=\"EUR\">5.00</cbc:Amount>",
+            "<cbc:BaseAmount currencyID=\"EUR\">100.00</cbc:BaseAmount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>7</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+            "</cac:AllowanceCharge>"
+        );
+        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE).replace(
+            "<cac:TaxTotal>",
+            &format!("{allowance}<cac:TaxTotal>"),
+        );
+        assert!(
+            !validate(&xml)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R040"))
+        );
+        let invalid = xml.replace(
+            "<cbc:Amount currencyID=\"EUR\">5.00</cbc:Amount>",
+            "<cbc:Amount currencyID=\"EUR\">4.00</cbc:Amount>",
+        );
+        assert!(
+            validate(&invalid)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R040"))
+        );
+    }
+
+    #[test]
+    fn peppol_r041_and_r042_require_percentage_and_base_amount() {
+        let percentage_without_base = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:MultiplierFactorNumeric>10</cbc:MultiplierFactorNumeric>",
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+            "</cac:AllowanceCharge>"
+        );
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:TaxTotal>",
+            &format!("{percentage_without_base}<cac:TaxTotal>"),
+        );
+        assert!(
+            validate(&xml)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R041"))
+        );
+
+        let base_without_percentage = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cbc:BaseAmount currencyID=\"EUR\">100.00</cbc:BaseAmount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+            "</cac:AllowanceCharge>"
+        );
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:TaxTotal>",
+            &format!("{base_without_percentage}<cac:TaxTotal>"),
+        );
+        assert!(
+            validate(&xml)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R042"))
+        );
+
+        let credit_note = as_peppol_credit_note(&VALID_CREDIT_NOTE).replace(
+            "<cac:TaxTotal>",
+            &format!("{percentage_without_base}<cac:TaxTotal>"),
+        );
+        assert!(
+            validate(&credit_note)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R041"))
+        );
+    }
+
+    #[test]
+    fn peppol_r043_requires_boolean_charge_indicator_on_document_level() {
+        let allowance = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>yes</cbc:ChargeIndicator>",
+            "<cbc:Amount currencyID=\"EUR\">1.00</cbc:Amount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+            "</cac:AllowanceCharge>"
+        );
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:TaxTotal>",
+            &format!("{allowance}<cac:TaxTotal>"),
+        );
+        assert!(
+            validate(&xml)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R043"))
+        );
+    }
+
+    #[test]
+    fn peppol_r044_and_r046_validate_price_level_discount() {
+        let valid_discount = concat!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:Amount currencyID=\"EUR\">10.00</cbc:Amount>",
+            "<cbc:BaseAmount currencyID=\"EUR\">110.00</cbc:BaseAmount>",
+            "</cac:AllowanceCharge>"
+        );
+        let valid_invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</cac:Price>",
+            &format!("{valid_discount}</cac:Price>"),
+        );
+        let valid_errors = validate(&valid_invoice).unwrap();
+        assert!(
+            !valid_errors.iter().any(|error| {
+                error.contains("PEPPOL-EN16931-R044") || error.contains("PEPPOL-EN16931-R046")
+            }),
+            "correct price discount should satisfy R044/R046: {valid_errors:?}"
+        );
+
+        let charge_on_price = valid_invoice.replace(
+            "<cbc:ChargeIndicator>false</cbc:ChargeIndicator>",
+            "<cbc:ChargeIndicator>true</cbc:ChargeIndicator>",
+        );
+        assert!(
+            validate(&charge_on_price)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R044"))
+        );
+
+        let wrong_net_price = valid_invoice.replace(
+            "<cbc:BaseAmount currencyID=\"EUR\">110.00</cbc:BaseAmount>",
+            "<cbc:BaseAmount currencyID=\"EUR\">120.00</cbc:BaseAmount>",
+        );
+        assert!(
+            validate(&wrong_net_price)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R046"))
+        );
+
+        let valid_credit_note = as_peppol_credit_note(&VALID_CREDIT_NOTE).replace(
+            "</cac:Price>",
+            &format!("{valid_discount}</cac:Price>"),
+        );
+        assert!(
+            !validate(&valid_credit_note)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R044") || error.contains("PEPPOL-EN16931-R046"))
+        );
+    }
+
+    #[test]
     fn peppol_r007_rejects_unapproved_invoice_business_process() {
         let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
             "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
