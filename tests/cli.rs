@@ -1,0 +1,94 @@
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_FILE_ID: AtomicU64 = AtomicU64::new(0);
+
+fn write_temp_xml(contents: &str) -> PathBuf {
+    let id = NEXT_FILE_ID.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "einvoice-tool-cli-{}-{id}.xml",
+        std::process::id()
+    ));
+    fs::write(&path, contents).expect("temporary XML fixture should be written");
+    path
+}
+
+fn run_cli(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_einvoice-tool"))
+        .args(args)
+        .output()
+        .expect("CLI binary should start")
+}
+
+#[test]
+fn cli_returns_zero_for_valid_invoice() {
+    let xml = include_str!("../test.xml");
+    let path = write_temp_xml(xml);
+    let output = run_cli(&[path.to_str().unwrap()]);
+    let _ = fs::remove_file(path);
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("OK:"));
+}
+
+#[test]
+fn cli_returns_zero_for_warning_only_document() {
+    let xml = include_str!("../test.xml").replace(
+        "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+        "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
+    );
+    let path = write_temp_xml(&xml);
+    let output = run_cli(&[path.to_str().unwrap()]);
+    let _ = fs::remove_file(path);
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(0), "{stdout}");
+    assert!(stdout.contains("ПРЕДУПРЕЖДЕНИЕ: [BR-DE-26]"));
+    assert!(stdout.contains("Ошибок: 0; предупреждений: 1"));
+}
+
+#[test]
+fn cli_returns_one_for_blocking_validation_errors() {
+    let xml = include_str!("../test.xml").replace(
+        "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+        "",
+    );
+    let path = write_temp_xml(&xml);
+    let output = run_cli(&[path.to_str().unwrap()]);
+    let _ = fs::remove_file(path);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("ОШИБКА:"));
+}
+
+#[test]
+fn cli_returns_two_for_malformed_xml() {
+    let path = write_temp_xml("<Invoice");
+    let output = run_cli(&[path.to_str().unwrap()]);
+    let _ = fs::remove_file(path);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("не корректный XML"));
+}
+
+#[test]
+fn cli_returns_two_for_missing_file() {
+    let path = std::env::temp_dir().join(format!(
+        "einvoice-tool-cli-missing-{}.xml",
+        std::process::id()
+    ));
+    let _ = fs::remove_file(&path);
+    let output = run_cli(&[path.to_str().unwrap()]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Не удалось прочитать файл"));
+}
+
+#[test]
+fn cli_returns_two_when_no_input_path_is_given() {
+    let output = run_cli(&[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Использование:"));
+}
