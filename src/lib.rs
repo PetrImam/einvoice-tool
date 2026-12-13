@@ -819,6 +819,93 @@ fn validate_peppol_greek_supplier_rules(
     }
 }
 
+fn validate_peppol_icelandic_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    if supplier_country(root, supplier).as_deref() != Some("IS") {
+        return;
+    }
+
+    // IS-R-002: any seller legal CompanyID with schemeID 0196 satisfies
+    // the published existence + attribute assertion.
+    let seller_has_kennitala = find_path(supplier, &["PartyLegalEntity"])
+        .is_some_and(|legal_entity| {
+            legal_entity.children().any(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "CompanyID"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+                    && node.attribute("schemeID") == Some("0196")
+            })
+        });
+    if !seller_has_kennitala {
+        errors.push(
+            "IS-R-002: seljanda þarf að fylgja íslensk kennitala með schemeID=0196"
+                .to_string(),
+        );
+    }
+
+    // IS-R-003 checks element existence, not non-empty text.
+    let seller_address = find_path(supplier, &["PostalAddress"]);
+    if !seller_address.is_some_and(|address| {
+        child(address, "StreetName").is_some() && child(address, "PostalZone").is_some()
+    }) {
+        errors.push(
+            "IS-R-003: heimilisfang íslensks seljanda þarf StreetName og PostalZone"
+                .to_string(),
+        );
+    }
+
+    if let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
+        if customer_country(customer).as_deref() == Some("IS") {
+            let buyer_has_kennitala = find_path(customer, &["PartyLegalEntity"])
+                .is_some_and(|legal_entity| {
+                    legal_entity.children().any(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "CompanyID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                            && node.attribute("schemeID") == Some("0196")
+                    })
+                });
+            if !buyer_has_kennitala {
+                errors.push(
+                    "IS-R-004: við íslenskan kaupanda þarf að fylgja kennitala með schemeID=0196"
+                        .to_string(),
+                );
+            }
+
+            let buyer_address = find_path(customer, &["PostalAddress"]);
+            if !buyer_address.is_some_and(|address| {
+                child(address, "StreetName").is_some() && child(address, "PostalZone").is_some()
+            }) {
+                errors.push(
+                    "IS-R-005: heimilisfang íslensks kaupanda þarf StreetName og PostalZone"
+                        .to_string(),
+                );
+            }
+        }
+    }
+}
+
 fn validate_peppol_greek_invoice_id_rules(
     root: Node,
     profile: &ProfileDetection,
@@ -4394,6 +4481,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_danish_rules(root, &profile, &mut errors);
     validate_peppol_greek_invoice_id_rules(root, &profile, &mut errors);
     validate_peppol_greek_supplier_rules(root, &profile, &mut errors);
+    validate_peppol_icelandic_rules(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
@@ -4831,6 +4919,11 @@ fn extract_rule_code(message: &str) -> Option<String> {
         && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
     {
         Some(candidate.to_string())
+    } else if candidate.starts_with("IS-R-")
+        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
+        && candidate.len() > 5
+    {
+        Some(candidate.to_string())
     } else if candidate.starts_with('R')
         && candidate.len() > 1
         && candidate[1..].bytes().all(|byte| byte.is_ascii_digit())
@@ -4919,6 +5012,27 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                 severity: ValidationSeverity::Warning,
                 code: Some("GR-S-008-1".to_string()),
                 message: "GR-S-008-1: греческому поставщику рекомендуется предоставить ровно одну ссылку ##INVOICE|URL##".to_string(),
+            });
+        }
+    }
+
+    // IS-R-001 is a non-blocking recommendation and depends only on
+    // the seller country variable, not on buyer presence.
+    if supplier_country(root, supplier).as_deref() == Some("IS") {
+        let type_code_name = if is_credit_note {
+            "CreditNoteTypeCode"
+        } else {
+            "InvoiceTypeCode"
+        };
+        let type_code = optional_text(root, &[type_code_name]).unwrap_or_default();
+        let normalized = normalize_xml_space(&type_code);
+        if !matches!(normalized.as_str(), "380" | "381") {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("IS-R-001".to_string()),
+                message: format!(
+                    "IS-R-001: fyrir íslenskan seljanda er mælt með reikningstegund 380 eða 381; núverandi gildi er {type_code:?}"
+                ),
             });
         }
     }
