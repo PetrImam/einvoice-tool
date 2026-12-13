@@ -5723,7 +5723,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
     // NO-R-002 is an official warning on the supplier Party context. The
     // XPath accepts the exact normalized CompanyID value under a TAX scheme.
     if supplier_country(root, supplier).as_deref() == Some("NO") {
-        let has_fore taksregisteret = supplier.children().any(|tax_scheme| {
+        let has_foretaksregisteret = supplier.children().any(|tax_scheme| {
             tax_scheme.is_element()
                 && tax_scheme.tag_name().name() == "PartyTaxScheme"
                 && tax_scheme.tag_name().namespace() == Some(CAC_NS)
@@ -5739,7 +5739,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                     .as_deref()
                     == Some("Foretaksregisteret")
         });
-        if !has_fore taksregisteret {
+        if !has_foretaksregisteret {
             warnings.push(ValidationIssue {
                 severity: ValidationSeverity::Warning,
                 code: Some("NO-R-002".to_string()),
