@@ -3751,6 +3751,16 @@ mod tests {
             !errors.iter().any(|error| error.starts_with("BR-O-02:")),
             "category O passes when seller, buyer and tax representative VAT IDs are absent: {errors:?}"
         );
+        let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
+        let with_representative = without_vat_ids.replace(
+            "<cac:PaymentMeans>",
+            &format!("{representative}\n  <cac:PaymentMeans>"),
+        );
+        let errors = validate(&with_representative).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-O-02:")),
+            "tax representative VAT ID is also prohibited for category O: {errors:?}"
+        );
     }
 
     #[test]
@@ -3773,6 +3783,30 @@ mod tests {
         assert!(
             errors.iter().any(|error| error.starts_with("BR-IC-04:")),
             "intra-community document charge requires seller and buyer VAT IDs: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_standard_category_accepts_non_vat_seller_tax_registration_id() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            "<cac:TaxScheme><cbc:ID>LOCAL</cbc:ID></cac:TaxScheme>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("BR-S-02:")),
+            "a seller tax registration identifier is an allowed alternative to VAT ID: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_conditional_vat_identifiers_also_apply_to_credit_notes() {
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>K</cbc:ID>");
+        let errors = validate(&xml).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("BR-IC-02:")),
+            "CreditNote intra-community supply requires seller and buyer VAT IDs: {errors:?}"
         );
     }
 
