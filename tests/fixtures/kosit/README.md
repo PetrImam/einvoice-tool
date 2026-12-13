@@ -65,3 +65,27 @@ this multi-payment scenario.
 The KoSIT reports are retained as a CI artifact for 14 days. The focused
 fixture corpus and this differential run do not establish full XRechnung
 conformance.
+
+
+## Derived negative regression fixtures (Stage 5.5)
+
+The pinned upstream KoSIT test-suite revision contains positive business and
+technical reference instances; its test overview does not publish a separate
+set of negative UBL invoices. The files in `negative/` are therefore **derived
+negative fixtures**, not upstream KoSIT test cases.
+
+Each file is based on the upstream positive
+`standard/01.01a-INVOICE_ubl.xml` at revision
+`1ce1dafffd035e5ce59a7ab0d3bf44ac14af16c9` and contains one controlled
+mutation:
+
+- `negative-01-missing-buyer-reference.xml`: removes BT-10 (BR-DE-15).
+- `negative-02-missing-payment-means.xml`: removes BG-16 / BT-81 (BR-DE-1).
+- `negative-03-missing-seller-contact.xml`: removes seller BG-6 (BR-DE-2),
+  including its contact point, telephone, and email.
+
+The upstream source and Apache-2.0 license attribution above apply to the
+source document; the mutations are maintained by this project for regression
+testing. These tests assert that the current validator reports the targeted
+implemented rule. They do not imply that every KoSIT rule or every invalid
+invoice is detected.
