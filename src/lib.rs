@@ -2892,6 +2892,107 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     Ok(validate_document(document.root_element()))
 }
 
+fn validate_peppol_german_domestic_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
+        return;
+    };
+
+    // DE-R-001..DE-R-009 use the official supplierCountryIsDE and
+    // customerCountryIsDE variables. In the November 2026 UBL Schematron
+    // both variables are derived from the respective postal-address country
+    // code (uppercase + normalize-space), not VAT identifier prefixes.
+    let german_domestic = party_postal_country(supplier).as_deref() == Some("DE")
+        && party_postal_country(customer).as_deref() == Some("DE");
+    if !german_domestic {
+        return;
+    }
+
+    // DE-R-001: the document must contain the PaymentMeans group.
+    if !root.children().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PaymentMeans"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        errors.push("DE-R-001: для внутреннего немецкого документа требуется PaymentMeans (BG-16)".to_string());
+    }
+
+    // DE-R-002: the seller contact group itself is mandatory.
+    let supplier_contact = find_path(supplier, &["Contact"]);
+    let Some(supplier_contact) = supplier_contact else {
+        errors.push("DE-R-002: для внутреннего немецкого документа требуется контакт продавца (BG-6)".to_string());
+        return validate_peppol_german_party_address_rules(root, supplier, customer, errors);
+    };
+
+    // DE-R-005..DE-R-007 apply only when the Contact context exists.
+    for (element, code, label) in [
+        ("Name", "DE-R-005", "имя контактного лица продавца (BT-41)"),
+        ("Telephone", "DE-R-006", "телефон контактного лица продавца (BT-42)"),
+        ("ElectronicMail", "DE-R-007", "электронная почта контактного лица продавца (BT-43)"),
+    ] {
+        if !has_text(supplier_contact, &[element]) {
+            errors.push(format!("{code}: требуется {label}"));
+        }
+    }
+
+    validate_peppol_german_party_address_rules(root, supplier, customer, errors);
+}
+
+fn validate_peppol_german_party_address_rules(
+    root: Node,
+    supplier: Node,
+    customer: Node,
+    errors: &mut Vec<String>,
+) {
+    // DE-R-003/004 and DE-R-008/009 are evaluated in the context of an
+    // existing PostalAddress element. Missing addresses are handled by the
+    // general Peppol postal-address cardinality rules.
+    if let Some(address) = child(supplier, "PostalAddress") {
+        for (element, code, label) in [
+            ("CityName", "DE-R-003", "город продавца (BT-37)"),
+            ("PostalZone", "DE-R-004", "почтовый индекс продавца (BT-38)"),
+        ] {
+            if !has_text(address, &[element]) {
+                errors.push(format!("{code}: требуется {label}"));
+            }
+        }
+    }
+
+    if let Some(address) = child(customer, "PostalAddress") {
+        for (element, code, label) in [
+            ("CityName", "DE-R-008", "город покупателя (BT-52)"),
+            ("PostalZone", "DE-R-009", "почтовый индекс покупателя (BT-53)"),
+        ] {
+            if !has_text(address, &[element]) {
+                errors.push(format!("{code}: требуется {label}"));
+            }
+        }
+    }
+
+    let _ = root;
+}
+
 fn validate_document(root: Node) -> Vec<String> {
     let is_invoice =
         root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
@@ -3018,6 +3119,7 @@ fn validate_document(root: Node) -> Vec<String> {
         validate_invoice_type_code(root, &profile, &mut errors);
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
+    validate_peppol_german_domestic_rules(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
@@ -3434,7 +3536,12 @@ fn validate_document(root: Node) -> Vec<String> {
 }
 fn extract_rule_code(message: &str) -> Option<String> {
     let candidate = message.split(':').next()?.trim();
-    if candidate.starts_with("BR-") || candidate.starts_with("PEPPOL-") {
+    if candidate.starts_with("BR-")
+        || candidate.starts_with("PEPPOL-")
+        || (candidate.starts_with("DE-R-")
+            && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
+            && candidate.len() > 5)
+    {
         Some(candidate.to_string())
     } else if candidate.starts_with('R')
         && candidate.len() > 1
@@ -3773,6 +3880,101 @@ mod tests {
             "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
             "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
         )
+    }
+
+    #[test]
+    fn peppol_de_r_001_to_r_009_reject_missing_german_domestic_invoice_fields() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cac:PaymentMeans>", "<cac:RemovedPaymentMeans>")
+            .replace("</cac:PaymentMeans>", "</cac:RemovedPaymentMeans>")
+            .replace("<cbc:CityName>Berlin</cbc:CityName>", "<cbc:CityName> </cbc:CityName>")
+            .replace("<cbc:PostalZone>10115</cbc:PostalZone>", "<cbc:PostalZone/>")
+            .replace("<cbc:Name>Accounts</cbc:Name>", "<cbc:Name> </cbc:Name>")
+            .replace("<cbc:Telephone>+49 30 123456</cbc:Telephone>", "<cbc:Telephone/>")
+            .replace("<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>", "<cbc:ElectronicMail> </cbc:ElectronicMail>")
+            .replace("<cbc:CityName>Hamburg</cbc:CityName>", "<cbc:CityName/>")
+            .replace("<cbc:PostalZone>20095</cbc:PostalZone>", "<cbc:PostalZone> </cbc:PostalZone>");
+        let errors = validate(&xml).unwrap();
+        for code in [
+            "DE-R-001", "DE-R-003", "DE-R-004", "DE-R-005", "DE-R-006",
+            "DE-R-007", "DE-R-008", "DE-R-009",
+        ] {
+            assert!(
+                errors.iter().any(|error| error.starts_with(&format!("{code}:"))),
+                "expected {code} for German domestic invoice: {errors:?}"
+            );
+        }
+
+        let missing_contact = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("<cac:Contact>", "<cac:RemovedContact>")
+            .replace("</cac:Contact>", "</cac:RemovedContact>");
+        let errors = validate(&missing_contact).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-002:")),
+            "DE-R-002 must report a missing seller Contact group: {errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|error| {
+                ["DE-R-005:", "DE-R-006:", "DE-R-007:"]
+                    .iter()
+                    .any(|code| error.starts_with(code))
+            }),
+            "DE-R-005..007 contexts do not exist when Contact is absent: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_001_to_r_009_apply_to_german_domestic_credit_notes() {
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("<cbc:CityName>[Seller city]</cbc:CityName>", "<cbc:CityName/>")
+            .replace("<cbc:PostalZone>12345</cbc:PostalZone>", "<cbc:PostalZone/>")
+            .replace("<cbc:Name>nicht vorhanden</cbc:Name>", "<cbc:Name/>")
+            .replace("<cbc:Telephone>+49 1234-5678</cbc:Telephone>", "<cbc:Telephone/>")
+            .replace("<cbc:ElectronicMail>seller@email.de</cbc:ElectronicMail>", "<cbc:ElectronicMail/>")
+            .replace("<cac:PaymentMeans>", "<cac:RemovedPaymentMeans>")
+            .replace("</cac:PaymentMeans>", "</cac:RemovedPaymentMeans>");
+        let errors = validate(&xml).unwrap();
+        for code in [
+            "DE-R-001", "DE-R-003", "DE-R-004", "DE-R-005", "DE-R-006",
+            "DE-R-007", "DE-R-008", "DE-R-009",
+        ] {
+            assert!(
+                errors.iter().any(|error| error.starts_with(&format!("{code}:"))),
+                "expected {code} for German domestic credit note: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_de_r_001_to_r_009_use_postal_countries_and_ignore_other_profiles() {
+        let non_german = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+            );
+        let errors = validate(&non_german).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-")),
+            "non-German postal countries must not trigger DE rules: {errors:?}"
+        );
+
+        // A German VAT prefix alone does not activate the rules when the
+        // seller and buyer postal countries are not both DE.
+        let vat_prefix_only = peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "FR", "FR");
+        let errors = validate(&vat_prefix_only).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-")),
+            "DE VAT prefixes must not replace the postal-country context: {errors:?}"
+        );
+
+        let xrechnung = VALID
+            .replace("<cbc:CityName>Berlin</cbc:CityName>", "<cbc:CityName/>")
+            .replace("<cbc:PostalZone>10115</cbc:PostalZone>", "<cbc:PostalZone/>");
+        let errors = validate(&xrechnung).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-")),
+            "national Peppol rules must not run for XRechnung: {errors:?}"
+        );
     }
 
     #[test]
