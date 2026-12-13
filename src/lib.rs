@@ -633,9 +633,7 @@ fn validate_peppol_greek_invoice_id_rules(
     let matches_supplier_or_tax_representative = supplier_vat_ids
         .iter()
         .chain(tax_representative_vat_ids.iter())
-        .any(|company_id| {
-            company_id.chars().skip(2).take(9).collect::<String>() == first_segment
-        });
+        .any(|company_id| company_id.chars().skip(2).take(9).collect::<String>() == first_segment);
 
     if normalized_first.chars().count() != 9
         || !is_valid_greek_tin(first_segment)
@@ -660,9 +658,8 @@ fn validate_peppol_greek_invoice_id_rules(
 
     let third_segment = segments.get(2).copied().unwrap_or("");
     if !is_xpath_nonnegative_integer(third_segment) {
-        errors.push(
-            "GR-R-001-4: третий сегмент должен быть целым числом не меньше нуля".to_string(),
-        );
+        errors
+            .push("GR-R-001-4: третий сегмент должен быть целым числом не меньше нуля".to_string());
     }
 
     if segments.get(4).is_none_or(|segment| segment.is_empty()) {
@@ -10877,7 +10874,10 @@ mod peppol_greek_invoice_id_rule_tests {
                 "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
                 "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
             )
-            .replace("<cbc:ID>123456XX</cbc:ID>", &format!("<cbc:ID>{GREEK_CREDIT_NOTE_ID}</cbc:ID>"))
+            .replace(
+                "<cbc:ID>123456XX</cbc:ID>",
+                &format!("<cbc:ID>{GREEK_CREDIT_NOTE_ID}</cbc:ID>"),
+            )
             .replace(
                 "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
                 "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
@@ -10915,11 +10915,10 @@ mod peppol_greek_invoice_id_rule_tests {
         let invalid = validate_detailed(&invalid_id).unwrap();
         assert!(has_error(&invalid, "GR-R-001-1"));
 
-        let non_greek = VALID_INVOICE
-            .replace(
-                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
-                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
-            );
+        let non_greek = VALID_INVOICE.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        );
         let non_greek = with_root_invoice_id(non_greek, "one|two|three");
         let report = validate_detailed(&non_greek).unwrap();
         for code in [
@@ -10939,18 +10938,14 @@ mod peppol_greek_invoice_id_rule_tests {
         let valid = validate_detailed(&greek_peppol_invoice()).unwrap();
         assert!(!has_error(&valid, "GR-R-001-2"));
 
-        let mismatch = with_root_invoice_id(
-            greek_peppol_invoice(),
-            "000000000|10/12/2026|1|4|A|B",
-        );
+        let mismatch = with_root_invoice_id(greek_peppol_invoice(), "000000000|10/12/2026|1|4|A|B");
         let report = validate_detailed(&mismatch).unwrap();
         assert!(has_error(&report, "GR-R-001-2"));
 
-        let invalid_checksum = greek_peppol_invoice()
-            .replace(
-                "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
-                "<cbc:CompanyID>EL123456784</cbc:CompanyID>",
-            );
+        let invalid_checksum = greek_peppol_invoice().replace(
+            "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            "<cbc:CompanyID>EL123456784</cbc:CompanyID>",
+        );
         let invalid_checksum =
             with_root_invoice_id(invalid_checksum, "123456784|10/12/2026|1|4|A|B");
         let report = validate_detailed(&invalid_checksum).unwrap();
@@ -10986,8 +10981,8 @@ mod peppol_greek_invoice_id_rule_tests {
     fn greek_invoice_id_third_segment_must_be_a_nonnegative_integer() {
         for value in ["0", "1", "42", "+001", "-0"] {
             let id = format!("123456783|10/12/2026|{value}|4|A|B");
-            let report = validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), &id))
-                .unwrap();
+            let report =
+                validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), &id)).unwrap();
             assert!(!has_error(&report, "GR-R-001-4"), "{value}");
         }
 
@@ -11001,12 +10996,9 @@ mod peppol_greek_invoice_id_rule_tests {
 
     #[test]
     fn greek_invoice_id_fifth_and_sixth_segments_must_be_nonempty_without_trimming() {
-        for id in [
-            "123456783|10/12/2026|1|4||B",
-            "123456783|10/12/2026|1|4|A|",
-        ] {
-            let report = validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), id))
-                .unwrap();
+        for id in ["123456783|10/12/2026|1|4||B", "123456783|10/12/2026|1|4|A|"] {
+            let report =
+                validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), id)).unwrap();
             assert!(has_error(
                 &report,
                 if id.ends_with("||B") {
@@ -11017,8 +11009,7 @@ mod peppol_greek_invoice_id_rule_tests {
             ));
         }
 
-        let whitespace_segments =
-            "123456783|10/12/2026|1|4| | ";
+        let whitespace_segments = "123456783|10/12/2026|1|4| | ";
         let report = validate_detailed(&with_root_invoice_id(
             greek_peppol_invoice(),
             whitespace_segments,
