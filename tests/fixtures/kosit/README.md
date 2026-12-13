@@ -136,3 +136,8 @@ The Rust validator enforces the BR-CL-01 CreditNote-specific list. The KoSIT
 differential workflow independently checks both the valid `396` example and
 the two invalid values. BR-DE-26 is a warning rule for code 384; it does not
 make 384 a valid CreditNoteTypeCode and does not override BR-CL-01.
+
+- `negative/negative-07-credit-note-duplicate-type-code.xml`: duplicates
+  BT-3. UBL CreditNote and Peppol R205 require exactly one
+  `CreditNoteTypeCode`; the Rust validator reports R205 and KoSIT must reject
+  the document.
