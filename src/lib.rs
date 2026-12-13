@@ -7868,14 +7868,22 @@ mod credit_note_tests {
     }
 
     #[test]
-    fn accepts_peppol_credit_note_with_purchase_order_reference_instead_of_buyer_reference() {
-        let xml = as_peppol_credit_note(&VALID_CREDIT_NOTE.replace(
-            "<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>",
-            "<cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
-        ));
+    fn accepts_peppol_credit_note_with_purchase_order_reference_outside_germany() {
+        // Generic Peppol R003 allows an OrderReference alternative. German
+        // domestic DE-R-015 intentionally requires BuyerReference specifically.
+        let non_german = VALID_CREDIT_NOTE
+            .replace(
+                "<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>",
+                "<cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+            );
+        let xml = as_peppol_credit_note(&non_german);
         assert!(
             validate(&xml).unwrap().is_empty(),
-            "Peppol R003 allows a purchase order reference instead of BT-10"
+            "outside German domestic context, Peppol R003 allows an OrderReference alternative"
         );
     }
 
