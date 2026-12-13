@@ -124,6 +124,8 @@ Peppol party tax identifier checks also include:
   with a prefix from the exact country-prefix set in the November 2026 rule;
   Greece may additionally use EL.
 
+- BR-O-11: a VAT breakdown using category O (not subject to VAT) cannot be combined with another VAT-category breakdown. Applied to Peppol UBL Invoice and CreditNote, and only to VAT TaxScheme breakdowns.
+
 These checks cover only the currently encoded subset of Peppol rules.
 
 Conditional VAT identifier rules from the November 2026 EN 16931 UBL rule set are
