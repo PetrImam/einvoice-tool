@@ -888,6 +888,95 @@ fn has_nl_company_identifier_scheme(company_id: Node) -> bool {
     has_allowed_scheme && has_value
 }
 
+fn is_valid_norwegian_organization_number(number: &str) -> bool {
+    if number.len() != 9 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+
+    // Brønnøysundregistrene MOD-11 weights, applied left-to-right
+    // to the first eight digits of the nine-digit organization number.
+    const WEIGHTS: [u32; 8] = [3, 2, 7, 6, 5, 4, 3, 2];
+    let weighted_sum: u32 = number
+        .bytes()
+        .take(8)
+        .zip(WEIGHTS)
+        .map(|(digit, weight)| u32::from(digit - b'0') * weight)
+        .sum();
+    let remainder = weighted_sum % 11;
+    let check_digit = 11 - remainder;
+
+    // A check digit of 10 is not representable; 11 maps to zero.
+    if check_digit == 10 {
+        return false;
+    }
+    let expected = if check_digit == 11 { 0 } else { check_digit };
+    u32::from(number.as_bytes()[8] - b'0') == expected
+}
+
+fn validate_peppol_norwegian_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    if supplier_country(root, supplier).as_deref() != Some("NO") {
+        return;
+    }
+
+    // NO-R-001's official XPath deliberately does not require a VAT ID to
+    // exist or require a non-NO VAT identifier to be rewritten. It validates
+    // VAT CompanyID values that actually start with the NO country prefix.
+    let norwegian_vat_ids: Vec<String> = supplier
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyTaxScheme"
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && child(*node, "TaxScheme")
+                    .and_then(|scheme| child(scheme, "ID"))
+                    .map(xml_node_string_value)
+                    .map(|value| normalize_xml_space(&value))
+                    .as_deref()
+                    == Some("VAT")
+        })
+        .filter_map(|tax_scheme| child(tax_scheme, "CompanyID"))
+        .map(xml_node_string_value)
+        .filter(|identifier| identifier.starts_with("NO"))
+        .collect();
+
+    if norwegian_vat_ids.iter().any(|identifier| {
+        let Some(number_and_suffix) = identifier.strip_prefix("NO") else {
+            return false;
+        };
+        let Some(number) = number_and_suffix.strip_suffix("MVA") else {
+            return true;
+        };
+        !is_valid_norwegian_organization_number(number)
+    }) {
+        errors.push(
+            "NO-R-001: VAT-nummer for norsk leverandør må ha format NO + gyldig ni-sifret organisasjonsnummer + MVA (MOD-11)"
+                .to_string(),
+        );
+    }
+}
+
 fn validate_peppol_netherlands_rules(
     root: Node,
     profile: &ProfileDetection,
@@ -5135,6 +5224,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_icelandic_rules(root, &profile, &mut errors);
     validate_peppol_italian_rules(root, &profile, &mut errors);
     validate_peppol_netherlands_rules(root, &profile, &mut errors);
+    validate_peppol_norwegian_rules(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
@@ -5592,6 +5682,11 @@ fn extract_rule_code(message: &str) -> Option<String> {
         && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
     {
         Some(candidate.to_string())
+    } else if candidate.starts_with("NO-R-")
+        && candidate.len() > 5
+        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
+    {
+        Some(candidate.to_string())
     } else if candidate.starts_with('R')
         && candidate.len() > 1
         && candidate[1..].bytes().all(|byte| byte.is_ascii_digit())
@@ -5624,6 +5719,34 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
     let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
         return warnings;
     };
+
+    // NO-R-002 is an official warning on the supplier Party context. The
+    // XPath accepts the exact normalized CompanyID value under a TAX scheme.
+    if supplier_country(root, supplier).as_deref() == Some("NO") {
+        let has_fore taksregisteret = supplier.children().any(|tax_scheme| {
+            tax_scheme.is_element()
+                && tax_scheme.tag_name().name() == "PartyTaxScheme"
+                && tax_scheme.tag_name().namespace() == Some(CAC_NS)
+                && child(tax_scheme, "TaxScheme")
+                    .and_then(|scheme| child(scheme, "ID"))
+                    .map(xml_node_string_value)
+                    .map(|value| normalize_xml_space(&value))
+                    .as_deref()
+                    == Some("TAX")
+                && child(tax_scheme, "CompanyID")
+                    .map(xml_node_string_value)
+                    .map(|value| normalize_xml_space(&value))
+                    .as_deref()
+                    == Some("Foretaksregisteret")
+        });
+        if !has_fore taksregisteret {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("NO-R-002".to_string()),
+                message: "NO-R-002: для норвежского поставщика рекомендуется указать Foretaksregisteret в PartyTaxScheme с TaxScheme/ID TAX".to_string(),
+            });
+        }
+    }
 
     // GR-S-008-1 is a non-blocking recommendation and does not depend on
     // the presence of a buyer party.
@@ -13856,5 +13979,132 @@ mod peppol_swedish_rule_tests {
             assert!(!has_warning(&report, "SE-R-011"), "{code}");
             assert!(!has_warning(&report, "SE-R-012"), "{code}");
         }
+    }
+}
+
+
+#[cfg(test)]
+mod peppol_norwegian_rule_tests {
+    use super::*;
+
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn norwegian_peppol_invoice() -> String {
+        VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>NO745707327MVA</cbc:CompanyID>",
+            )
+    }
+
+    fn norwegian_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>NO745707327MVA</cbc:CompanyID>",
+            )
+    }
+
+    fn has_error(report: &ValidationReport, code: &str) -> bool {
+        report.errors().any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    fn has_warning(report: &ValidationReport, code: &str) -> bool {
+        report.warnings().any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn no_r_001_validates_norwegian_vat_format_and_mod11() {
+        let valid = validate_detailed(&norwegian_peppol_invoice()).unwrap();
+        assert!(!has_error(&valid, "NO-R-001"), "{valid:?}");
+
+        for invalid_id in [
+            "NO745707328MVA",
+            "NO74570732MVA",
+            "NO745707327",
+            "NO745707327mva",
+            "NOABCDEFGHMVA",
+            "NO74570732XMVA",
+        ] {
+            let xml = norwegian_peppol_invoice().replace(
+                "NO745707327MVA",
+                invalid_id,
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_error(&report, "NO-R-001"), "{invalid_id}: {report:?}");
+        }
+    }
+
+    #[test]
+    fn no_r_001_is_applied_to_credit_notes_too() {
+        let invalid = norwegian_peppol_credit_note().replace(
+            "NO745707327MVA",
+            "NO745707328MVA",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_error(&report, "NO-R-001"), "{report:?}");
+    }
+
+    #[test]
+    fn no_r_001_does_not_require_a_vat_id_or_reject_non_no_ids_by_itself() {
+        let no_vat_group = norwegian_peppol_invoice()
+            .replace(
+                "<cac:PartyTaxScheme>\n        <cbc:CompanyID>NO745707327MVA</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>",
+                "",
+            )
+            .replace(
+                "<cac:PostalAddress>",
+                "<cac:PostalAddress><cac:Country><cbc:IdentificationCode>NO</cbc:IdentificationCode></cac:Country>",
+            );
+        let report = validate_detailed(&no_vat_group).unwrap();
+        assert!(!has_error(&report, "NO-R-001"), "{report:?}");
+    }
+
+    #[test]
+    fn no_r_002_is_a_non_blocking_warning_for_invoice_and_credit_note() {
+        for xml in [norwegian_peppol_invoice(), norwegian_peppol_credit_note()] {
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_warning(&report, "NO-R-002"), "{report:?}");
+            assert!(!has_error(&report, "NO-R-002"), "{report:?}");
+            assert!(report.is_valid(), "{report:?}");
+        }
+    }
+
+    #[test]
+    fn no_r_002_accepts_exact_normalized_tax_scheme_company_id() {
+        for xml in [
+            norwegian_peppol_invoice().replace(
+                "</cac:PartyTaxScheme>",
+                "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID> Foretaksregisteret </cbc:CompanyID><cac:TaxScheme><cbc:ID> TAX </cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+            ),
+            norwegian_peppol_credit_note().replace(
+                "</cac:PartyTaxScheme>",
+                "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>Foretaksregisteret</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+            ),
+        ] {
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_warning(&report, "NO-R-002"), "{report:?}");
+        }
+    }
+
+    #[test]
+    fn no_r_002_does_not_apply_to_non_norwegian_sellers() {
+        let xml = VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!has_warning(&report, "NO-R-002"), "{report:?}");
     }
 }
