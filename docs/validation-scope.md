@@ -103,6 +103,13 @@ notes nested inside other groups.
 - R110/R111 require supplied line-period start/end dates to remain within the
   corresponding document-level InvoicePeriod boundaries. Date comparisons
   are applied when both compared values are valid YYYY-MM-DD calendar dates.
+- R120 reconciles each InvoiceLine/CreditNoteLine LineExtensionAmount against
+  quantity × net price / price base quantity plus line charges minus line
+  allowances, using the official 0.02 tolerance. R121 requires a supplied
+  Price/BaseQuantity to be greater than zero. R130 requires a supplied
+  Price/BaseQuantity unitCode to match the corresponding line quantity unitCode
+  when that quantity is present. These checks apply to Peppol Invoice and
+  CreditNote.
 
 R040 checks document- and line-level
 AllowanceCharge calculations with the official 0.02 tolerance; R041/R042
