@@ -3763,7 +3763,7 @@ mod tests {
         let xml = peppol_invoice_with_endpoint_ids(true, true)
             .replace("<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>", "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>")
             .replace(
-                "    <cac:AccountingSupplierParty>",
+                "<cac:AccountingSupplierParty>",
                 "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-OLD</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
             );
         let report = validate_detailed(&xml).unwrap();
