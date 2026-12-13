@@ -2952,7 +2952,15 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
         });
 
     for note in notes {
-        let value = note.text().unwrap_or("");
+        // XPath string-value concatenates all descendant text nodes, including
+        // text split by comments or processing instructions. Reconstruct that
+        // value instead of using Node::text(), which returns only the first
+        // text child for an element.
+        let value: String = note
+            .descendants()
+            .filter(|child| child.is_text())
+            .filter_map(|child| child.text())
+            .collect();
         let mut has_skonto_line = false;
         let mut last_skonto_line_has_newline = false;
 
@@ -4470,6 +4478,29 @@ mod tests {
                 "malformed Skonto note must be rejected: {invalid_note:?}; {errors:?}"
             );
         }
+    }
+
+    #[test]
+    fn peppol_de_r_018_checks_text_split_by_xml_comments() {
+        let invalid_after_comment = with_payment_terms_note(
+            &peppol_invoice_with_endpoint_ids(true, true),
+            "#SKONTO#TAGE=14#PROZENT=2.00#\\n<!-- split -->#INVALID#\\n",
+        );
+        let errors = validate(&invalid_after_comment).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-018:")),
+            "text after an XML comment must be included in the PaymentTerms note value: {errors:?}"
+        );
+
+        let valid_split_by_comment = with_payment_terms_note(
+            &peppol_invoice_with_endpoint_ids(true, true),
+            "#SKON<!-- split -->TO#TAGE=14#PROZENT=2.00#\\n",
+        );
+        let errors = validate(&valid_split_by_comment).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-018:")),
+            "text nodes split by an XML comment must be concatenated like XPath string-value: {errors:?}"
+        );
     }
 
     #[test]
