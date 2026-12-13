@@ -22,10 +22,13 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 
 ## What is checked
 
-- Required fields (document number, date, document type code, currency, buyer
-  reference, seller and buyer names, InvoiceLine or CreditNoteLine)
+- Required fields (document number, date, document type code, currency, seller
+  and buyer names, InvoiceLine or CreditNoteLine); buyer-reference rules are
+  profile-specific (XRechnung requires BT-10; Peppol accepts BT-10 or BT-13)
 - UBL CreditNote uses its own root namespace, CreditNoteTypeCode and
   CreditNoteLine; shared VAT and monetary-total checks are reused
+- CreditNoteTypeCode is checked against the EN 16931 list and the narrower
+  Peppol BIS Billing profile subset (381, 396, 81, 83, 532)
 - XRechnung Extension rules are restricted to UBL Invoice; CreditNote is
   validated with the supported Standard / EN 16931 profiles
 - XRechnung Standard/Extension mandatory fields: seller and buyer city/post code,
