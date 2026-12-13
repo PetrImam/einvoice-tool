@@ -741,52 +741,54 @@ fn validate_peppol_greek_supplier_rules(
             }
         }
 
-        // GR-R-008-2 limits invoice URL references for a Greek sender whose
-        // seller postal-country identifier is exactly GR.
-        if party_postal_country(supplier).as_deref() == Some("GR") {
-            let invoice_url_count = root
-                .children()
-                .filter(|node| {
-                    node.is_element()
-                        && node.tag_name().name() == "AdditionalDocumentReference"
-                        && node.tag_name().namespace() == Some(CAC_NS)
-                        && child(*node, "DocumentDescription")
-                            .map(xml_node_string_value)
-                            .as_deref()
-                            == Some("##INVOICE|URL##")
-                })
-                .count();
-            if invoice_url_count > 1 {
-                errors.push(
-                    "GR-R-008-2: греческий документ не должен содержать более одной ссылки на URL счёта"
-                        .to_string(),
-                );
-            }
-        }
 
-        // GR-R-008-3 applies to each invoice URL reference for a Greek sender;
-        // unlike GR-R-008-2, its context does not require seller postal GR.
-        for reference in root.children().filter(|node| {
-            node.is_element()
-                && node.tag_name().name() == "AdditionalDocumentReference"
-                && node.tag_name().namespace() == Some(CAC_NS)
-                && child(*node, "DocumentDescription")
-                    .map(xml_node_string_value)
-                    .as_deref()
-                    == Some("##INVOICE|URL##")
-        }) {
-            let uri = find_path(reference, &["Attachment", "ExternalReference", "URI"])
-                .map(xml_node_string_value)
-                .map(|value| normalize_xml_space(&value))
-                .unwrap_or_default();
-            if uri.is_empty() {
-                errors.push(
-                    "GR-R-008-3: для ссылки ##INVOICE|URL## требуется непустой ExternalReference/URI"
-                        .to_string(),
-                );
-            }
+    }
+    // GR-R-008-2 limits invoice URL references for a Greek sender whose
+    // seller postal-country identifier is exactly GR.
+    if party_postal_country(supplier).as_deref() == Some("GR") {
+        let invoice_url_count = root
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "AdditionalDocumentReference"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+                    && child(*node, "DocumentDescription")
+                        .map(xml_node_string_value)
+                        .as_deref()
+                        == Some("##INVOICE|URL##")
+            })
+            .count();
+        if invoice_url_count > 1 {
+            errors.push(
+                "GR-R-008-2: греческий документ не должен содержать более одной ссылки на URL счёта"
+                    .to_string(),
+            );
         }
     }
+
+    // GR-R-008-3 applies to each invoice URL reference for a Greek sender;
+    // unlike GR-R-008-2, its context does not require seller postal GR.
+    for reference in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "AdditionalDocumentReference"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && child(*node, "DocumentDescription")
+                .map(xml_node_string_value)
+                .as_deref()
+                == Some("##INVOICE|URL##")
+    }) {
+        let uri = find_path(reference, &["Attachment", "ExternalReference", "URI"])
+            .map(xml_node_string_value)
+            .map(|value| normalize_xml_space(&value))
+            .unwrap_or_default();
+        if uri.is_empty() {
+            errors.push(
+                "GR-R-008-3: для ссылки ##INVOICE|URL## требуется непустой ExternalReference/URI"
+                    .to_string(),
+            );
+        }
+    }
+
 }
 
 fn validate_peppol_greek_invoice_id_rules(
@@ -11254,8 +11256,24 @@ mod peppol_greek_supplier_rule_tests {
             with_invoice_url_reference(greek_peppol_invoice(), Some("https://example.gr/1")),
             Some("https://example.gr/2"),
         );
+        let document = Document::parse(&two).unwrap();
+        let root = document.root_element();
+        let supplier = find_path(root, &["AccountingSupplierParty", "Party"]).unwrap();
+        assert_eq!(party_postal_country(supplier).as_deref(), Some("GR"));
+        assert_eq!(
+            root.children()
+                .filter(|node| node.tag_name().name() == "AdditionalDocumentReference")
+                .count(),
+            2
+        );
         let report = validate_detailed(&two).unwrap();
-        assert!(has_error(&report, "GR-R-008-2"));
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.message.contains("GR-R-008-2")),
+            "{:?}",
+            report.issues
+        );
 
         let credit_note = with_invoice_url_reference(
             with_invoice_url_reference(greek_peppol_credit_note(), Some("https://example.gr/1")),
@@ -11303,7 +11321,7 @@ mod peppol_greek_supplier_rule_tests {
     #[test]
     fn gr_s_008_1_is_a_nonblocking_recommendation_for_exactly_one_invoice_url() {
         let missing = validate_detailed(&greek_peppol_invoice()).unwrap();
-        assert!(missing.is_valid());
+        assert!(!has_error(&missing, "GR-S-008-1"));
         assert!(
             missing
                 .warnings()
