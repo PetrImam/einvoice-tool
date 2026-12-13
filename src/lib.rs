@@ -2982,8 +2982,8 @@ mod kosit_derived_negative_fixture_tests {
         include_str!("../tests/fixtures/kosit/negative/negative-03-missing-seller-contact.xml");
 
     fn assert_fixture_rejected(name: &str, xml: &str, expected_error: &str) {
-        let errors = validate(xml)
-            .unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
+        let errors =
+            validate(xml).unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
         assert!(
             errors.iter().any(|error| error.contains(expected_error)),
             "{name}: expected error containing {expected_error:?}, got:\\n{}",
