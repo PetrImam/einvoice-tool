@@ -14,7 +14,7 @@ A rule is marked implemented only when the project has been checked for the publ
 |---|---|---:|---|
 | R040 | schemeID 0088 on EndpointID, PartyIdentification/ID, or CompanyID; exactly 13 digits and valid GS1 GLN | Fatal | Implemented. Tests cover GS1 check digit, exact three contexts, Invoice/CreditNote, fatal severity, and exclusion of other schemes. |
 | R041 | schemeID 0192 on the same three identifier paths; 9 digits and Norwegian MOD-11 | Fatal | Implemented. Reuses the existing Norwegian organization-number MOD-11 validator; tests cover checksum, length/digits, all three contexts, Invoice/CreditNote, fatal severity, whitespace normalization, and exclusion of other schemes. |
-| R042 | schemeID 0184 on the same three paths; Danish CVR format (DK + 8 digits or 8 digits) | Fatal | Partial related Danish scheme checks exist, but exact common-rule contexts and both accepted formats are not established. |
+| R042 | schemeID 0184 on the same three paths; Danish CVR format (DK + 8 digits or 8 digits) | Fatal | Implemented. Tests cover both exact accepted formats, invalid length/characters/case/whitespace, all three contexts, Invoice/CreditNote, fatal severity, and exclusion of other schemes/contexts. |
 | R043 | schemeID 0208 on the same three paths; 10 digits, starts 0 or 1, Belgian MOD-97 | Fatal | Not yet demonstrated. |
 | R044 | schemeID 0201 on the same three paths; Italian Codice IPA check | Warning | Not yet demonstrated. |
 | R045 | schemeID 0210 on the same three paths; Italian Codice Fiscale check | Warning | Not yet demonstrated. |
@@ -38,6 +38,10 @@ A rule is marked implemented only when the project has been checked for the publ
 
 The implementation follows the published UBL assertion context exactly: `cbc:EndpointID[@schemeID='0088']`, `cac:PartyIdentification/cbc:ID[@schemeID='0088']`, and `cbc:CompanyID[@schemeID='0088']`. Values are XML-whitespace normalized, must contain exactly 13 ASCII digits, and must pass the OpenPeppol `u:gln` calculation: the twelve data digits are weighted from right to left by alternating 3 and 1, and the final digit must equal the modulo-10 check digit. Violations produce `PEPPOL-COMMON-R040` with Error severity (fatal) for both UBL Invoice and CreditNote.
 
+## R042 implementation notes
+
+The implementation follows the published UBL assertion context exactly: `cbc:EndpointID[@schemeID='0184']`, `cac:PartyIdentification/cbc:ID[@schemeID='0184']`, and `cbc:CompanyID[@schemeID='0184']`. The value must be either exactly eight ASCII digits or `DK` followed by exactly eight ASCII digits. The published XPath uses `string()` without whitespace normalization, so leading/trailing whitespace and lowercase `dk` are rejected. No CVR checksum is part of R042. Violations produce `PEPPOL-COMMON-R042` with Error severity (fatal) for both UBL Invoice and CreditNote.
+
 ## R041 implementation notes
 
 The implementation follows the published UBL assertion context exactly: `cbc:EndpointID[@schemeID='0192']`, `cac:PartyIdentification/cbc:ID[@schemeID='0192']`, and `cbc:CompanyID[@schemeID='0192']`. Values are XML-whitespace normalized and must contain exactly nine ASCII digits with a valid Norwegian MOD-11 check digit. The checksum reuses the same organization-number validator already used by the Norwegian VAT rule NO-R-001; it does not apply NO-R-001's VAT prefix or seller-country conditions. Violations produce `PEPPOL-COMMON-R041` with Error severity (fatal) for both UBL Invoice and CreditNote.
@@ -55,7 +59,7 @@ The implementation follows the published UBL assertion exactly: only `cbc:Compan
 
 ## Audit findings and next work
 
-The current implementation contains explicit common-rule validators and rule codes for R040, R041, R058, R059, and R062. The other 16 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
+The current implementation contains explicit common-rule validators and rule codes for R040, R041, R058, R059, and R062. The other 15 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
 
 The next implementation batches should compare each remaining assertion with its official Schematron test and helper function, then add tests for:
 - positive and negative identifier values, including checksum edge cases where applicable;
