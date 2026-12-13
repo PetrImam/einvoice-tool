@@ -1,0 +1,117 @@
+# Peppol national-rules audit — November 2026
+
+## Audit baseline
+
+- Repository: `PetrImam/einvoice-tool`
+- Branch: `feature/peppol-country-type-rules`
+- Audited source revision: `ba9893a7b28fb54bd1c6d32b82f280a0e2423ae2`
+- Reference release: Peppol BIS Billing 3.1.0 / 2026-Q4, published 2026-11-23.
+- Syntax covered by this audit: Peppol UBL Invoice and UBL CreditNote. Rules explicitly limited to Invoice remain Invoice-only.
+- This is an implementation inventory, not a claim of national CIUS completeness or legal/tax compliance.
+
+Primary references:
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/bis/
+- https://docs.peppol.eu/poacc/billing/3.0/national-rules/
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/release-notes/
+
+## Current implementation found in `src/lib.rs`
+
+Exact country-rule identifiers found at the audited revision:
+
+| Rule | Current status | Scope / notes |
+|---|---|---|
+| DE-R-026 | Implemented | Warning; UBL Invoice and CreditNote; both postal countries DE; type code 384 without preceding invoice reference. |
+| SK-R-001 | Implemented | Warning; UBL Invoice only; type code 384; seller/buyer country variables resolve SK using the official VAT-prefix-first fallback. |
+| SK-R-002–SK-R-007 | Implemented | Warnings; UBL Invoice and CreditNote; both postal countries SK; seller/buyer street, city, and postal code. |
+
+No other country-specific rule identifiers from the November 2026 UBL national-rule catalogue were found in the implementation source. The sections below distinguish exact coverage from possible overlap with general Peppol rules; overlap is not treated as equivalent coverage until the XPath/context and regression cases are verified.
+
+## Germany (DE)
+
+| Rule(s) | Official severity | Audit finding |
+|---|---|---|
+| DE-R-001–DE-R-002 | Fatal | Not implemented: domestic payment-instructions group and seller contact group. |
+| DE-R-003–DE-R-004 | Fatal | Not implemented as national checks: seller city and postal code must be non-empty for DE/DE. Generic address structure checks do not enforce these fields. |
+| DE-R-005–DE-R-007 | Fatal | Not implemented: seller contact name, telephone, and email presence. |
+| DE-R-008–DE-R-009 | Fatal | Not implemented as national checks: buyer city and postal code must be non-empty for DE/DE. |
+| DE-R-010–DE-R-011 | Fatal | Not implemented: conditional delivery-address city and postal-code checks. |
+| DE-R-014 | Fatal | Partial overlap only: generic BR-48 requires VAT rate except category O; the German rule's exact context/test must be checked separately, including category O. |
+| DE-R-015 | Fatal | Partial overlap only: generic R-003 permits BuyerReference OR OrderReference; DE-R-015 specifically requires non-empty BuyerReference. |
+| DE-R-016 | Fatal | Partial overlap only: conditional VAT identifier logic exists for selected categories, but DE-R-016 also names categories L and M and has its own DE/DE context. |
+| DE-R-017 | Warning | Not implemented: recommended German invoice/credit-note type-code subset. |
+| DE-R-018 | Fatal | Not implemented: German Skonto PaymentTerms note syntax. |
+| DE-R-019–DE-R-020 | Warning | Not implemented: IBAN format warnings for SEPA credit transfer/direct debit. |
+| DE-R-022 | Fatal | Not implemented: unique attached-document filenames (case-insensitive). |
+| DE-R-023-1–DE-R-025-2 | Fatal | Not implemented: conditional credit-transfer, card, and direct-debit payment-group presence/exclusivity. |
+| DE-R-026 | Warning | Implemented; see baseline table. |
+| DE-R-027–DE-R-028 | Warning | Not implemented: seller telephone/email format warnings. |
+| DE-R-030–DE-R-031 | Fatal | Not implemented: SEPA creditor identifier and debited-account requirements for direct debit. |
+| DE-R-T02 | Fatal | Not implemented: absolute URL validation for external document locations. |
+
+## Denmark (DK)
+
+| Rule(s) | Official severity | Audit finding |
+|---|---|---|
+| DK-R-002–DK-R-006 | Fatal | Not implemented: supplier CVR, Danish UNSPSC version, non-VAT tax reason syntax, allowed payment means, and account/registration account requirements. |
+| DK-R-007 | Fatal | Partial overlap only: generic R-061 checks PaymentMandate/ID for codes 49/59, but DK-R-007 also requires PayerFinancialAccount/ID and has a narrower national context. |
+| DK-R-008–DK-R-011 | Fatal | Not implemented: Danish Giro/FIK PaymentID and account formatting. |
+| DK-R-013–DK-R-014 | Fatal | Not implemented: schemeID requirements for PartyIdentification and supplier CompanyID. |
+| DK-R-016 | Fatal | Not implemented: Danish CreditNote PayableAmount must not be negative. |
+| DK-R-017 | Fatal | Not implemented: buyer legal-entity CompanyID schemeID 0184 in Danish domestic context. |
+
+## Greece (GR)
+
+| Rule(s) | Official severity | Audit finding |
+|---|---|---|
+| GR-R-001-1–GR-R-001-4, GR-R-001-6–GR-R-001-7 | Fatal | Not implemented: Greek invoice identifier segments and checks. GR-R-001-5 was removed in the November 2026 release and is not a target. |
+| GR-R-002–GR-R-006 | Fatal | Not implemented: supplier registered name, Greek VAT/TIN, MARK number, buyer name and conditional buyer VAT. |
+| GR-R-008-2–GR-R-008-3 | Fatal | Not implemented: invoice URL cardinality and URI presence. |
+| GR-R-009–GR-R-010 | Fatal | Not implemented: Greek electronic-address TIN checks. |
+| GR-S-008-1, GR-S-011 | Warning | Not implemented: recommended invoice URL and seller tax registration number. |
+
+## Iceland (IS)
+
+| Rule(s) | Official severity | Audit finding |
+|---|---|---|
+| IS-R-001 | Warning | Not implemented: recommended invoice type codes. |
+| IS-R-002–IS-R-010 | Fatal | Not implemented: seller/buyer legal identifiers and addresses, Icelandic payment account formats, and EINDAGI supporting-document rules. |
+
+## Italy (IT)
+
+| Rule(s) | Official severity | Audit finding |
+|---|---|---|
+| IT-R-001–IT-R-004 | Fatal | Not implemented: seller tax-registration identifier length and mandatory seller street, city, and postal code. |
+
+## Netherlands (NL)
+
+| Rule(s) | Official severity | Audit finding |
+|---|---|---|
+| NL-R-001–NL-R-009 | Fatal | Not implemented: credit-note invoice reference, supplier/buyer/representative addresses and identifiers, payment means constraints, and order-line/document-order reference relationship. |
+
+## Norway (NO)
+
+| Rule(s) | Official severity | Audit finding |
+|---|---|---|
+| NO-R-001 | Fatal | Not implemented as a national rule: Norwegian VAT number format including NO prefix, nine-digit organization number, and MVA suffix. |
+| NO-R-002 | Warning | Not implemented: conditional Foretaksregisteret wording recommendation. |
+
+## Slovakia (SK)
+
+| Rule(s) | Official severity | Audit finding |
+|---|---|---|
+| SK-R-001 | Warning | Implemented; UBL Invoice only, domestic type 384 preceding-reference recommendation. |
+| SK-R-002–SK-R-007 | Warning | Implemented; domestic UBL Invoice/CreditNote seller/buyer postal-address fields. |
+
+## Audit conclusions and implementation order
+
+1. Preserve the exact country-variable semantics per rule. The official national-rules methodology prioritizes seller VAT prefix, seller tax-representative VAT prefix, then seller postal country for supplier-country rules. Some individual rules use additional buyer-country or postal-country conditions; do not substitute one fallback for another.
+2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
+3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
+4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
+5. Recommended first batch: German domestic rules DE-R-001–DE-R-009, after a focused review of the official country-variable semantics and fixture requirements. DE-R-010–DE-R-031 and DE-R-T02 follow as separate batches. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
+6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
+
+## Limitations
+
+This inventory is based on the November 2026 public UBL Peppol rule catalogue and the source identifiers present in the audited revision. Before implementing each rule, re-open its individual official rule page and verify its current context, assertion, severity, syntax scope, and examples. A rule absent from source is classified as not implemented even if another general check may reject some of the same documents.
