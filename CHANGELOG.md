@@ -22,6 +22,8 @@ changes are grouped under `Unreleased`. The project is currently version
   process identifiers on UBL Invoice and UBL CreditNote, including the two
   temporary French regulated and non-regulated process identifiers introduced
   in the November 2026 Peppol release.
+- Peppol PEPPOL-EN16931-R002 document-level note cardinality on UBL Invoice
+  and UBL CreditNote, including the German seller-and-buyer exception.
 - VAT category/rate checks, VAT breakdown calculations, taxable-base
   reconciliation, and checked monetary arithmetic.
 - Selected XRechnung Standard and Extension business rules, including
