@@ -14751,7 +14751,7 @@ mod peppol_common_rule_tests {
         let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
         xml.insert_str(
             seller_close,
-            "<cbc:EndpointID schemeID=\"0208\"> 0123456749 </cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0208\">1123456749</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0208\">0123456749</cbc:CompanyID></cac:PartyLegalEntity>",
+            "<cbc:EndpointID schemeID=\"0208\"> 0123456749 </cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0208\">1123456770</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0208\">0123456749</cbc:CompanyID></cac:PartyLegalEntity>",
         );
         let report = validate_detailed(&xml).unwrap();
         assert!(
