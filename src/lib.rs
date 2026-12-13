@@ -9278,7 +9278,11 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
     fn de_r_030_accepts_seller_or_payee_sepa_identifier() {
         let xml = add_seller_sepa_creditor_identifier(german_peppol_direct_debit_invoice());
         let report = validate_detailed(&xml).unwrap();
-        assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-030")));
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-030"))
+        );
     }
 
     #[test]
@@ -9290,7 +9294,11 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
             );
         let report = validate_detailed(&xml).unwrap();
         assert!(!report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-030")));
-        assert!(report.errors().any(|issue| issue.code.as_deref() == Some("DE-R-031")));
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-031"))
+        );
     }
 
     #[test]
