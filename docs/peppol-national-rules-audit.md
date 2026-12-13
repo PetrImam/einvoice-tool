@@ -32,7 +32,7 @@ Initial source-audit revision: `ba9893a7b28fb54bd1c6d32b82f280a0e2423ae2`. Last 
 | SE-R-007–SE-R-010 | Implemented | Warnings; UBL Invoice and CreditNote; PaymentMeansCode 30 with the matching Plusgiro/Bankgiro branch ID; numeric and length recommendations. |
 | SE-R-011–SE-R-012 | Intentionally inactive | Official November 2026 Schematron assertions are `false()`; no findings are emitted. |
 | SE-R-013 | Implemented | Fatal; UBL Invoice and CreditNote; Swedish seller PartyLegalEntity CompanyID check digit validated with the exact OpenPeppol `u:checkSEOrgnr` algorithm. |
-| IT-R-001–IT-R-004 | Implemented | Fatal; Peppol UBL Invoice and CreditNote for an Italian supplier country variable. IT-R-001 validates every non-VAT seller PartyTaxScheme CompanyID against the normalized `^[A-Z0-9]{11,16}# Peppol national-rules audit — November 2026
+| IT-R-001–IT-R-004 | Implemented | Fatal; Peppol UBL Invoice and CreditNote for an Italian supplier country variable. IT-R-001 validates every non-VAT seller PartyTaxScheme CompanyID against the normalized `^[A-Z0-9]{11,16}$` expression; IT-R-002–IT-R-004 require StreetName, CityName, and PostalZone elements (element presence, so empty elements satisfy the published assertions). |
 
 ## Audit baseline
 
@@ -133,7 +133,7 @@ Exact country-rule identifiers found at the audited revision:
 | SK-R-001 | Implemented | Warning; UBL Invoice only; type code 384; seller/buyer country variables resolve SK using the official VAT-prefix-first fallback. |
 | SK-R-002–SK-R-007 | Implemented | Warnings; UBL Invoice and CreditNote; both postal countries SK; seller/buyer street, city, and postal code. |
 
-No other country-specific rule identifiers from the November 2026 UBL national-rule catalogue were found in the implementation source. The sections below distinguish exact coverage from possible overlap with general Peppol rules; overlap is not treated as equivalent coverage until the XPath/context and regression cases are verified.
+The implementation inventory now includes the country-specific rule families listed above. The sections below distinguish exact coverage from possible overlap with general Peppol rules; overlap is not treated as equivalent coverage until the XPath/context and regression cases are verified.
 
 ## Germany (DE)
 
