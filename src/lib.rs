@@ -2247,8 +2247,16 @@ mod tests {
         assert!(!report.is_valid());
         assert_eq!(report.error_count(), legacy_errors.len());
         assert_eq!(report.warning_count(), 1);
-        assert!(report.errors().all(|issue| issue.severity == ValidationSeverity::Error));
-        assert!(report.warnings().any(|issue| issue.code.as_deref() == Some("BR-DE-26")));
+        assert!(
+            report
+                .errors()
+                .all(|issue| issue.severity == ValidationSeverity::Error)
+        );
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("BR-DE-26"))
+        );
 
         let rendered = validate_js(&xml);
         assert!(rendered.contains("ОШИБКА:"));
@@ -2264,7 +2272,11 @@ mod tests {
             "<cbc:InvoiceTypeCode>999</cbc:InvoiceTypeCode>",
         );
         let report = validate_detailed(&xml).unwrap();
-        assert!(report.errors().any(|issue| issue.code.as_deref() == Some("BR-CL-01")));
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("BR-CL-01"))
+        );
     }
 
     #[test]
