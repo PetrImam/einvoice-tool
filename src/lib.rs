@@ -9967,8 +9967,8 @@ mod peppol_danish_rules_tests {
             .unwrap_or_default();
         let company_id = format!("<cbc:CompanyID{scheme_attribute}>12345678</cbc:CompanyID>");
         xml.replacen(
-            "<cac:PartyLegalEntity>",
-            &format!("<cac:PartyLegalEntity>{company_id}"),
+            "</cac:PartyLegalEntity>",
+            &format!("{company_id}</cac:PartyLegalEntity>"),
             1,
         )
     }
@@ -9981,8 +9981,8 @@ mod peppol_danish_rules_tests {
             "<cac:PartyIdentification><cbc:ID{scheme_attribute}>SELLER-123</cbc:ID></cac:PartyIdentification>"
         );
         xml.replacen(
-            "<cac:PartyLegalEntity>",
-            &format!("{identification}<cac:PartyLegalEntity>"),
+            "<cac:PostalAddress>",
+            &format!("{identification}<cac:PostalAddress>"),
             1,
         )
     }
@@ -9998,9 +9998,9 @@ mod peppol_danish_rules_tests {
             .find("<cac:AccountingCustomerParty>")
             .expect("fixture must contain AccountingCustomerParty");
         let insertion = xml[customer_start..]
-            .find("<cac:PartyLegalEntity>")
+            .find("<cac:PostalAddress>")
             .map(|offset| customer_start + offset)
-            .expect("buyer PartyLegalEntity must exist");
+            .expect("buyer PostalAddress must exist");
         let mut result = xml;
         result.insert_str(insertion, &identification);
         result
@@ -10008,8 +10008,8 @@ mod peppol_danish_rules_tests {
 
     fn add_seller_cvr(xml: String) -> String {
         xml.replacen(
-            "<cac:PartyLegalEntity>",
-            "<cac:PartyLegalEntity><cbc:CompanyID>12345678</cbc:CompanyID>",
+            "</cac:PartyLegalEntity>",
+            "<cbc:CompanyID>12345678</cbc:CompanyID></cac:PartyLegalEntity>",
             1,
         )
     }
