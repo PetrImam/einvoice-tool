@@ -11243,7 +11243,10 @@ mod peppol_greek_supplier_rule_tests {
         let zero = validate_detailed(&greek_peppol_invoice()).unwrap();
         assert!(!has_error(&zero, "GR-R-008-2"));
 
-        let one = with_invoice_url_reference(greek_peppol_invoice(), Some("https://example.gr/invoice/1"));
+        let one = with_invoice_url_reference(
+            greek_peppol_invoice(),
+            Some("https://example.gr/invoice/1"),
+        );
         let report = validate_detailed(&one).unwrap();
         assert!(!has_error(&report, "GR-R-008-2"));
 
@@ -11283,7 +11286,10 @@ mod peppol_greek_supplier_rule_tests {
         let report = validate_detailed(&whitespace_uri).unwrap();
         assert!(has_error(&report, "GR-R-008-3"));
 
-        let valid_uri = with_invoice_url_reference(greek_peppol_invoice(), Some(" https://example.gr/invoice/1 \n"));
+        let valid_uri = with_invoice_url_reference(
+            greek_peppol_invoice(),
+            Some(" https://example.gr/invoice/1 \n"),
+        );
         let report = validate_detailed(&valid_uri).unwrap();
         assert!(!has_error(&report, "GR-R-008-3"));
 
@@ -11298,20 +11304,26 @@ mod peppol_greek_supplier_rule_tests {
     fn gr_s_008_1_is_a_nonblocking_recommendation_for_exactly_one_invoice_url() {
         let missing = validate_detailed(&greek_peppol_invoice()).unwrap();
         assert!(missing.is_valid());
-        assert!(missing
-            .warnings()
-            .any(|issue| issue.code.as_deref() == Some("GR-S-008-1")));
+        assert!(
+            missing
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("GR-S-008-1"))
+        );
 
         let one = with_invoice_url_reference(greek_peppol_invoice(), Some("https://example.gr/1"));
         let report = validate_detailed(&one).unwrap();
-        assert!(!report
-            .warnings()
-            .any(|issue| issue.code.as_deref() == Some("GR-S-008-1")));
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("GR-S-008-1"))
+        );
 
         let non_greek = validate_detailed(&VALID_INVOICE.to_string()).unwrap();
-        assert!(!non_greek
-            .warnings()
-            .any(|issue| issue.code.as_deref() == Some("GR-S-008-1")));
+        assert!(
+            !non_greek
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("GR-S-008-1"))
+        );
     }
 
     #[test]
