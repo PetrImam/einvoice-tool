@@ -89,3 +89,21 @@ source document; the mutations are maintained by this project for regression
 testing. These tests assert that the current validator reports the targeted
 implemented rule. They do not imply that every KoSIT rule or every invalid
 invoice is detected.
+
+
+## Derived UBL CreditNote fixture (Stage 5.6)
+
+The file `derived-credit-note-01.xml` is a controlled transformation of the
+upstream positive `01.01a-INVOICE_ubl.xml` fixture from the pinned KoSIT
+test-suite revision above. It is **not** an upstream KoSIT CreditNote sample.
+The transformation changes the UBL document root and namespace to
+`CreditNote` / `CreditNote-2`, changes BT-3 to
+`CreditNoteTypeCode` with code `381`, and converts each
+`InvoiceLine` / `InvoicedQuantity` to
+`CreditNoteLine` / `CreditedQuantity`. Monetary values and VAT data are
+retained so that the shared line, VAT, and total calculations can be
+regression-tested without changing their semantics.
+
+The KoSIT differential workflow runs this derived document through the
+official XRechnung 3.0.2 UBL CreditNote scenario. The fixture's provenance
+must not be mistaken for an official upstream CreditNote example.
