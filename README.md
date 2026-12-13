@@ -8,10 +8,10 @@ Fast, offline validator for European e-invoices, written in Rust.
 ## Status
 
 Early prototype. Checks required fields, totals, and basic VAT category/rate
-consistency for UBL invoices (XRechnung-style). It is **not** a full EN 16931
-or XRechnung validator: national VAT deviations, VAT exemption reason code
-lists, and the complete set of profile-specific business rules are not yet
-implemented.
+consistency, VAT breakdown calculations, and taxable-base reconciliation for
+UBL invoices (XRechnung-style). It is **not** a full EN 16931 or XRechnung
+validator: national VAT deviations, VAT exemption reason code lists, and the
+complete set of profile-specific business rules are not yet implemented.
 
 ## Usage
 
@@ -26,7 +26,9 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 - Totals: sum of lines, amount without tax, tax, amount with tax, amount
   payable (including prepaid amounts and rounding)
 - Third-party payments in the XRechnung `extension` profile
-- Basic VAT category and rate checks for `AE`, `E`, `S`, `Z`, `G`, `O`, `K`, `L` and `M` on invoice lines, allowances/charges, and VAT breakdowns
+- Basic VAT category and rate checks for `AE`, `E`, `S`, `Z`, `G`, `O`, `K`, `L` and `M` on invoice lines, document-level allowances/charges, and VAT breakdowns
+- VAT breakdown tax calculations using decimal arithmetic and two-decimal rounding
+- Reconciliation of VAT taxable bases by category/rate, including document-level allowances and charges
 
 ## Roadmap
 
