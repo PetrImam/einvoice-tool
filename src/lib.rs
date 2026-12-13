@@ -785,7 +785,7 @@ mod tests {
     fn malformed_optional_monetary_fields_are_reported() {
         let xml = VALID.replace(
             "</cac:LegalMonetaryTotal>",
-            "<cbc:AllowanceTotalAmount currencyID=\\\"EUR\\\">bad</cbc:AllowanceTotalAmount><cbc:ChargeTotalAmount currencyID=\\\"EUR\\\"></cbc:ChargeTotalAmount><cbc:PrepaidAmount currencyID=\\\"EUR\\\">oops</cbc:PrepaidAmount><cbc:PayableRoundingAmount currencyID=\\\"EUR\\\">x</cbc:PayableRoundingAmount></cac:LegalMonetaryTotal>",
+            "<cbc:AllowanceTotalAmount currencyID=\"EUR\">bad</cbc:AllowanceTotalAmount><cbc:ChargeTotalAmount currencyID=\"EUR\"></cbc:ChargeTotalAmount><cbc:PrepaidAmount currencyID=\"EUR\">oops</cbc:PrepaidAmount><cbc:PayableRoundingAmount currencyID=\"EUR\">x</cbc:PayableRoundingAmount></cac:LegalMonetaryTotal>",
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("AllowanceTotalAmount") && error.contains("некорректную денежную сумму")));
@@ -804,7 +804,7 @@ mod tests {
             )
             .replace(
                 "<cac:TaxTotal>",
-                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\\\"EUR\\\">invalid</cbc:PaidAmount></cac:PrepaidPayment><cac:TaxTotal>",
+                "<cac:PrepaidPayment><cbc:ID>X</cbc:ID><cbc:PaidAmount currencyID=\"EUR\">invalid</cbc:PaidAmount></cac:PrepaidPayment><cac:TaxTotal>",
             );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("PrepaidPayment/PaidAmount") && error.contains("некорректную денежную сумму")));
