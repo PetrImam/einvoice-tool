@@ -3428,6 +3428,161 @@ fn validate_peppol_german_domestic_rules(
     }
 }
 
+
+fn validate_peppol_danish_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
+        return;
+    };
+
+    // The November 2026 UBL Schematron defines DKSupplierCountry and
+    // DKCustomerCountry directly from the respective postal-address country
+    // codes. Unlike the general supplierCountry/customerCountry variables,
+    // these national variables do not use VAT-prefix fallbacks.
+    let danish_supplier = party_postal_country(supplier).as_deref() == Some("DK");
+    let danish_domestic = danish_supplier
+        && party_postal_country(customer).as_deref() == Some("DK");
+
+    // DK-R-002: seller legal registration identifier is required whenever
+    // the Danish supplier country variable is DK, even for cross-border buyers.
+    if danish_supplier && !has_text(root, &["AccountingSupplierParty", "Party", "PartyLegalEntity", "CompanyID"]) {
+        errors.push(
+            "DK-R-002: для датского поставщика требуется CVR в PartyLegalEntity/CompanyID"
+                .to_string(),
+        );
+    }
+
+    if danish_domestic {
+        // DK-R-003: on each InvoiceLine/CreditNoteLine, a TST classification
+        // requires one of the four listVersionID lexical forms accepted by
+        // the official November 2026 assertion.
+        let line_name = if is_credit_note {
+            "CreditNoteLine"
+        } else {
+            "InvoiceLine"
+        };
+        for line in root.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == line_name
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let classification_codes: Vec<Node> = line
+                .descendants()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "ItemClassificationCode"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .collect();
+            let has_tst = classification_codes
+                .iter()
+                .any(|node| node.attribute("listID") == Some("TST"));
+            const ALLOWED_UNSPSC_VERSIONS: &[&str] =
+                &["19.05.01", "19.0501", "26.08.01", "26.0801"];
+            let has_allowed_version = classification_codes.iter().any(|node| {
+                node.attribute("listVersionID")
+                    .is_some_and(|version| ALLOWED_UNSPSC_VERSIONS.contains(&version))
+            });
+            if has_tst && !has_allowed_version {
+                errors.push(
+                    "DK-R-003: классификация UNSPSC с listID=TST должна использовать listVersionID 19.05.01 или 26.08.01"
+                        .to_string(),
+                );
+            }
+        }
+
+        // DK-R-004: this Schematron context covers every UBL AllowanceCharge
+        // group (document-, line-, and price-level) for DK/DK transactions.
+        for allowance in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AllowanceCharge"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let reason_code = child(allowance, "AllowanceChargeReasonCode")
+                .and_then(|node| node.text());
+            if reason_code != Some("ZZZ") {
+                continue;
+            }
+
+            let reason = child(allowance, "AllowanceChargeReason")
+                .and_then(|node| node.text())
+                .unwrap_or("");
+            let normalized_reason = reason
+                .split(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let four_digit_tax_category = normalized_reason.len() == 4
+                && normalized_reason.bytes().all(|byte| byte.is_ascii_digit());
+            let delimited_reason = reason.contains('#')
+                && !reason.starts_with('#')
+                && !reason.ends_with('#');
+            if !four_digit_tax_category && !delimited_reason {
+                errors.push(
+                    "DK-R-004: при AllowanceChargeReasonCode=ZZZ требуется четырёхзначная категория налога или текст с # не в начале и не в конце"
+                        .to_string(),
+                );
+            }
+        }
+
+        // DK-R-005 and DK-R-006 are defined only for UBL Invoice,
+        // not CreditNote. Match PaymentMeansCode as the XPath does:
+        // no implicit whitespace normalization is applied.
+        if is_invoice {
+            const ALLOWED_PAYMENT_CODES: &[&str] =
+                &["1", "10", "31", "42", "48", "49", "50", "58", "59", "93", "97"];
+            for payment_means in root.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PaymentMeans"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let code = child(payment_means, "PaymentMeansCode")
+                    .and_then(|node| node.text())
+                    .unwrap_or("");
+                if !ALLOWED_PAYMENT_CODES.contains(&code) {
+                    errors.push(format!(
+                        "DK-R-005: код PaymentMeansCode {code:?} не входит в допустимый датский список"
+                    ));
+                }
+
+                if matches!(code, "31" | "42")
+                    && (!has_text(payment_means, &["PayeeFinancialAccount", "ID"])
+                        || !has_text(
+                            payment_means,
+                            &["PayeeFinancialAccount", "FinancialInstitutionBranch", "ID"],
+                        ))
+                {
+                    errors.push(
+                        "DK-R-006: для PaymentMeansCode 31 или 42 требуются банковский счёт и регистрационный номер банка"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn validate_peppol_german_party_address_rules(
     root: Node,
     supplier: Node,
@@ -3616,6 +3771,7 @@ fn validate_document(root: Node) -> Vec<String> {
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
     validate_peppol_german_domestic_rules(root, &profile, &mut errors);
+    validate_peppol_danish_rules(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
@@ -4040,6 +4196,11 @@ fn extract_rule_code(message: &str) -> Option<String> {
         || (candidate.starts_with("DE-R-T")
             && candidate[6..].bytes().all(|byte| byte.is_ascii_digit())
             && candidate.len() > 6)
+    {
+        Some(candidate.to_string())
+    } else if candidate.starts_with("DK-R-")
+        && candidate.len() > 5
+        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
     {
         Some(candidate.to_string())
     } else if candidate.starts_with('R')
@@ -9560,5 +9721,210 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
                 .errors()
                 .any(|issue| issue.code.as_deref() == Some("DE-R-T02"))
         );
+    }
+}
+
+
+#[cfg(test)]
+mod peppol_danish_rules_tests {
+    use super::*;
+
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn danish_peppol_invoice() -> String {
+        VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>DK</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            )
+    }
+
+    fn danish_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>DK</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            )
+    }
+
+    fn add_seller_cvr(xml: String) -> String {
+        xml.replacen(
+            "<cac:PartyLegalEntity>",
+            "<cac:PartyLegalEntity><cbc:CompanyID>12345678</cbc:CompanyID>",
+            1,
+        )
+    }
+
+    fn with_classification(xml: String, list_id: &str, version: Option<&str>) -> String {
+        let version_attribute = version
+            .map(|value| format!(" listVersionID=\"{value}\""))
+            .unwrap_or_default();
+        let classification = format!(
+            "<cac:CommodityClassification><cbc:ItemClassificationCode listID=\"{list_id}\"{version_attribute}>12345678</cbc:ItemClassificationCode></cac:CommodityClassification>"
+        );
+        xml.replacen("<cac:Item>", &format!("<cac:Item>{classification}"), 1)
+    }
+
+    fn with_allowance_charge(xml: String, reason_code: &str, reason: Option<&str>) -> String {
+        let reason = reason
+            .map(|value| format!("<cbc:AllowanceChargeReason>{value}</cbc:AllowanceChargeReason>"))
+            .unwrap_or_default();
+        let allowance = format!(
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>{reason_code}</cbc:AllowanceChargeReasonCode>{reason}<cbc:Amount currencyID=\"EUR\">1.00</cbc:Amount></cac:AllowanceCharge>"
+        );
+        if xml.contains("</Invoice>") {
+            xml.replace("</Invoice>", &format!("{allowance}</Invoice>"))
+        } else {
+            xml.replace("</ubl:CreditNote>", &format!("{allowance}</ubl:CreditNote>"))
+        }
+    }
+
+    fn has_error(report: &ValidationReport, code: &str) -> bool {
+        report.errors().any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn dk_r_002_requires_seller_cvr_for_danish_supplier_only() {
+        let missing = danish_peppol_invoice();
+        let report = validate_detailed(&missing).unwrap();
+        assert!(has_error(&report, "DK-R-002"));
+
+        let present = add_seller_cvr(danish_peppol_invoice());
+        let report = validate_detailed(&present).unwrap();
+        assert!(!has_error(&report, "DK-R-002"));
+
+        let credit_note = danish_peppol_credit_note();
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(has_error(&report, "DK-R-002"));
+
+        let cross_border_buyer = danish_peppol_invoice().replace(
+            "<cbc:IdentificationCode>DK</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
+        );
+        let report = validate_detailed(&cross_border_buyer).unwrap();
+        assert!(has_error(&report, "DK-R-002"));
+    }
+
+    #[test]
+    fn dk_r_003_requires_one_of_the_published_unspsc_versions() {
+        let invalid = with_classification(danish_peppol_invoice(), "TST", Some("19.04.01"));
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_error(&report, "DK-R-003"));
+
+        for version in ["19.05.01", "19.0501", "26.08.01", "26.0801"] {
+            let xml = with_classification(danish_peppol_invoice(), "TST", Some(version));
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "DK-R-003"), "{version}");
+        }
+
+        let non_tst = with_classification(danish_peppol_invoice(), "UNSPSC", Some("19.04.01"));
+        let report = validate_detailed(&non_tst).unwrap();
+        assert!(!has_error(&report, "DK-R-003"));
+    }
+
+    #[test]
+    fn dk_r_003_applies_to_credit_note_lines() {
+        let xml = with_classification(danish_peppol_credit_note(), "TST", Some("18.01"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(has_error(&report, "DK-R-003"));
+    }
+
+    #[test]
+    fn dk_r_004_validates_non_vat_allowance_charge_reason_syntax() {
+        for reason in [None, Some("12"), Some("#1234"), Some("1234#")] {
+            let xml = with_allowance_charge(danish_peppol_invoice(), "ZZZ", reason);
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_error(&report, "DK-R-004"), "{reason:?}");
+        }
+
+        for reason in ["1234", "0000", "9999", "tax#reason", "VAT#non-deductible"] {
+            let xml = with_allowance_charge(danish_peppol_invoice(), "ZZZ", Some(reason));
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "DK-R-004"), "{reason}");
+        }
+
+        let other_reason_code = with_allowance_charge(danish_peppol_invoice(), "ABC", None);
+        let report = validate_detailed(&other_reason_code).unwrap();
+        assert!(!has_error(&report, "DK-R-004"));
+    }
+
+    #[test]
+    fn dk_r_004_applies_to_credit_notes_and_line_level_allowances() {
+        let xml = with_allowance_charge(danish_peppol_credit_note(), "ZZZ", None);
+        let report = validate_detailed(&xml).unwrap();
+        assert!(has_error(&report, "DK-R-004"));
+    }
+
+    #[test]
+    fn dk_r_005_enforces_the_allowed_payment_code_list_on_invoices_only() {
+        let invalid = danish_peppol_invoice().replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            "<cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_error(&report, "DK-R-005"));
+
+        for code in ["1", "10", "31", "42", "48", "49", "50", "58", "59", "93", "97"] {
+            let xml = danish_peppol_invoice().replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+                &format!("<cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode>"),
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "DK-R-005"), "{code}");
+        }
+
+        let credit_note = danish_peppol_credit_note().replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            "<cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>",
+        );
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(!has_error(&report, "DK-R-005"));
+    }
+
+    #[test]
+    fn dk_r_006_requires_account_and_registration_account_for_codes_31_and_42() {
+        for code in ["31", "42"] {
+            let missing = danish_peppol_invoice().replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+                &format!("<cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode>"),
+            );
+            let report = validate_detailed(&missing).unwrap();
+            assert!(has_error(&report, "DK-R-006"), "{code}");
+
+            let with_branch = missing.replace(
+                "</cac:PayeeFinancialAccount>",
+                "<cac:FinancialInstitutionBranch><cbc:ID>1234</cbc:ID></cac:FinancialInstitutionBranch></cac:PayeeFinancialAccount>",
+            );
+            let report = validate_detailed(&with_branch).unwrap();
+            assert!(!has_error(&report, "DK-R-006"), "{code}");
+        }
+    }
+
+    #[test]
+    fn dk_rules_do_not_apply_outside_danish_domestic_peppol_scope() {
+        let non_danish = danish_peppol_invoice().replace(
+            "<cbc:IdentificationCode>DK</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+        );
+        let report = validate_detailed(&non_danish).unwrap();
+        for code in ["DK-R-002", "DK-R-003", "DK-R-004", "DK-R-005", "DK-R-006"] {
+            assert!(!has_error(&report, code), "{code}");
+        }
+
+        let non_peppol = VALID_INVOICE.to_string();
+        let report = validate_detailed(&non_peppol).unwrap();
+        for code in ["DK-R-002", "DK-R-003", "DK-R-004", "DK-R-005", "DK-R-006"] {
+            assert!(!has_error(&report, code), "{code}");
+        }
     }
 }
