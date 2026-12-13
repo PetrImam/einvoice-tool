@@ -5700,6 +5700,104 @@ fn extract_rule_code(message: &str) -> Option<String> {
     }
 }
 
+// PEPPOL-COMMON-R058: Luxembourg VAT identifiers are warnings in the
+// November 2026 release. The published XPath scopes the rule to CompanyID
+// values under a VAT PartyTaxScheme that start with LU after XML-space
+// normalization and case folding.
+fn is_valid_luxembourg_vat(value: &str) -> bool {
+    let normalized = normalize_xml_space(value).to_ascii_uppercase();
+    let Some(number) = normalized.strip_prefix("LU") else {
+        return false;
+    };
+    if number.len() != 8 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+
+    let Some(base) = number.get(..6).and_then(|digits| digits.parse::<u32>().ok()) else {
+        return false;
+    };
+    let Some(check_digits) = number.get(6..).and_then(|digits| digits.parse::<u32>().ok()) else {
+        return false;
+    };
+    base % 89 == check_digits
+}
+
+fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
+    let mut warnings = Vec::new();
+    let customization_id = optional_text(root, &["CustomizationID"]);
+    let profile_id = optional_text(root, &["ProfileID"]);
+    if !matches!(
+        detect_profile(customization_id.as_deref(), profile_id.as_deref()),
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return warnings;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return warnings;
+    }
+
+    // R058 applies to seller, buyer, and tax-representative VAT identifiers
+    // on both Invoice and CreditNote. It does not depend on either party's
+    // postal country; the VAT identifier's LU prefix activates the assertion.
+    let mut tax_scheme_groups = Vec::new();
+    for path in [
+        &["AccountingSupplierParty", "Party"][..],
+        &["AccountingCustomerParty", "Party"][..],
+    ] {
+        if let Some(party) = find_path(root, path) {
+            tax_scheme_groups.extend(party.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PartyTaxScheme"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }));
+        }
+    }
+    if let Some(tax_representative) = child(root, "TaxRepresentativeParty") {
+        tax_scheme_groups.extend(tax_representative.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyTaxScheme"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }));
+    }
+
+    for tax_scheme_group in tax_scheme_groups {
+        let is_vat_scheme = child(tax_scheme_group, "TaxScheme")
+            .and_then(|scheme| child(scheme, "ID"))
+            .map(xml_node_string_value)
+            .is_some_and(|value| normalize_xml_space(&value) == "VAT");
+        if !is_vat_scheme {
+            continue;
+        }
+
+        for company_id in tax_scheme_group.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CompanyID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        }) {
+            let value = normalize_xml_space(&xml_node_string_value(company_id));
+            if !value.to_ascii_uppercase().starts_with("LU") {
+                continue;
+            }
+            if !is_valid_luxembourg_vat(&value) {
+                warnings.push(ValidationIssue {
+                    severity: ValidationSeverity::Warning,
+                    code: Some("PEPPOL-COMMON-R058".to_string()),
+                    message: format!(
+                        "PEPPOL-COMMON-R058: люксембургский VAT identifier {value:?} должен иметь формат LU и 8 цифр с контрольным числом mod 89"
+                    ),
+                });
+            }
+        }
+    }
+
+    warnings
+}
+
 fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue> {
     let mut warnings = Vec::new();
     let customization_id = optional_text(root, &["CustomizationID"]);
@@ -6243,6 +6341,7 @@ pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
         })
         .collect();
     issues.extend(collect_peppol_billing_reference_warnings(root));
+    issues.extend(collect_peppol_common_warnings(root));
     issues.extend(collect_xrechnung_warnings(root));
 
     Ok(ValidationReport { issues })
@@ -14168,5 +14267,103 @@ mod peppol_norwegian_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert!(!has_warning(&report, "NO-R-002"), "{report:?}");
+    }
+}
+
+
+#[cfg(test)]
+mod peppol_common_rule_tests {
+    use super::*;
+
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn peppol_invoice() -> String {
+        VALID_INVOICE.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
+
+    fn peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
+
+    fn has_r058_warning(xml: &str) -> bool {
+        validate_detailed(xml)
+            .unwrap()
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R058"))
+    }
+
+    #[test]
+    fn peppol_common_r058_checks_luxembourg_seller_vat_on_invoice() {
+        let valid = peppol_invoice().replace(
+            "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+            "<cbc:CompanyID>LU12345613</cbc:CompanyID>",
+        );
+        assert!(!has_r058_warning(&valid), "valid LU VAT must pass");
+
+        let invalid = valid.replace("LU12345613", "LU12345614");
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_r058_warning(&invalid), "invalid check digit must warn");
+        assert!(report.is_valid(), "R058 is a warning in the 2026-Q4 release");
+        assert!(!report.errors().any(|issue| {
+            issue.code.as_deref() == Some("PEPPOL-COMMON-R058")
+        }));
+    }
+
+    #[test]
+    fn peppol_common_r058_checks_buyer_and_tax_representative_vat() {
+        let mut xml = peppol_invoice();
+        let buyer_end = xml
+            .find("</cac:AccountingCustomerParty>")
+            .expect("buyer party exists");
+        let buyer_party_end = xml[..buyer_end]
+            .rfind("</cac:Party>")
+            .expect("buyer Party exists");
+        xml.insert_str(
+            buyer_party_end,
+            "<cac:PartyTaxScheme><cbc:CompanyID>LU12345614</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+        );
+        xml = xml.replace(
+            "</ubl:Invoice>",
+            "<cac:TaxRepresentativeParty><cac:PartyTaxScheme><cbc:CompanyID>LU12345615</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty></ubl:Invoice>",
+        );
+
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R058"))
+                .count(),
+            2,
+            "buyer and tax representative identifiers must both be checked"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r058_checks_credit_note_and_normalizes_outer_xml_space() {
+        let valid = peppol_credit_note().replace(
+            "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+            "<cbc:CompanyID> lu12345613 </cbc:CompanyID>",
+        );
+        assert!(!has_r058_warning(&valid), "normalized lowercase valid VAT must pass");
+
+        let invalid = valid.replace("lu12345613", "lu12345614");
+        assert!(has_r058_warning(&invalid), "CreditNote invalid VAT must warn");
+    }
+
+    #[test]
+    fn peppol_common_r058_only_checks_vat_tax_scheme() {
+        let xml = peppol_invoice().replace(
+            "<cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            "<cbc:CompanyID>LU12345614</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme>",
+        );
+        assert!(!has_r058_warning(&xml), "non-VAT TaxScheme is outside R058");
     }
 }
