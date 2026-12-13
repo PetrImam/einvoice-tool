@@ -11111,6 +11111,10 @@ mod peppol_greek_supplier_rule_tests {
                 "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
                 "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
             )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>GR</cbc:IdentificationCode>",
+            )
     }
 
     fn with_seller_party_name(xml: String, name: &str) -> String {
