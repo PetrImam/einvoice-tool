@@ -545,17 +545,17 @@ fn validate_line_net_amounts(
 ) {
     for (index, line) in lines.iter().enumerate() {
         let context = format!("{line_label} {}", index + 1);
-        let quantity = child(line, line_quantity_name)
+        let quantity = child(*line, line_quantity_name)
             .and_then(|node| node.text())
             .and_then(|value| parse_decimal_scaled(value.trim()));
-        let price = cents(line, &["Price", "PriceAmount"]);
-        let base_quantity = match find_path(line, &["Price", "BaseQuantity"]) {
+        let price = cents(*line, &["Price", "PriceAmount"]);
+        let base_quantity = match find_path(*line, &["Price", "BaseQuantity"]) {
             Some(node) => node
                 .text()
                 .and_then(|value| parse_decimal_scaled(value.trim())),
             None => Some((1_i128, 1_i128)),
         };
-        let line_amount = cents(line, &["LineExtensionAmount"]);
+        let line_amount = cents(*line, &["LineExtensionAmount"]);
 
         let (
             Some((quantity_value, quantity_scale)),
