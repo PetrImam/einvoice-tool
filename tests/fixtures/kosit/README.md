@@ -107,3 +107,9 @@ regression-tested without changing their semantics.
 The KoSIT differential workflow runs this derived document through the
 official XRechnung 3.0.2 UBL CreditNote scenario. The fixture's provenance
 must not be mistaken for an official upstream CreditNote example.
+
+A derived negative counterpart,
+`negative/negative-04-credit-note-missing-type-code.xml`, removes the
+mandatory `CreditNoteTypeCode` (BT-3) from the derived CreditNote. It is
+expected to be rejected by the official KoSIT CreditNote scenario. This is
+also a project-derived mutation, not an upstream KoSIT negative sample.
