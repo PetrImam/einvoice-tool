@@ -1574,6 +1574,108 @@ mod tests {
     }
 
     #[test]
+    fn vat_amount_is_calculated_and_rounded_to_cents() {
+        assert_eq!(rounded_vat_cents(10_000, "19"), Some(1_900));
+        assert_eq!(rounded_vat_cents(10_000, "19.00"), Some(1_900));
+        assert_eq!(rounded_vat_cents(1, "50"), Some(1));
+        assert_eq!(rounded_vat_cents(-1, "50"), Some(-1));
+        assert_eq!(rounded_vat_cents(1, "49"), Some(0));
+        assert_eq!(rounded_vat_cents(10_000, "0"), Some(0));
+    }
+
+    #[test]
+    fn wrong_tax_subtotal_tax_amount_is_reported() {
+        let xml = VALID.replace(
+            "<cbc:TaxAmount currencyID=\\"EUR\\">19.00</cbc:TaxAmount>",
+            "<cbc:TaxAmount currencyID=\\"EUR\\">18.00</cbc:TaxAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("не соответствует расчёту VAT")));
+    }
+
+    #[test]
+    fn wrong_taxable_base_is_reported() {
+        let xml = VALID.replace(
+            "<cbc:TaxableAmount currencyID=\\"EUR\\">100.00</cbc:TaxableAmount>",
+            "<cbc:TaxableAmount currencyID=\\"EUR\\">99.00</cbc:TaxableAmount>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("не совпадает с рассчитанной налоговой базой")));
+    }
+
+    #[test]
+    fn equivalent_rate_decimals_form_one_vat_group() {
+        let xml = VALID
+            .replace(
+                "<cbc:Percent>19</cbc:Percent>",
+                "<cbc:Percent>19.00</cbc:Percent>",
+            )
+            .replace(
+                "</cac:InvoiceLine>",
+                "</cac:InvoiceLine><cac:InvoiceLine><cbc:ID>2</cbc:ID><cbc:LineExtensionAmount currencyID=\\"EUR\\">50.00</cbc:LineExtensionAmount><cac:Item><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item></cac:InvoiceLine>",
+            )
+            .replace(
+                "<cbc:TaxableAmount currencyID=\\"EUR\\">100.00</cbc:TaxableAmount>",
+                "<cbc:TaxableAmount currencyID=\\"EUR\\">150.00</cbc:TaxableAmount>",
+            )
+            .replace(
+                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">150.00</cbc:LineExtensionAmount>\\n    <cbc:TaxExclusiveAmount",
+            )
+            .replace(
+                "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">100.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">150.00</cbc:TaxExclusiveAmount>",
+            )
+            .replace(
+                "<cbc:TaxInclusiveAmount currencyID=\\"EUR\\">119.00</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\\"EUR\\">178.50</cbc:TaxInclusiveAmount>",
+            )
+            .replace(
+                "<cbc:PayableAmount currencyID=\\"EUR\\">119.00</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\\"EUR\\">178.50</cbc:PayableAmount>",
+            )
+            .replace(
+                "<cbc:TaxAmount currencyID=\\"EUR\\">19.00</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\\"EUR\\">28.50</cbc:TaxAmount>",
+            );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn document_allowance_reduces_matching_vat_base() {
+        let xml = VALID
+            .replace(
+                "  <cac:TaxTotal>",
+                "  <cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\\"EUR\\">10.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>\\n  <cac:TaxTotal>",
+            )
+            .replace(
+                "<cbc:TaxableAmount currencyID=\\"EUR\\">100.00</cbc:TaxableAmount>",
+                "<cbc:TaxableAmount currencyID=\\"EUR\\">90.00</cbc:TaxableAmount>",
+            )
+            .replace(
+                "<cbc:TaxAmount currencyID=\\"EUR\\">19.00</cbc:TaxAmount>",
+                "<cbc:TaxAmount currencyID=\\"EUR\\">17.10</cbc:TaxAmount>",
+            )
+            .replace(
+                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\\n    <cbc:TaxExclusiveAmount",
+                "<cbc:LineExtensionAmount currencyID=\\"EUR\\">100.00</cbc:LineExtensionAmount>\\n    <cbc:AllowanceTotalAmount currencyID=\\"EUR\\">10.00</cbc:AllowanceTotalAmount>\\n    <cbc:TaxExclusiveAmount",
+            )
+            .replace(
+                "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">100.00</cbc:TaxExclusiveAmount>",
+                "<cbc:TaxExclusiveAmount currencyID=\\"EUR\\">90.00</cbc:TaxExclusiveAmount>",
+            )
+            .replace(
+                "<cbc:TaxInclusiveAmount currencyID=\\"EUR\\">119.00</cbc:TaxInclusiveAmount>",
+                "<cbc:TaxInclusiveAmount currencyID=\\"EUR\\">107.10</cbc:TaxInclusiveAmount>",
+            )
+            .replace(
+                "<cbc:PayableAmount currencyID=\\"EUR\\">119.00</cbc:PayableAmount>",
+                "<cbc:PayableAmount currencyID=\\"EUR\\">107.10</cbc:PayableAmount>",
+            );
+        assert!(validate(&xml).unwrap().is_empty(), "{:?}", validate(&xml).unwrap());
+    }
+
+    #[test]
     fn unsupported_vat_category_is_reported() {
         let xml = VALID.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>X</cbc:ID>");
         let errors = validate(&xml).unwrap();
@@ -1676,15 +1778,12 @@ mod tests {
     }
 
     #[test]
-    fn invoice_line_allowance_charge_requires_vat_category() {
+    fn invoice_line_allowance_charge_inherits_line_vat_category() {
         let xml = VALID.replace(
             "</cac:InvoiceLine>",
             "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge></cac:InvoiceLine>",
         );
-        let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| {
-            error.contains("InvoiceLine 1 AllowanceCharge 1: отсутствует TaxCategory")
-        }));
+        assert!(validate(&xml).unwrap().is_empty());
     }
 
     #[test]
