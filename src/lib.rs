@@ -852,6 +852,85 @@ fn is_valid_icelandic_xs_date(value: &str) -> bool {
     (1..=days_in_month).contains(&day)
 }
 
+fn validate_peppol_italian_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    if supplier_country(root, supplier).as_deref() != Some("IT") {
+        return;
+    }
+
+    // IT-R-001 applies to every seller PartyTaxScheme whose normalized
+    // TaxScheme ID is not VAT. CompanyID must normalize to 11–16 uppercase
+    // ASCII alphanumeric characters.
+    for party_tax_scheme in supplier.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PartyTaxScheme"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let tax_scheme_id = child(party_tax_scheme, "TaxScheme")
+            .and_then(|scheme| child(scheme, "ID"))
+            .map(xml_node_string_value)
+            .map(|value| normalize_xml_space(&value))
+            .unwrap_or_default();
+        if tax_scheme_id == "VAT" {
+            continue;
+        }
+
+        let company_id = child(party_tax_scheme, "CompanyID")
+            .map(xml_node_string_value)
+            .map(|value| normalize_xml_space(&value))
+            .unwrap_or_default();
+        let valid = (11..=16).contains(&company_id.len())
+            && company_id
+                .bytes()
+                .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit());
+        if !valid {
+            errors.push(
+                "IT-R-001: per il fornitore italiano CompanyID non-VAT deve contenere da 11 a 16 caratteri alfanumerici maiuscoli"
+                    .to_string(),
+            );
+        }
+    }
+
+    // IT-R-002..IT-R-004 are element-presence assertions; empty elements
+    // satisfy the published XPath.
+    let seller_address = find_path(supplier, &["PostalAddress"]);
+    let has_street = seller_address.is_some_and(|address| child(address, "StreetName").is_some());
+    let has_city = seller_address.is_some_and(|address| child(address, "CityName").is_some());
+    let has_postal_zone =
+        seller_address.is_some_and(|address| child(address, "PostalZone").is_some());
+
+    if !has_street {
+        errors.push("IT-R-002: il fornitore italiano deve indicare StreetName".to_string());
+    }
+    if !has_city {
+        errors.push("IT-R-003: il fornitore italiano deve indicare CityName".to_string());
+    }
+    if !has_postal_zone {
+        errors.push("IT-R-004: il fornitore italiano deve indicare PostalZone".to_string());
+    }
+}
+
 fn validate_peppol_icelandic_rules(
     root: Node,
     profile: &ProfileDetection,
@@ -4582,6 +4661,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_greek_invoice_id_rules(root, &profile, &mut errors);
     validate_peppol_greek_supplier_rules(root, &profile, &mut errors);
     validate_peppol_icelandic_rules(root, &profile, &mut errors);
+    validate_peppol_italian_rules(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
@@ -5020,6 +5100,11 @@ fn extract_rule_code(message: &str) -> Option<String> {
     {
         Some(candidate.to_string())
     } else if candidate.starts_with("IS-R-")
+        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
+        && candidate.len() > 5
+    {
+        Some(candidate.to_string())
+    } else if candidate.starts_with("IT-R-")
         && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
         && candidate.len() > 5
     {
