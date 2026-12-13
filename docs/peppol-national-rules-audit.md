@@ -26,8 +26,33 @@ Initial source-audit revision: `ba9893a7b28fb54bd1c6d32b82f280a0e2423ae2`. The s
 | DE-R-026 | Implemented | Warning; UBL Invoice and CreditNote; both postal countries DE; type code 384 without preceding invoice reference. |
 | SK-R-001 | Implemented | Warning; UBL Invoice only; type code 384; seller/buyer country variables resolve SK using the official VAT-prefix-first fallback. |
 | SK-R-002–SK-R-007 | Implemented | Warnings; UBL Invoice and CreditNote; both postal countries SK; seller/buyer street, city, and postal code. |
+| SE-R-001–SE-R-004 | Implemented | Fatal; UBL Invoice and CreditNote. Swedish supplier postal country; VAT number shape and seller legal registration number numeric/length checks. |
+| SE-R-005 | Implemented | Fatal; UBL Invoice and CreditNote. Non-VAT Seller tax registration identifier must normalize to `GODKÄND FÖR F-SKATT` when the seller has a legal CompanyID. |
+| SE-R-006 | Implemented | Fatal; UBL Invoice and CreditNote; domestic Swedish seller/buyer only, seller VAT prefix SE, category S only, rates 6/12/25. |
+| SE-R-007–SE-R-010 | Implemented | Warnings; UBL Invoice and CreditNote; PaymentMeansCode 30 with the matching Plusgiro/Bankgiro branch ID; numeric and length recommendations. |
+| SE-R-011–SE-R-012 | Intentionally inactive | Official November 2026 Schematron assertions are `false()`; no findings are emitted. |
+| SE-R-013 | Implemented | Fatal; UBL Invoice and CreditNote; Swedish seller PartyLegalEntity CompanyID check digit validated with the exact OpenPeppol `u:checkSEOrgnr` algorithm. |
 
-No other country-specific rule identifiers from the November 2026 UBL national-rule catalogue were found in the implementation source. The sections below distinguish exact coverage from possible overlap with general Peppol rules; overlap is not treated as equivalent coverage until the XPath/context and regression cases are verified.
+The table records the country-specific rule families now present in the implementation source, including the Swedish SE-R series. The sections below distinguish exact coverage from possible overlap with general Peppol rules; overlap is not treated as equivalent coverage until the XPath/context and regression cases are verified.
+
+## Sweden (SE)
+
+Reference release: Peppol BIS Billing 3.1.0 / 2026-Q4. The rules below are UBL-specific and apply to both Invoice and CreditNote unless their published context narrows the scope.
+
+- **SE-R-001 / SE-R-002 (fatal):** seller postal country is exactly SE; the PartyTaxScheme TaxScheme ID is VAT; the CompanyID starts with SE. SE-R-001 checks 14 normalized characters; SE-R-002 checks that the following 12 characters are numeric.
+- **SE-R-003 / SE-R-004 / SE-R-013 (fatal):** seller postal country is exactly SE and PartyLegalEntity/CompanyID exists. The official tests independently check numeric conversion, 10 normalized characters, and the Swedish organisation-number check digit.
+- **SE-R-005 (fatal):** seller postal country is SE and PartyLegalEntity/CompanyID exists; each non-VAT PartyTaxScheme/CompanyID must normalize case-insensitively to `GODKÄND FÖR F-SKATT`.
+- **SE-R-006 (fatal):** applies only when seller postal country is SE, seller VAT CompanyID starts with SE, and buyer postal country is SE. In UBL, only TaxCategory and ClassifiedTaxCategory with category ID S are checked; Percent must be 6, 12, or 25. The November 2026 release explicitly changed the rule to domestic transactions and UBL category S only.
+- **SE-R-007 / SE-R-008 (warning):** PaymentMeansCode 30 with branch ID SE:PLUSGIRO / SE:BANKGIRO; corresponding account ID should be numeric.
+- **SE-R-009 / SE-R-010 (warning):** same Bankgiro / Plusgiro contexts; account ID should have 7–8 / 2–8 normalized characters respectively.
+- **SE-R-011 / SE-R-012:** the published UBL assertions are `false()`; they intentionally produce no findings and are not approximated with local heuristics.
+- **SE-R-013:** implementation follows the published OpenPeppol `u:checkSEOrgnr` function, including its numeric guard and first-nine-digit/check-digit Luhn calculation. The independent 10-character condition remains SE-R-004.
+
+Primary rule references:
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/SE-R-001/
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/SE-R-006/
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/SE-R-013/
+- https://github.com/OpenPEPPOL/peppol-bis-invoice-3/blob/master/rules/sch/PEPPOL-EN16931-UBL.sch
 
 ## Germany (DE)
 
