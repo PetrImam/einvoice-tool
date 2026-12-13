@@ -330,6 +330,75 @@ fn validate_credit_note_type_code(root: Node, errors: &mut Vec<String>) {
     }
 }
 
+
+fn validate_billing_references(root: Node, errors: &mut Vec<String>) {
+    // BG-3 is optional (0..n). If a BillingReference is supplied, it must
+    // identify exactly one preceding invoice document (BR-55 / Peppol R166).
+    let billing_references: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "BillingReference"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    for (index, billing_reference) in billing_references.iter().enumerate() {
+        let invoice_references: Vec<Node> = billing_reference
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "InvoiceDocumentReference"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+
+        if invoice_references.len() != 1 {
+            errors.push(format!(
+                "BR-55 / PEPPOL-EN16931-R166: BillingReference #{} должен содержать ровно один InvoiceDocumentReference",
+                index + 1
+            ));
+            continue;
+        }
+
+        let invoice_reference = invoice_references[0];
+        let identifiers: Vec<Node> = invoice_reference
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "ID"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .collect();
+
+        if identifiers.len() != 1
+            || identifiers[0]
+                .text()
+                .is_none_or(|value| value.trim().is_empty())
+        {
+            errors.push(format!(
+                "BR-55: BillingReference #{} должен содержать ровно один непустой номер исходного документа (BT-25)",
+                index + 1
+            ));
+        }
+
+        let issue_dates = invoice_reference
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "IssueDate"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if issue_dates > 1 {
+            errors.push(format!(
+                "BT-26: IssueDate в BillingReference #{} не должен повторяться",
+                index + 1
+            ));
+        }
+    }
+}
+
 fn extract_tax_subtotals(total: Node) -> Vec<TaxSubtotalData> {
     total
         .children()
@@ -1390,6 +1459,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     if is_credit_note {
         validate_credit_note_type_code(root, &mut errors);
     }
+    validate_billing_references(root, &mut errors);
 
     // 2. Document lines (InvoiceLine or CreditNoteLine).
     let lines: Vec<Node> = root
@@ -3410,6 +3480,73 @@ mod credit_note_tests {
             .replace("</cac:CreditNoteLine>", "</cac:RemovedCreditNoteLine>");
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("CreditNoteLine")));
+    }
+
+
+    #[test]
+    fn credit_note_381_does_not_require_preceding_invoice_reference() {
+        assert!(
+            validate(VALID_CREDIT_NOTE).unwrap().is_empty(),
+            "commercial CreditNote code 381 may omit BG-3"
+        );
+    }
+
+    #[test]
+    fn accepts_one_preceding_invoice_reference() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-2026-001</cbc:ID><cbc:IssueDate>2026-01-15</cbc:IssueDate></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn accepts_multiple_preceding_invoice_references() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-001</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-002</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_billing_reference_without_invoice_document_reference() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference/>\n    <cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BR-55") || error.contains("R166")));
+    }
+
+    #[test]
+    fn rejects_billing_reference_without_preceding_invoice_id() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:IssueDate>2026-01-15</cbc:IssueDate></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BT-25")));
+    }
+
+    #[test]
+    fn rejects_multiple_invoice_document_references_in_one_billing_reference() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-001</cbc:ID></cac:InvoiceDocumentReference><cac:InvoiceDocumentReference><cbc:ID>INV-002</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("R166")));
+    }
+
+    #[test]
+    fn rejects_duplicate_preceding_invoice_ids_inside_reference() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "    <cac:AccountingSupplierParty>",
+            "    <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-001</cbc:ID><cbc:ID>INV-002</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n    <cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BT-25")));
     }
 
     #[test]
