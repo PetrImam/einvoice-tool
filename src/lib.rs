@@ -5704,6 +5704,36 @@ fn extract_rule_code(message: &str) -> Option<String> {
 // November 2026 release. The published XPath scopes the rule to CompanyID
 // values under a VAT PartyTaxScheme that start with LU after XML-space
 // normalization and case folding.
+// PEPPOL-COMMON-R062: Belgian VAT identifiers in VAT PartyTaxScheme groups.
+fn is_valid_belgian_vat(value: &str) -> bool {
+    let normalized = normalize_xml_space(value).to_ascii_uppercase();
+    let Some(number) = normalized.strip_prefix("BE") else {
+        return false;
+    };
+    if number.len() != 10 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    if !matches!(number.as_bytes()[0], b'0' | b'1') {
+        return false;
+    }
+
+    // The official u:mod97-0208 helper calculates 97 - (first 8 digits mod 97)
+    // and compares it with the final two digits.
+    let Some(base) = number
+        .get(..8)
+        .and_then(|digits| digits.parse::<u32>().ok())
+    else {
+        return false;
+    };
+    let Some(check_digits) = number
+        .get(8..)
+        .and_then(|digits| digits.parse::<u32>().ok())
+    else {
+        return false;
+    };
+    97 - (base % 97) == check_digits
+}
+
 fn is_valid_luxembourg_vat(value: &str) -> bool {
     let normalized = normalize_xml_space(value).to_ascii_uppercase();
     let Some(number) = normalized.strip_prefix("LU") else {
@@ -5875,6 +5905,39 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                     "PEPPOL-COMMON-R059: люксембургский Matricule {value:?} должен содержать 11 цифр, код правовой формы 20–99 и контрольную цифру MOD-11"
                 ),
             });
+        }
+    }
+
+    // PEPPOL-COMMON-R062 checks BE-prefixed CompanyID values only when
+    // they belong to a VAT PartyTaxScheme (seller, buyer, or tax representative).
+    // The 2026-Q4 severity is Warning; it is not blocking.
+    for tax_scheme_group in &tax_scheme_groups {
+        let is_vat_scheme = child(*tax_scheme_group, "TaxScheme")
+            .and_then(|scheme| child(scheme, "ID"))
+            .map(xml_node_string_value)
+            .is_some_and(|value| normalize_xml_space(&value) == "VAT");
+        if !is_vat_scheme {
+            continue;
+        }
+
+        for company_id in tax_scheme_group.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CompanyID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        }) {
+            let value = normalize_xml_space(&xml_node_string_value(company_id));
+            if !value.to_ascii_uppercase().starts_with("BE") {
+                continue;
+            }
+            if !is_valid_belgian_vat(&value) {
+                warnings.push(ValidationIssue {
+                    severity: ValidationSeverity::Warning,
+                    code: Some("PEPPOL-COMMON-R062".to_string()),
+                    message: format!(
+                        "PEPPOL-COMMON-R062: бельгийский VAT identifier {value:?} должен иметь формат BE0/1 и ещё 9 цифр с контрольным числом MOD-97"
+                    ),
+                });
+            }
         }
     }
 
@@ -14389,6 +14452,13 @@ mod peppol_common_rule_tests {
             .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R059"))
     }
 
+    fn has_r062_warning(xml: &str) -> bool {
+        validate_detailed(xml)
+            .unwrap()
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R062"))
+    }
+
     #[test]
     fn peppol_common_r059_validates_mod11_and_legal_form_type() {
         assert!(is_valid_luxembourg_matricule("19912345672"));
@@ -14521,6 +14591,76 @@ mod peppol_common_rule_tests {
         assert!(
             has_r058_warning(&invalid),
             "CreditNote invalid VAT must warn"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r062_validates_format_and_mod97() {
+        assert!(is_valid_belgian_vat("BE0123456749"));
+        assert!(is_valid_belgian_vat("be0123456749"));
+        assert!(is_valid_belgian_vat(" BE0123456749 "));
+        assert!(!is_valid_belgian_vat("BE0123456750"));
+        assert!(!is_valid_belgian_vat("BE2123456749"));
+        assert!(!is_valid_belgian_vat("BE123456749"));
+        assert!(!is_valid_belgian_vat("BE012345674"));
+        assert!(!is_valid_belgian_vat("BE01234567A9"));
+        assert!(!is_valid_belgian_vat("0123456749"));
+    }
+
+    #[test]
+    fn peppol_common_r062_checks_seller_buyer_and_tax_representative_warning_only() {
+        let mut xml = peppol_invoice().replace(
+            "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+            "<cbc:CompanyID>BE0123456750</cbc:CompanyID>",
+        );
+        let buyer_end = xml
+            .find("</cac:AccountingCustomerParty>")
+            .expect("buyer party exists");
+        let buyer_party_end = xml[..buyer_end]
+            .rfind("</cac:Party>")
+            .expect("buyer Party exists");
+        xml.insert_str(
+            buyer_party_end,
+            "<cac:PartyTaxScheme><cbc:CompanyID>be0123456750</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+        );
+        xml = xml.replace(
+            "</Invoice>",
+            "<cac:TaxRepresentativeParty><cac:PartyTaxScheme><cbc:CompanyID>BE0123456750</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty></Invoice>",
+        );
+
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R062"))
+                .count(),
+            3,
+            "seller, buyer, and tax representative VAT identifiers must be checked"
+        );
+        assert!(
+            !report.issues.iter().any(|issue| {
+                issue.code.as_deref() == Some("PEPPOL-COMMON-R062")
+                    && issue.severity == ValidationSeverity::Error
+            }),
+            "R062 is warning-only in the 2026-Q4 release"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r062_checks_credit_note_and_excludes_non_vat_scheme() {
+        let invalid = peppol_credit_note().replace(
+            "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+            "<cbc:CompanyID> BE0123456750 </cbc:CompanyID>",
+        );
+        assert!(has_r062_warning(&invalid), "CreditNote invalid VAT must warn");
+
+        let excluded = peppol_invoice().replace(
+            "<cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            "<cbc:CompanyID>BE0123456750</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme>",
+        );
+        assert!(
+            !has_r062_warning(&excluded),
+            "BE CompanyID under a non-VAT tax scheme is outside R062"
         );
     }
 
