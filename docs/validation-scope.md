@@ -92,7 +92,13 @@ identifiers are recognized with the Peppol Billing CustomizationID; an unknown
 process identifier is reported as R007 for Invoice and CreditNote. R002 limits
 document-level cbc:Note to one, except when both seller and buyer postal
 countries are Germany; it applies to Invoice and CreditNote and does not count
-notes nested inside other groups.
+notes nested inside other groups. R040 checks document- and line-level
+AllowanceCharge calculations with the official 0.02 tolerance; R041/R042
+require BaseAmount and MultiplierFactorNumeric together; R043 validates
+ChargeIndicator on document- and line-level groups. R044 rejects charges in
+Price/AllowanceCharge, and R046 reconciles PriceAmount to BaseAmount minus
+Amount when a gross price is supplied. The R040-R046 rules are applied to
+Peppol Invoice and CreditNote only.
 These checks cover only the currently encoded subset of Peppol rules.
 
 ### Warnings
