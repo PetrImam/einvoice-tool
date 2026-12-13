@@ -3613,6 +3613,82 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                             .to_string(),
                     );
                 }
+
+                // DK-R-007: code 49 requires both the mandate identifier
+                // and the payer's financial-account identifier.
+                if code == "49" {
+                    let mandate_id = find_path(payment_means, &["PaymentMandate", "ID"])
+                        .and_then(|node| node.text())
+                        .map(normalize_xml_space)
+                        .unwrap_or_default();
+                    let payer_account_id = find_path(
+                        payment_means,
+                        &["PaymentMandate", "PayerFinancialAccount", "ID"],
+                    )
+                    .and_then(|node| node.text())
+                    .map(normalize_xml_space)
+                    .unwrap_or_default();
+                    if mandate_id.is_empty() || payer_account_id.is_empty() {
+                        errors.push(
+                            "DK-R-007: при PaymentMeansCode 49 требуются ID мандата и ID счёта плательщика"
+                                .to_string(),
+                        );
+                    }
+                }
+
+                let payment_id = child(payment_means, "PaymentID")
+                    .and_then(|node| node.text())
+                    .unwrap_or("");
+
+                // DK-R-008: Danish Giro (code 50) requires one of the
+                // specified card-type prefixes and a 7- or 8-digit account.
+                if code == "50" {
+                    let valid_giro_prefix =
+                        ["01#", "04#", "15#"].iter().any(|prefix| payment_id.starts_with(prefix));
+                    let valid_giro_account = (7..=8).contains(&account_id.chars().count())
+                        && account_id.bytes().all(|byte| byte.is_ascii_digit());
+                    if !valid_giro_prefix || !valid_giro_account {
+                        errors.push(
+                            "DK-R-008: при PaymentMeansCode 50 требуется PaymentID с префиксом 01#, 04# или 15# и 7–8-значный Giro-счёт"
+                                .to_string(),
+                        );
+                    }
+
+                    // DK-R-009: 04#/15# Giro PaymentIDs must contain a
+                    // 16-character instruction identifier (19 characters total).
+                    if (payment_id.starts_with("04#") || payment_id.starts_with("15#"))
+                        && payment_id.chars().count() != 19
+                    {
+                        errors.push(
+                            "DK-R-009: при префиксе 04# или 15# в PaymentID требуется ровно 16 символов instruction ID"
+                                .to_string(),
+                        );
+                    }
+                }
+
+                // DK-R-010: Danish FIK (code 93) requires a recognized
+                // card-type prefix and an exactly eight-character account.
+                if code == "93" {
+                    let valid_fik_prefix =
+                        ["71#", "73#", "75#"].iter().any(|prefix| payment_id.starts_with(prefix));
+                    if !valid_fik_prefix || account_id.chars().count() != 8 {
+                        errors.push(
+                            "DK-R-010: при PaymentMeansCode 93 требуется PaymentID с префиксом 71#, 73# или 75# и восьмисимвольный счёт"
+                                .to_string(),
+                        );
+                    }
+
+                    // DK-R-011: 71#/75# FIK PaymentIDs carry a 15- or
+                    // 16-character instruction identifier.
+                    if (payment_id.starts_with("71#") || payment_id.starts_with("75#"))
+                        && !matches!(payment_id.chars().count(), 18 | 19)
+                    {
+                        errors.push(
+                            "DK-R-011: при префиксе 71# или 75# длина PaymentID должна быть 18 или 19 символов"
+                                .to_string(),
+                        );
+                    }
+                }
             }
         }
     }
