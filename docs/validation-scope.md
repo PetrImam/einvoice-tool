@@ -312,3 +312,10 @@ and CreditNote when both postal-address country codes are DE:
 - DE-R-017 reports a non-blocking warning when BT-3 is outside the shared
   UNTDID 1001 subset 326, 380, 384, 389, 381, 875, 876, and 877. It does not
   make the detailed validation report invalid.
+- DE-R-018 validates Skonto entries in the first `cbc:Note` of each
+  `cac:PaymentTerms` group. Each entry must use the exact uppercase format
+  `#SKONTO#TAGE=N#PROZENT=N.NN#` with optional
+  `#BASISBETRAG=N.NN#` (negative base amounts are permitted), and each Skonto
+  line must end with an XML line break. Days are unsigned integers; percentage
+  and optional base amount have exactly two decimal places. The rule does not
+  require a Skonto entry when no Skonto line is supplied.
