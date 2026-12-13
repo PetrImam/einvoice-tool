@@ -889,7 +889,10 @@ fn has_nl_company_identifier_scheme(company_id: Node) -> bool {
 }
 
 fn is_valid_norwegian_organization_number(number: &str) -> bool {
-    if number.len() != 9 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+    if number.len() != 9
+        || !number.bytes().all(|byte| byte.is_ascii_digit())
+        || !number.bytes().any(|byte| byte != b'0')
+    {
         return false;
     }
 
@@ -14035,6 +14038,7 @@ mod peppol_norwegian_rule_tests {
             "NO745707328MVA",
             "NO74570732MVA",
             "NO745707327",
+            "NO000000000MVA",
             "NO745707327mva",
             "NOABCDEFGHMVA",
             "NO74570732XMVA",
