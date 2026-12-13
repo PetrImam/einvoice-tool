@@ -176,3 +176,24 @@ quantity and unit price required for this calculation.
   document ACCEPTABLE under the XRechnung scenario's non-blocking severity.
   The Rust validator deliberately does not convert this finding into a fatal
   XRechnung error; strict R120 enforcement is reserved for Peppol BIS Billing.
+
+
+### Stage 5.6.5 — preceding invoice references (BG-3)
+
+BG-3 is optional (0..n): a commercial CreditNote with BT-3 code 381 does not
+have to reference a preceding invoice under XRechnung 3.0.2. A corrected
+invoice uses the Invoice syntax with InvoiceTypeCode 384 and must reference
+the original invoice or credit note; 384 is not a valid CreditNoteTypeCode.
+
+When a BillingReference group is supplied, it must contain exactly one
+InvoiceDocumentReference and that reference must contain exactly one
+non-empty BT-25 identifier. A preceding issue date (BT-26) is optional and
+must not be repeated. The validator does not infer a requirement for BG-3
+from negative amounts or from CreditNote code 381.
+
+- `derived-credit-note-03-with-preceding-reference.xml`: derived positive CreditNote with one preceding invoice reference.
+- `negative/negative-09-credit-note-reference-missing-id.xml`: derived negative mutation with the BT-25 identifier removed.
+
+The positive/negative documents are controlled project-derived fixtures, not
+upstream KoSIT test-suite samples. KoSIT differential validation is used to
+check their scenario outcomes.
