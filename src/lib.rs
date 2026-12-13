@@ -7253,11 +7253,19 @@ mod credit_note_tests {
             "<cbc:CreditedQuantity unitCode=\"EA\">",
         );
         let errors = validate(&as_peppol_credit_note(&mismatch)).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R130")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R130"))
+        );
 
         let matching = mismatch.replace("unitCode=\"KGM\"", "unitCode=\"EA\"");
         let errors = validate(&as_peppol_credit_note(&matching)).unwrap();
-        assert!(!errors.iter().any(|error| error.contains("PEPPOL-EN16931-R130")));
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R130"))
+        );
     }
 
     #[test]
