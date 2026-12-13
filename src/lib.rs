@@ -4124,6 +4124,231 @@ fn validate_peppol_german_domestic_rules(
     }
 }
 
+fn is_swedish_postal_party(party: Node) -> bool {
+    find_path(
+        party,
+        &["PostalAddress", "Country", "IdentificationCode"],
+    )
+    .is_some_and(|country| xml_node_string_value(country) == "SE")
+}
+
+fn is_xpath_numeric_value(value: &str) -> bool {
+    // XPath 1.0 number() accepts an optional minus sign and a decimal
+    // representation, but not Rust-specific forms such as exponent notation.
+    let value = normalize_xml_space(value);
+    if value.is_empty() {
+        return false;
+    }
+    let value = value.strip_prefix('-').unwrap_or(&value);
+    let mut parts = value.split('.');
+    let integer = parts.next().unwrap_or_default();
+    let fraction = parts.next();
+    if parts.next().is_some() {
+        return false;
+    }
+    let integer_is_valid = integer.bytes().all(|byte| byte.is_ascii_digit());
+    let fraction_is_valid = fraction
+        .is_none_or(|part| part.bytes().all(|byte| byte.is_ascii_digit()));
+    let has_digit = integer.bytes().any(|byte| byte.is_ascii_digit())
+        || fraction.is_some_and(|part| part.bytes().any(|byte| byte.is_ascii_digit()));
+    integer_is_valid && fraction_is_valid && has_digit
+}
+
+fn is_valid_swedish_organisation_number(value: &str) -> bool {
+    // Exact logic of OpenPeppol u:checkSEOrgnr in the UBL Schematron:
+    // numeric input, first nine digits as the main part, tenth as check digit.
+    // Length is checked independently by SE-R-004.
+    let digits = value.as_bytes();
+    if !digits.iter().all(u8::is_ascii_digit) || digits.len() < 10 {
+        return false;
+    }
+
+    let mut sum = 0_u32;
+    for (position, digit) in digits[..9].iter().rev().enumerate() {
+        let value = u32::from(*digit - b'0');
+        if position % 2 == 0 {
+            let doubled = value * 2;
+            sum += doubled % 10 + doubled / 10;
+        } else {
+            sum += value;
+        }
+    }
+
+    let calculated_check_digit = (10 - sum % 10) % 10;
+    calculated_check_digit == u32::from(digits[9] - b'0')
+}
+
+fn validate_peppol_swedish_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    let swedish_supplier = is_swedish_postal_party(supplier);
+
+    // SE-R-001/002: Swedish VAT identifiers require the exact VAT scheme,
+    // an SE prefix, and the Swedish supplier postal-country context.
+    if swedish_supplier {
+        for tax_scheme in supplier.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyTaxScheme"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let is_vat = child(tax_scheme, "TaxScheme")
+                .and_then(|scheme| child(scheme, "ID"))
+                .is_some_and(|scheme_id| xml_node_string_value(scheme_id) == "VAT");
+            if !is_vat {
+                continue;
+            }
+            let Some(company_id) = child(tax_scheme, "CompanyID") else {
+                continue;
+            };
+            let value = xml_node_string_value(company_id);
+            if !value.starts_with("SE") {
+                continue;
+            }
+
+            if value.chars().count() != 14 {
+                errors.push(
+                    "SE-R-001: шведский VAT-номер поставщика должен содержать 14 символов"
+                        .to_string(),
+                );
+            }
+            let trailing_twelve: String = value.chars().skip(2).take(12).collect();
+            if !is_xpath_numeric_value(&trailing_twelve) {
+                errors.push(
+                    "SE-R-002: последние 12 символов шведского VAT-номера должны быть числовыми"
+                        .to_string(),
+                );
+            }
+        }
+
+        // SE-R-003/004/013 share the exact PartyLegalEntity context.
+        for legal_entity in supplier.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyLegalEntity"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let Some(company_id) = child(legal_entity, "CompanyID") else {
+                continue;
+            };
+            let value = xml_node_string_value(company_id);
+            if !is_xpath_numeric_value(&value) {
+                errors.push(
+                    "SE-R-003: шведский регистрационный номер организации должен быть числовым"
+                        .to_string(),
+                );
+            }
+            if normalize_xml_space(&value).chars().count() != 10 {
+                errors.push(
+                    "SE-R-004: шведский регистрационный номер организации должен содержать 10 символов"
+                        .to_string(),
+                );
+            }
+            if !is_valid_swedish_organisation_number(&normalize_xml_space(&value)) {
+                errors.push(
+                    "SE-R-013: контрольная цифра шведского регистрационного номера организации не соответствует алгоритму Luhn"
+                        .to_string(),
+                );
+            }
+        }
+
+        // SE-R-005: every non-VAT Seller tax registration identifier is
+        // checked when the seller has a legal registration CompanyID.
+        let has_legal_company_id = supplier.children().any(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyLegalEntity"
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && child(node, "CompanyID").is_some()
+        });
+        if has_legal_company_id {
+            for tax_scheme in supplier.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PartyTaxScheme"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let scheme_id = child(tax_scheme, "TaxScheme")
+                    .and_then(|scheme| child(scheme, "ID"))
+                    .map(xml_node_string_value)
+                    .unwrap_or_default();
+                if normalize_xml_space(&scheme_id).to_uppercase() == "VAT" {
+                    continue;
+                }
+                if let Some(company_id) = child(tax_scheme, "CompanyID") {
+                    let value = normalize_xml_space(&xml_node_string_value(company_id))
+                        .to_uppercase();
+                    if value != "GODKÄND FÖR F-SKATT" {
+                        errors.push(
+                            "SE-R-005: для шведского поставщика в Seller tax registration identifier требуется GODKÄND FÖR F-SKATT"
+                                .to_string(),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // SE-R-006 is domestic-only in the November 2026 release, and its UBL
+    // context selects category S only. It requires a Swedish VAT prefix too.
+    let swedish_vat_supplier = swedish_supplier
+        && supplier.children().any(|tax_scheme| {
+            tax_scheme.is_element()
+                && tax_scheme.tag_name().name() == "PartyTaxScheme"
+                && tax_scheme.tag_name().namespace() == Some(CAC_NS)
+                && child(tax_scheme, "TaxScheme")
+                    .and_then(|scheme| child(scheme, "ID"))
+                    .is_some_and(|id| xml_node_string_value(id) == "VAT")
+                && child(tax_scheme, "CompanyID")
+                    .is_some_and(|id| xml_node_string_value(id).starts_with("SE"))
+        });
+    let swedish_buyer = find_path(root, &["AccountingCustomerParty", "Party"])
+        .is_some_and(is_swedish_postal_party);
+    if swedish_vat_supplier && swedish_buyer {
+        for category in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && matches!(node.tag_name().name(), "TaxCategory" | "ClassifiedTaxCategory")
+        }) {
+            let is_standard_category = child(category, "ID")
+                .is_some_and(|id| xml_node_string_value(id) == "S");
+            if !is_standard_category {
+                continue;
+            }
+            let valid_rate = child(category, "Percent")
+                .map(xml_node_string_value)
+                .is_some_and(|value| {
+                    is_xpath_numeric_value(&value)
+                        && value.trim().parse::<f64>().is_ok_and(|rate| {
+                            rate == 6.0 || rate == 12.0 || rate == 25.0
+                        })
+                });
+            if !valid_rate {
+                errors.push(
+                    "SE-R-006: для стандартной категории VAT S в шведской внутренней операции ставка должна быть 6, 12 или 25"
+                        .to_string(),
+                );
+            }
+        }
+    }
+}
+
 fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: &mut Vec<String>) {
     if !matches!(
         profile,
@@ -4653,6 +4878,7 @@ fn validate_document(root: Node) -> Vec<String> {
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
     validate_peppol_german_domestic_rules(root, &profile, &mut errors);
+    validate_peppol_swedish_rules(root, &profile, &mut errors);
     validate_peppol_danish_rules(root, &profile, &mut errors);
     validate_peppol_greek_invoice_id_rules(root, &profile, &mut errors);
     validate_peppol_greek_supplier_rules(root, &profile, &mut errors);
@@ -5217,6 +5443,80 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             });
         }
     }
+
+    // SE-R-007..SE-R-010 are non-blocking payment-account recommendations.
+    // Their context requires a Swedish seller, PaymentMeansCode 30, the
+    // matching branch identifier, and an existing PayeeFinancialAccount/ID.
+    if is_swedish_postal_party(supplier) {
+        for (index, payment_means) in root
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PaymentMeans"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .enumerate()
+        {
+            let code = optional_text(payment_means, &["PaymentMeansCode"])
+                .unwrap_or_default();
+            if code != "30" {
+                continue;
+            }
+            let branch_id = optional_text(
+                payment_means,
+                &["PayeeFinancialAccount", "FinancialInstitutionBranch", "ID"],
+            )
+            .unwrap_or_default();
+            let account_id = optional_text(payment_means, &["PayeeFinancialAccount", "ID"]);
+            let Some(account_id) = account_id else {
+                continue;
+            };
+            let normalized_account = normalize_xml_space(&account_id);
+
+            let rule = match branch_id.as_str() {
+                "SE:PLUSGIRO" => Some((
+                    "SE-R-007",
+                    "SE-R-010",
+                    is_xpath_numeric_value(&normalized_account),
+                    (2..=8).contains(&normalized_account.chars().count()),
+                    "Plusgiro",
+                )),
+                "SE:BANKGIRO" => Some((
+                    "SE-R-008",
+                    "SE-R-009",
+                    is_xpath_numeric_value(&normalized_account),
+                    (7..=8).contains(&normalized_account.chars().count()),
+                    "Bankgiro",
+                )),
+                _ => None,
+            };
+            if let Some((numeric_code, length_code, is_numeric, valid_length, label)) = rule {
+                if !is_numeric {
+                    warnings.push(ValidationIssue {
+                        severity: ValidationSeverity::Warning,
+                        code: Some(numeric_code.to_string()),
+                        message: format!(
+                            "{numeric_code}: {label} Account ID в PaymentMeans {} рекомендуется указывать числом",
+                            index + 1
+                        ),
+                    });
+                }
+                if !valid_length {
+                    warnings.push(ValidationIssue {
+                        severity: ValidationSeverity::Warning,
+                        code: Some(length_code.to_string()),
+                        message: format!(
+                            "{length_code}: {label} Account ID в PaymentMeans {} рекомендуется указывать требуемой длины",
+                            index + 1
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
+    // SE-R-011 and SE-R-012 deliberately have false() as their published
+    // November 2026 Schematron test. They must not emit warnings.
 
     let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) else {
         return warnings;
@@ -12792,6 +13092,180 @@ mod peppol_italian_rule_tests {
         let report = validate_detailed(&non_italian).unwrap();
         for code in ["IT-R-001", "IT-R-002", "IT-R-003", "IT-R-004"] {
             assert!(!has_error(&report, code), "{code}");
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod peppol_swedish_rule_tests {
+    use super::*;
+
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+
+    fn swedish_peppol_invoice() -> String {
+        let mut xml = VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>SE556016068001</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:RegistrationName>Muster GmbH</cbc:RegistrationName>",
+                "<cbc:CompanyID>5560160680</cbc:CompanyID><cbc:RegistrationName>Muster GmbH</cbc:RegistrationName>",
+            )
+            .replacen(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>SE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+                1,
+            )
+            .replacen(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>SE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+                1,
+            );
+        xml = xml.replace("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent>25</cbc:Percent>");
+        xml
+    }
+
+    fn with_swedish_payment_means(xml: &str, account_id: &str, branch_id: &str) -> String {
+        let replacement = format!(
+            "<cac:PaymentMeans><cbc:PaymentMeansCode>30</cbc:PaymentMeansCode><cac:PayeeFinancialAccount><cbc:ID>{account_id}</cbc:ID><cac:FinancialInstitutionBranch><cbc:ID>{branch_id}</cbc:ID></cac:FinancialInstitutionBranch></cac:PayeeFinancialAccount></cac:PaymentMeans>"
+        );
+        let start = xml.find("<cac:PaymentMeans>").unwrap();
+        let end = xml[start..].find("</cac:PaymentMeans>").unwrap()
+            + start
+            + "</cac:PaymentMeans>".len();
+        format!("{}{}{}", &xml[..start], replacement, &xml[end..])
+    }
+
+    fn has_error(report: &ValidationReport, code: &str) -> bool {
+        report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    fn has_warning(report: &ValidationReport, code: &str) -> bool {
+        report
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn se_r_001_to_r_004_and_se_r_013_validate_swedish_identifiers() {
+        let valid = validate_detailed(&swedish_peppol_invoice()).unwrap();
+        for code in ["SE-R-001", "SE-R-002", "SE-R-003", "SE-R-004", "SE-R-013"] {
+            assert!(!has_error(&valid, code), "unexpected {code}");
+        }
+
+        let bad_vat_length = swedish_peppol_invoice().replace(
+            "<cbc:CompanyID>SE556016068001</cbc:CompanyID>",
+            "<cbc:CompanyID>SE55601606800</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&bad_vat_length).unwrap();
+        assert!(has_error(&report, "SE-R-001"));
+
+        let bad_vat_digits = swedish_peppol_invoice().replace(
+            "<cbc:CompanyID>SE556016068001</cbc:CompanyID>",
+            "<cbc:CompanyID>SE55601606A001</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&bad_vat_digits).unwrap();
+        assert!(has_error(&report, "SE-R-002"));
+
+        let non_numeric_org = swedish_peppol_invoice().replace(
+            "<cbc:CompanyID>5560160680</cbc:CompanyID>",
+            "<cbc:CompanyID>55601606A0</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&non_numeric_org).unwrap();
+        assert!(has_error(&report, "SE-R-003"));
+
+        let wrong_org_length = swedish_peppol_invoice().replace(
+            "<cbc:CompanyID>5560160680</cbc:CompanyID>",
+            "<cbc:CompanyID>556016068</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&wrong_org_length).unwrap();
+        assert!(has_error(&report, "SE-R-004"));
+
+        let bad_check_digit = swedish_peppol_invoice().replace(
+            "<cbc:CompanyID>5560160680</cbc:CompanyID>",
+            "<cbc:CompanyID>5560160681</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&bad_check_digit).unwrap();
+        assert!(has_error(&report, "SE-R-013"));
+    }
+
+    #[test]
+    fn se_r_005_requires_the_exact_f_tax_registration_text() {
+        let base = swedish_peppol_invoice();
+        let approved = base.replace(
+            "</cac:PartyTaxScheme>",
+            "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID> Godkänd för F-skatt </cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+        );
+        let report = validate_detailed(&approved).unwrap();
+        assert!(!has_error(&report, "SE-R-005"));
+
+        let rejected = base.replace(
+            "</cac:PartyTaxScheme>",
+            "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>NOT APPROVED</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+        );
+        let report = validate_detailed(&rejected).unwrap();
+        assert!(has_error(&report, "SE-R-005"));
+    }
+
+    #[test]
+    fn se_r_006_is_limited_to_domestic_swedish_standard_vat_categories() {
+        let invalid_rate = swedish_peppol_invoice()
+            .replace("<cbc:Percent>25</cbc:Percent>", "<cbc:Percent>19</cbc:Percent>");
+        let report = validate_detailed(&invalid_rate).unwrap();
+        assert!(has_error(&report, "SE-R-006"));
+
+        let cross_border = invalid_rate.replace(
+            "<cbc:IdentificationCode>SE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+        );
+        let report = validate_detailed(&cross_border).unwrap();
+        assert!(!has_error(&report, "SE-R-006"));
+
+        let non_standard_category = invalid_rate
+            .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>E</cbc:ID>");
+        let report = validate_detailed(&non_standard_category).unwrap();
+        assert!(!has_error(&report, "SE-R-006"));
+    }
+
+    #[test]
+    fn se_r_007_to_r_010_are_non_blocking_payment_warnings() {
+        let plusgiro = with_swedish_payment_means(&swedish_peppol_invoice(), "ABCD", "SE:PLUSGIRO");
+        let report = validate_detailed(&plusgiro).unwrap();
+        assert!(has_warning(&report, "SE-R-007"));
+        assert!(!has_warning(&report, "SE-R-010"));
+        assert!(report.is_valid());
+
+        let bankgiro = with_swedish_payment_means(&swedish_peppol_invoice(), "ABC", "SE:BANKGIRO");
+        let report = validate_detailed(&bankgiro).unwrap();
+        assert!(has_warning(&report, "SE-R-008"));
+        assert!(has_warning(&report, "SE-R-009"));
+        assert!(report.is_valid());
+
+        let valid_plusgiro =
+            with_swedish_payment_means(&swedish_peppol_invoice(), "123456", "SE:PLUSGIRO");
+        let report = validate_detailed(&valid_plusgiro).unwrap();
+        assert!(!has_warning(&report, "SE-R-007"));
+        assert!(!has_warning(&report, "SE-R-010"));
+    }
+
+    #[test]
+    fn se_r_011_and_se_r_012_do_not_emit_warnings_for_false_schematron_tests() {
+        for code in ["50", "56", "31"] {
+            let xml = swedish_peppol_invoice().replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+                &format!("<cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode>"),
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_warning(&report, "SE-R-011"), "{code}");
+            assert!(!has_warning(&report, "SE-R-012"), "{code}");
         }
     }
 }
