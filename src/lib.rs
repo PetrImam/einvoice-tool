@@ -852,11 +852,7 @@ fn is_valid_icelandic_xs_date(value: &str) -> bool {
     (1..=days_in_month).contains(&day)
 }
 
-fn validate_peppol_italian_rules(
-    root: Node,
-    profile: &ProfileDetection,
-    errors: &mut Vec<String>,
-) {
+fn validate_peppol_italian_rules(root: Node, profile: &ProfileDetection, errors: &mut Vec<String>) {
     if !matches!(
         profile,
         ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
@@ -12723,29 +12719,26 @@ mod peppol_italian_rule_tests {
             assert!(!has_error(&report, "IT-R-001"), "{value}");
         }
 
-        let missing_id =
-            add_non_vat_seller_company_id(italian_peppol_invoice(), "TAX", None);
+        let missing_id = add_non_vat_seller_company_id(italian_peppol_invoice(), "TAX", None);
         let report = validate_detailed(&missing_id).unwrap();
         assert!(has_error(&report, "IT-R-001"));
 
-        let normalized_vat =
-            add_non_vat_seller_company_id(italian_peppol_invoice(), " VAT ", None);
+        let normalized_vat = add_non_vat_seller_company_id(italian_peppol_invoice(), " VAT ", None);
         let report = validate_detailed(&normalized_vat).unwrap();
         assert!(!has_error(&report, "IT-R-001"));
     }
 
     #[test]
     fn it_r_001_applies_to_credit_notes() {
-        let xml =
-            add_non_vat_seller_company_id(italian_peppol_credit_note(), "TAX", Some("123"));
+        let xml = add_non_vat_seller_company_id(italian_peppol_credit_note(), "TAX", Some("123"));
         let report = validate_detailed(&xml).unwrap();
         assert!(has_error(&report, "IT-R-001"));
     }
 
     #[test]
     fn it_r_002_to_it_r_004_require_seller_address_elements() {
-        let missing_street = italian_peppol_invoice()
-            .replace("<cbc:StreetName>Via Roma 1</cbc:StreetName>", "");
+        let missing_street =
+            italian_peppol_invoice().replace("<cbc:StreetName>Via Roma 1</cbc:StreetName>", "");
         let report = validate_detailed(&missing_street).unwrap();
         assert!(has_error(&report, "IT-R-002"));
 
@@ -12802,4 +12795,3 @@ mod peppol_italian_rule_tests {
         }
     }
 }
-
