@@ -3789,8 +3789,8 @@ mod tests {
     #[test]
     fn peppol_standard_category_accepts_non_vat_seller_tax_registration_id() {
         let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
-            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-            "<cac:TaxScheme><cbc:ID>LOCAL</cbc:ID></cac:TaxScheme>",
+            "<cac:PartyTaxScheme>\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>",
+            "<cac:PartyTaxScheme>\n        <cbc:CompanyID>DE123456789</cbc:CompanyID>\n        <cac:TaxScheme><cbc:ID>LOCAL</cbc:ID></cac:TaxScheme>\n      </cac:PartyTaxScheme>",
         );
         let errors = validate(&xml).unwrap();
         assert!(
