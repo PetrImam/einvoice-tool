@@ -2482,40 +2482,32 @@ mod tests {
 
     #[test]
     fn peppol_r002_rejects_multiple_document_notes_for_non_german_parties() {
-        let xml = peppol_invoice_with_countries(
-            "380",
-            "DE123456789",
-            "DE987654321",
-            "FR",
-            "FR",
-        )
-        .replace(
-            "</cbc:DocumentCurrencyCode>",
-            "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
-        );
+        let xml = peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "FR", "FR")
+            .replace(
+                "</cbc:DocumentCurrencyCode>",
+                "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
+            );
         let errors = validate(&xml).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R002")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R002")),
             "R002 must reject multiple document-level notes outside the German exception: {errors:?}"
         );
     }
 
     #[test]
     fn peppol_r002_allows_multiple_document_notes_for_german_parties() {
-        let xml = peppol_invoice_with_countries(
-            "380",
-            "DE123456789",
-            "DE987654321",
-            "DE",
-            "DE",
-        )
-        .replace(
-            "</cbc:DocumentCurrencyCode>",
-            "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
-        );
+        let xml = peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE")
+            .replace(
+                "</cbc:DocumentCurrencyCode>",
+                "</cbc:DocumentCurrencyCode><cbc:Note>First</cbc:Note><cbc:Note>Second</cbc:Note>",
+            );
         let errors = validate(&xml).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R002")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R002")),
             "R002 German exception must allow multiple document-level notes: {errors:?}"
         );
     }
