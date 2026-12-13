@@ -226,3 +226,27 @@ Official references:
 - Peppol P0101: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/PEPPOL-EN16931-P0101/
 - Peppol R003: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/PEPPOL-EN16931-R003/
 - XRechnung BR-DE-15: https://xeinkauf.de/app/uploads/2024/07/XRechnung-v3.0.2.pdf
+
+### Stage 5.7 — cross-document and decimal audit
+
+The Invoice path now checks that exactly one InvoiceTypeCode (BT-3) is
+present. For Peppol BIS Billing 3.0 profiles 01 and 02, it also enforces the
+profile-specific code subset in PEPPOL-EN16931-P0100. The accepted list is
+taken from the November 2026 Peppol release. The XRechnung and generic
+EN 16931 paths are not incorrectly restricted by this Peppol-only subset.
+
+The shared Peppol line-net calculation now accepts valid XML decimal lexical
+forms without a leading zero, such as .5, for quantity and BaseQuantity.
+A CreditNote regression test verifies the exact arithmetic with fractional
+quantity and fractional BaseQuantity.
+
+Official references:
+- Peppol BIS Billing 3.0 November 2026 P0100:
+  https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/PEPPOL-EN16931-P0100/
+- Peppol UBL InvoiceTypeCode syntax and cardinality:
+  https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-invoice/cbc-InvoiceTypeCode/
+
+This audit does not claim complete Peppol or EN 16931 conformance. The
+complete ISO 4217 currency list, country-dependent P0112 checks, full
+identifier/code-list validation, and warning-level rule reporting remain
+outside the current implementation scope.
