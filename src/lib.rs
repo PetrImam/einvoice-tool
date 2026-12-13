@@ -2113,11 +2113,10 @@ fn peppol_tax_representative_has_vat_id(root: Node) -> bool {
 }
 
 fn peppol_buyer_has_legal_registration_id(root: Node) -> bool {
-    find_path(root, &[
-        "AccountingCustomerParty",
-        "Party",
-        "PartyLegalEntity",
-    ])
+    find_path(
+        root,
+        &["AccountingCustomerParty", "Party", "PartyLegalEntity"],
+    )
     .is_some_and(|entity| {
         entity.children().any(|node| {
             node.is_element()
@@ -2162,8 +2161,7 @@ fn peppol_has_document_allowance_charge_vat_category(
             node.is_element()
                 && node.tag_name().name() == "AllowanceCharge"
                 && node.tag_name().namespace() == Some(CAC_NS)
-                && optional_text(*node, &["ChargeIndicator"]).as_deref()
-                    == Some(charge_indicator)
+                && optional_text(*node, &["ChargeIndicator"]).as_deref() == Some(charge_indicator)
         })
         .filter_map(|allowance| child(allowance, "TaxCategory"))
         .any(|category| peppol_category_is_vat(category, expected_code))
@@ -2184,9 +2182,8 @@ fn validate_peppol_conditional_vat_identifiers(
     let seller = &["AccountingSupplierParty", "Party"];
     let buyer = &["AccountingCustomerParty", "Party"];
     let seller_any_tax_id = peppol_party_has_company_id(root, seller, false);
-    let seller_vat_id =
-        peppol_party_has_company_id(root, seller, true)
-            || peppol_tax_representative_has_vat_id(root);
+    let seller_vat_id = peppol_party_has_company_id(root, seller, true)
+        || peppol_tax_representative_has_vat_id(root);
     let tax_representative_vat_id = peppol_tax_representative_has_vat_id(root);
     let buyer_vat_id = peppol_party_has_company_id(root, buyer, true);
     let buyer_legal_id = peppol_buyer_has_legal_registration_id(root);
@@ -2208,8 +2205,7 @@ fn validate_peppol_conditional_vat_identifiers(
         let line = peppol_has_line_vat_category(root, category_code);
         let allowance =
             peppol_has_document_allowance_charge_vat_category(root, category_code, "false");
-        let charge =
-            peppol_has_document_allowance_charge_vat_category(root, category_code, "true");
+        let charge = peppol_has_document_allowance_charge_vat_category(root, category_code, "true");
 
         for (present, suffix) in [(line, "02"), (allowance, "03"), (charge, "04")] {
             if !present {
@@ -3732,14 +3728,9 @@ mod tests {
 
     #[test]
     fn peppol_not_subject_to_vat_forbids_party_vat_identifiers() {
-        let with_vat_ids = peppol_invoice_with_countries(
-            "380",
-            "DE123456789",
-            "DE987654321",
-            "DE",
-            "DE",
-        )
-        .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>");
+        let with_vat_ids =
+            peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE")
+                .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>");
         let errors = validate(&with_vat_ids).unwrap();
         assert!(
             errors.iter().any(|error| error.starts_with("BR-O-02:")),
