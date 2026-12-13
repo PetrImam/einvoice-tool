@@ -1506,8 +1506,12 @@ fn validate_xrechnung_mandatory_fields(
 /// blocking findings, including documents that would have warnings in the
 /// detailed report. Malformed XML is returned as `Err`.
 pub fn validate(text: &str) -> Result<Vec<String>, String> {
-    let doc = Document::parse(text).map_err(|e| format!("Это не корректный XML: {e}"))?;
-    let root = doc.root_element();
+    let document =
+        Document::parse(text).map_err(|error| format!("Это не корректный XML: {error}"))?;
+    Ok(validate_document(document.root_element()))
+}
+
+fn validate_document(root: Node) -> Vec<String> {
     let is_invoice =
         root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
     let is_credit_note = root.tag_name().name() == "CreditNote"
@@ -1522,7 +1526,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                 "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)"
             }
         };
-        return Ok(vec![message.to_string()]);
+        return vec![message.to_string()];
     }
     let line_element = if is_credit_note {
         "CreditNoteLine"
@@ -2156,10 +2160,10 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
 /// only XML parsing failures are returned as `Err`. Warnings do not make
 /// [`ValidationReport::is_valid`] return `false`.
 pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
-    let errors = validate(text)?;
     let document =
         Document::parse(text).map_err(|error| format!("Это не корректный XML: {error}"))?;
     let root = document.root_element();
+    let errors = validate_document(root);
 
     let mut issues: Vec<ValidationIssue> = errors
         .into_iter()
