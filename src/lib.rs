@@ -425,6 +425,216 @@ fn validate_tax_category_node(
     );
 }
 
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct VatKey {
+    category: String,
+    rate: Option<String>,
+}
+
+fn normalized_rate(rate: &str) -> Option<String> {
+    if !valid_decimal(rate) || rate.starts_with('-') {
+        return None;
+    }
+    let raw = rate.strip_prefix('+').unwrap_or(rate);
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.is_empty() {
+        Some(whole.to_string())
+    } else {
+        Some(format!("{whole}.{fraction}"))
+    }
+}
+
+fn vat_key(category: Option<&str>, rate: Option<&str>) -> Option<VatKey> {
+    let category = category?;
+    let rate = match category {
+        "O" | "AE" | "E" | "Z" | "G" | "K" => None,
+        "S" | "L" | "M" => Some(normalized_rate(rate?)?),
+        _ => return None,
+    };
+    Some(VatKey {
+        category: category.to_string(),
+        rate,
+    })
+}
+
+fn rounded_vat_cents(taxable_cents: i64, rate: &str) -> Option<i64> {
+    if !valid_decimal(rate) || rate.starts_with('-') {
+        return None;
+    }
+    let raw = rate.strip_prefix('+').unwrap_or(rate);
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    let digits = format!("{}{}", if whole.is_empty() { "0" } else { whole }, fraction);
+    let coefficient = digits.parse::<i128>().ok()?;
+    let scale = 10_i128.checked_pow(u32::try_from(fraction.len()).ok()?)?;
+    let denominator = 100_i128.checked_mul(scale)?;
+    let numerator = i128::from(taxable_cents).checked_mul(coefficient)?;
+    let magnitude = numerator.checked_abs()?;
+    let quotient = magnitude / denominator;
+    let remainder = magnitude % denominator;
+    let rounded = if remainder.checked_mul(2)? >= denominator {
+        quotient.checked_add(1)?
+    } else {
+        quotient
+    };
+    let signed = if numerator < 0 { rounded.checked_neg()? } else { rounded };
+    i64::try_from(signed).ok()
+}
+
+fn add_vat_group(groups: &mut Vec<(VatKey, i64)>, key: VatKey, amount: i64) -> bool {
+    if let Some((_, total)) = groups.iter_mut().find(|(existing, _)| *existing == key) {
+        if let Some(sum) = total.checked_add(amount) {
+            *total = sum;
+            true
+        } else {
+            false
+        }
+    } else {
+        groups.push((key, amount));
+        true
+    }
+}
+
+fn validate_vat_breakdowns(
+    root: Node,
+    lines: &[Node],
+    totals: &[TaxTotalData],
+    document_currency: Option<&str>,
+    errors: &mut Vec<String>,
+) {
+    let mut expected_groups: Vec<(VatKey, i64)> = Vec::new();
+
+    for (index, line) in lines.iter().enumerate() {
+        let amount = cents(*line, &["LineExtensionAmount"]);
+        let category = child(*line, "Item").and_then(|item| child(item, "ClassifiedTaxCategory"));
+        if let (Some(amount), Some(category)) = (amount, category) {
+            let key = vat_key(
+                optional_text(category, &["ID"]).as_deref(),
+                optional_text(category, &["Percent"]).as_deref(),
+            );
+            if let Some(key) = key {
+                if !add_vat_group(&mut expected_groups, key, amount) {
+                    errors.push(format!("InvoiceLine {}: переполнение при группировке налоговой базы", index + 1));
+                }
+            }
+        }
+    }
+
+    // Line-level allowances/charges are already included in LineExtensionAmount.
+    // Only document-level allowances/charges adjust the VAT breakdown base here.
+    for (index, allowance) in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "AllowanceCharge"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }).enumerate() {
+        let Some(amount) = child(allowance, "Amount").and_then(extract_money) else {
+            continue;
+        };
+        let Some(category) = child(allowance, "TaxCategory") else {
+            continue;
+        };
+        let Some(key) = vat_key(
+            optional_text(category, &["ID"]).as_deref(),
+            optional_text(category, &["Percent"]).as_deref(),
+        ) else {
+            continue;
+        };
+        let is_charge = match optional_text(allowance, &["ChargeIndicator"]).as_deref() {
+            Some("true") => true,
+            Some("false") => false,
+            _ => continue,
+        };
+        let signed_amount = if is_charge {
+            amount.amount_cents
+        } else {
+            match amount.amount_cents.checked_neg() {
+                Some(value) => value,
+                None => {
+                    errors.push(format!("Document AllowanceCharge {}: переполнение при учёте скидки", index + 1));
+                    continue;
+                }
+            }
+        };
+        if !add_vat_group(&mut expected_groups, key, signed_amount) {
+            errors.push(format!("Document AllowanceCharge {}: переполнение при группировке налоговой базы", index + 1));
+        }
+    }
+
+    let mut actual_groups: Vec<(VatKey, i64)> = Vec::new();
+    for (total_index, total) in totals.iter().enumerate() {
+        let is_document_currency = total.tax_amount.as_ref()
+            .and_then(|amount| amount.currency.as_deref())
+            == document_currency;
+        if !is_document_currency {
+            continue;
+        }
+        for (subtotal_index, subtotal) in total.subtotals.iter().enumerate() {
+            let context = format!("TaxTotal {}, TaxSubtotal {}", total_index + 1, subtotal_index + 1);
+            let Some(key) = vat_key(subtotal.category_code.as_deref(), subtotal.percent.as_deref()) else {
+                continue;
+            };
+            let Some(taxable) = subtotal.taxable_amount.as_ref() else {
+                continue;
+            };
+            if taxable.currency.as_deref() != document_currency {
+                continue;
+            }
+            if !add_vat_group(&mut actual_groups, key.clone(), taxable.amount_cents) {
+                errors.push(format!("{context}: переполнение при суммировании TaxableAmount"));
+            }
+            let expected_tax = match key.rate.as_deref() {
+                Some(rate) => rounded_vat_cents(taxable.amount_cents, rate),
+                None => Some(0),
+            };
+            if let (Some(expected), Some(actual)) = (expected_tax, subtotal.tax_amount.as_ref()) {
+                if actual.currency.as_deref() == document_currency && actual.amount_cents != expected {
+                    errors.push(format!(
+                        "{context}: TaxAmount ({}) не соответствует расчёту VAT ({}) для базы {}",
+                        fmt(actual.amount_cents),
+                        fmt(expected),
+                        fmt(taxable.amount_cents)
+                    ));
+                }
+            } else if expected_tax.is_none() {
+                errors.push(format!("{context}: не удалось безопасно рассчитать VAT"));
+            }
+        }
+    }
+
+    for (key, expected_base) in &expected_groups {
+        match actual_groups.iter().find(|(actual_key, _)| actual_key == key) {
+            Some((_, actual_base)) if actual_base == expected_base => {}
+            Some((_, actual_base)) => errors.push(format!(
+                "VAT breakdown {} {:?}: TaxableAmount ({}) не совпадает с рассчитанной налоговой базой ({})",
+                key.category,
+                key.rate,
+                fmt(*actual_base),
+                fmt(*expected_base)
+            )),
+            None => errors.push(format!(
+                "Отсутствует VAT breakdown для категории {} со ставкой {:?}",
+                key.category,
+                key.rate
+            )),
+        }
+    }
+
+    for (key, actual_base) in &actual_groups {
+        if !expected_groups.iter().any(|(expected_key, _)| expected_key == key) {
+            errors.push(format!(
+                "Лишний VAT breakdown для категории {} со ставкой {:?} и базой {}",
+                key.category,
+                key.rate,
+                fmt(*actual_base)
+            ));
+        }
+    }
+}
+
 fn document_tax_amount(
     totals: &[TaxTotalData],
     document_currency: Option<&str>,
@@ -715,37 +925,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         }
     }
 
-    // VAT category checks on invoice-line allowances and charges (BT-140/141, BT-145/146).
-    for (line_index, line) in lines.iter().enumerate() {
-        for (charge_index, allowance_charge) in line
-            .children()
-            .filter(|node| {
-                node.is_element()
-                    && node.tag_name().name() == "AllowanceCharge"
-                    && node.tag_name().namespace() == Some(CAC_NS)
-            })
-            .enumerate()
-        {
-            if let Some(category) = child(allowance_charge, "TaxCategory") {
-                validate_tax_category_node(
-                    category,
-                    &format!(
-                        "InvoiceLine {} AllowanceCharge {} TaxCategory",
-                        line_index + 1,
-                        charge_index + 1
-                    ),
-                    true,
-                    &mut errors,
-                );
-            } else {
-                errors.push(format!(
-                    "InvoiceLine {} AllowanceCharge {}: отсутствует TaxCategory",
-                    line_index + 1,
-                    charge_index + 1
-                ));
-            }
-        }
-    }
+    // Line-level allowances/charges inherit the VAT category of their invoice line.
 
     let document_currency = find_path(root, &["DocumentCurrencyCode"])
         .and_then(|n| n.text())
@@ -760,6 +940,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     }
     let tax_currency = tax_currency.filter(|value| !value.is_empty());
     validate_currency_attributes(root, document_currency, tax_currency, &mut errors);
+    validate_vat_breakdowns(root, &lines, &tax_totals, document_currency, &mut errors);
     let tax = match document_tax_amount(&tax_totals, document_currency) {
         Ok(amount) => amount,
         Err(message) => {
