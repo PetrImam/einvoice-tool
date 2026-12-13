@@ -243,3 +243,20 @@ R146/R148/R149 for CreditNote.
 These checks enforce element presence and cardinality only. They do not yet
 validate that the country code belongs to the complete ISO 3166-1 code list,
 nor do they claim full party/address conformance.
+
+### Slovakia domestic postal-address recommendations (November 2026)
+
+For Peppol UBL Invoice and UBL CreditNote, when both seller and buyer postal
+country codes are SK, the validator reports non-blocking warnings for missing
+postal-address elements:
+- SK-R-002: seller StreetName (BT-35)
+- SK-R-003: seller CityName (BT-37)
+- SK-R-004: seller PostalZone (BT-38)
+- SK-R-005: buyer StreetName (BT-50)
+- SK-R-006: buyer CityName (BT-52)
+- SK-R-007: buyer PostalZone (BT-53)
+
+The November 2026 release defines all six as warnings; they are scheduled to
+become fatal in the May 2027 release. The checks use the seller and buyer
+postal-address country variables and test element presence, matching the
+published UBL Schematron. They do not infer domestic status from VAT prefixes.
