@@ -50,6 +50,18 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 - [ ] Polish KSeF FA(3) format
 - [ ] WebAssembly build: validate in the browser, no upload
 
+## Regression fixtures
+
+A focused set of positive UBL business cases from the official KoSIT
+XRechnung test suite is kept in `tests/fixtures/kosit`. The fixtures cover
+XRechnung Standard, nested Extension SubInvoiceLine groups, direct debit, and
+Third Party Payments. Their upstream revision and Apache-2.0 provenance are
+recorded in `tests/fixtures/kosit/README.md`.
+
+These regression tests exercise this project's current validation scope; they
+do not replace the full KoSIT Validator or establish complete XRechnung
+conformance.
+
 ## Development
 
     cargo test
