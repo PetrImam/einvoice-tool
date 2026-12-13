@@ -4071,9 +4071,11 @@ mod tests {
         let complete = base.replace("</Invoice>", &format!("{delivery}</Invoice>"));
         let errors = validate(&complete).unwrap();
         assert!(
-            !errors.iter().any(|error| {
-                error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
-            }),
+            !errors
+                .iter()
+                .any(|error| {
+                    error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
+                }),
             "a complete German domestic delivery address must pass DE-R-010/011: {errors:?}"
         );
 
@@ -4115,9 +4117,11 @@ mod tests {
         );
         let errors = validate(&delivery_without_address).unwrap();
         assert!(
-            !errors.iter().any(|error| {
-                error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
-            }),
+            !errors
+                .iter()
+                .any(|error| {
+                    error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
+                }),
             "DeliveryLocation without Address is outside both rule contexts: {errors:?}"
         );
 
@@ -4156,9 +4160,11 @@ mod tests {
         let xml = base.replace("</Invoice>", &format!("{delivery}</Invoice>"));
         let errors = validate(&xml).unwrap();
         assert!(
-            !errors.iter().any(|error| {
-                error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
-            }),
+            !errors
+                .iter()
+                .any(|error| {
+                    error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
+                }),
             "non-German postal countries must not trigger DE-R-010/011: {errors:?}"
         );
     }
