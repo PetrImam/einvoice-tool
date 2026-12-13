@@ -12453,7 +12453,7 @@ mod peppol_greek_supplier_rule_tests {
     #[test]
     fn gr_s_011_warns_on_credit_notes_and_preserves_raw_company_id_xpath_semantics() {
         let valid = validate_detailed(&greek_peppol_credit_note()).unwrap();
-        assert!(!valid.warnings().any(|issue| issue.code.as_deref() == Some("GR-S-011")) === false);
+        assert!(!valid.warnings().any(|issue| issue.code.as_deref() == Some("GR-S-011")));
 
         for company_id in ["el123456783", " EL123456783", "EL123456784"] {
             let xml = greek_peppol_credit_note().replace(
