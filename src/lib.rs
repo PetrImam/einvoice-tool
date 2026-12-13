@@ -3749,13 +3749,7 @@ mod tests {
 
     #[test]
     fn peppol_sk_r_001_warns_for_slovak_corrected_invoice_without_reference() {
-        let xml = peppol_invoice_with_countries(
-            "384",
-            "SK1234567890",
-            "SK9876543210",
-            "SK",
-            "SK",
-        );
+        let xml = peppol_invoice_with_countries("384", "SK1234567890", "SK9876543210", "SK", "SK");
         let report = validate_detailed(&xml).unwrap();
         assert!(
             report
