@@ -6054,8 +6054,8 @@ mod peppol_reference_period_tests {
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
-            "</CreditNote>",
-            "<cac:PaymentMeans><cbc:PaymentMeansCode>49</cbc:PaymentMeansCode></cac:PaymentMeans></CreditNote>",
+            "</ubl:CreditNote>",
+            "<cac:PaymentMeans><cbc:PaymentMeansCode>49</cbc:PaymentMeansCode></cac:PaymentMeans></ubl:CreditNote>",
         );
         let credit_note_errors = validate(&credit_note).unwrap();
         assert!(
@@ -6083,11 +6083,11 @@ mod peppol_reference_period_tests {
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
-            "</CreditNote>",
+            "</ubl:CreditNote>",
             concat!(
                 "<cac:AdditionalDocumentReference><cbc:ID>P-1</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
                 "<cac:AdditionalDocumentReference><cbc:ID>P-2</cbc:ID><cbc:DocumentTypeCode>50</cbc:DocumentTypeCode></cac:AdditionalDocumentReference>",
-                "</CreditNote>"
+                "</ubl:CreditNote>"
             ),
         );
         assert!(
