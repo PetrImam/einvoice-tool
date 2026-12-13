@@ -78,8 +78,11 @@ for the SK/SK condition checks the seller VAT prefix, then seller tax
 representative VAT prefix, then seller postal country; for the buyer it checks
 the buyer VAT prefix, then buyer postal country. Codes 326 and 389 require
 DE/DE; code 384 permits DE/DE or SK/SK. This country restriction is implemented
-for Peppol UBL Invoice only. These checks cover only the currently encoded
-subset of Peppol rules.
+for Peppol UBL Invoice only. PEPPOL-EN16931-R010 and R020 also require the
+buyer and seller Party/EndpointID elements on both UBL Invoice and UBL
+CreditNote. These checks test element presence; the separate global R008
+empty-element rule is not yet implemented. These checks cover only the
+currently encoded subset of Peppol rules.
 
 ### Warnings
 
