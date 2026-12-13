@@ -33,7 +33,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | Rule(s) | Official severity | Audit finding |
 |---|---|---|
 | DE-R-001–DE-R-009 | Fatal | Implemented: DE-R-001 requires PaymentMeans; DE-R-002 requires seller Contact; DE-R-003/004 require non-empty seller CityName/PostalZone; DE-R-005/006/007 require non-empty seller Contact Name/Telephone/ElectronicMail when Contact exists; DE-R-008/009 require non-empty buyer CityName/PostalZone. Invoice and CreditNote. Trigger uses both postal-address country codes, exactly as supplierCountryIsDE/customerCountryIsDE in the November 2026 UBL Schematron. |
-| DE-R-010–DE-R-011 | Fatal | Not implemented: conditional delivery-address city and postal-code checks. |
+| DE-R-010–DE-R-011 | Fatal | Implemented: when the optional UBL Delivery/DeliveryLocation/Address (BG-15) context exists in German domestic Invoice or CreditNote, DE-R-010 requires non-empty CityName (BT-77) and DE-R-011 requires non-empty PostalZone (BT-78). Missing Address context does not trigger either rule. |
 | DE-R-014 | Fatal | Partial overlap only: generic BR-48 requires VAT rate except category O; the German rule's exact context/test must be checked separately, including category O. |
 | DE-R-015 | Fatal | Partial overlap only: generic R-003 permits BuyerReference OR OrderReference; DE-R-015 specifically requires non-empty BuyerReference. |
 | DE-R-016 | Fatal | Partial overlap only: conditional VAT identifier logic exists for selected categories, but DE-R-016 also names categories L and M and has its own DE/DE context. |
