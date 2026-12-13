@@ -11136,6 +11136,20 @@ mod peppol_greek_supplier_rule_tests {
         )
     }
 
+    fn with_invoice_url_reference(xml: String, uri: Option<&str>) -> String {
+        let uri_element = uri
+            .map(|value| format!("<cbc:URI>{value}</cbc:URI>"))
+            .unwrap_or_default();
+        let reference = format!(
+            "<cac:AdditionalDocumentReference><cbc:ID>URL-1</cbc:ID><cbc:DocumentDescription>##INVOICE|URL##</cbc:DocumentDescription><cac:Attachment><cac:ExternalReference>{uri_element}</cac:ExternalReference></cac:Attachment></cac:AdditionalDocumentReference>"
+        );
+        if xml.contains("</Invoice>") {
+            xml.replacen("</Invoice>", &format!("{reference}</Invoice>"), 1)
+        } else {
+            xml.replacen("</CreditNote>", &format!("{reference}</CreditNote>"), 1)
+        }
+    }
+
     fn with_mark_reference(xml: String, id: Option<&str>) -> String {
         let id_element = id
             .map(|value| format!("<cbc:ID>{value}</cbc:ID>"))
@@ -11222,6 +11236,82 @@ mod peppol_greek_supplier_rule_tests {
         report
             .errors()
             .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn gr_r_008_2_allows_zero_or_one_invoice_url_and_rejects_duplicates() {
+        let zero = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(!has_error(&zero, "GR-R-008-2"));
+
+        let one = with_invoice_url_reference(greek_peppol_invoice(), Some("https://example.gr/invoice/1"));
+        let report = validate_detailed(&one).unwrap();
+        assert!(!has_error(&report, "GR-R-008-2"));
+
+        let two = with_invoice_url_reference(
+            with_invoice_url_reference(greek_peppol_invoice(), Some("https://example.gr/1")),
+            Some("https://example.gr/2"),
+        );
+        let report = validate_detailed(&two).unwrap();
+        assert!(has_error(&report, "GR-R-008-2"));
+
+        let credit_note = with_invoice_url_reference(
+            with_invoice_url_reference(greek_peppol_credit_note(), Some("https://example.gr/1")),
+            Some("https://example.gr/2"),
+        );
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(has_error(&report, "GR-R-008-2"));
+    }
+
+    #[test]
+    fn gr_r_008_2_requires_seller_postal_country_gr() {
+        let non_gr_postal = with_seller_postal_country(greek_peppol_invoice(), "DE");
+        let two = with_invoice_url_reference(
+            with_invoice_url_reference(non_gr_postal, Some("https://example.gr/1")),
+            Some("https://example.gr/2"),
+        );
+        let report = validate_detailed(&two).unwrap();
+        assert!(!has_error(&report, "GR-R-008-2"));
+    }
+
+    #[test]
+    fn gr_r_008_3_requires_nonempty_normalized_uri_for_each_invoice_url_reference() {
+        let missing_uri = with_invoice_url_reference(greek_peppol_invoice(), None);
+        let report = validate_detailed(&missing_uri).unwrap();
+        assert!(has_error(&report, "GR-R-008-3"));
+
+        let whitespace_uri = with_invoice_url_reference(greek_peppol_invoice(), Some(" \t\r\n "));
+        let report = validate_detailed(&whitespace_uri).unwrap();
+        assert!(has_error(&report, "GR-R-008-3"));
+
+        let valid_uri = with_invoice_url_reference(greek_peppol_invoice(), Some(" https://example.gr/invoice/1 \n"));
+        let report = validate_detailed(&valid_uri).unwrap();
+        assert!(!has_error(&report, "GR-R-008-3"));
+
+        let no_postal_gr = with_seller_postal_country(greek_peppol_invoice(), "DE");
+        let valid_without_postal_gr =
+            with_invoice_url_reference(no_postal_gr, Some("https://example.gr/invoice/1"));
+        let report = validate_detailed(&valid_without_postal_gr).unwrap();
+        assert!(!has_error(&report, "GR-R-008-3"));
+    }
+
+    #[test]
+    fn gr_s_008_1_is_a_nonblocking_recommendation_for_exactly_one_invoice_url() {
+        let missing = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(missing.is_valid());
+        assert!(missing
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("GR-S-008-1")));
+
+        let one = with_invoice_url_reference(greek_peppol_invoice(), Some("https://example.gr/1"));
+        let report = validate_detailed(&one).unwrap();
+        assert!(!report
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("GR-S-008-1")));
+
+        let non_greek = validate_detailed(&VALID_INVOICE.to_string()).unwrap();
+        assert!(!non_greek
+            .warnings()
+            .any(|issue| issue.code.as_deref() == Some("GR-S-008-1")));
     }
 
     #[test]
