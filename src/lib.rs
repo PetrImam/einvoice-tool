@@ -347,6 +347,51 @@ fn validate_credit_note_type_code(
     }
 }
 
+fn validate_invoice_type_code(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    let type_codes: Vec<Node> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "InvoiceTypeCode"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .collect();
+
+    // UBL Invoice requires exactly one BT-3. The generic mandatory-field
+    // check reports the missing (zero) case; this catches duplicates.
+    if type_codes.len() > 1 {
+        errors.push(
+            "BR-04: InvoiceTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
+        );
+        return;
+    }
+
+    let Some(node) = type_codes.first() else {
+        return;
+    };
+n    let code = node.text().unwrap_or_default().trim();
+
+    // Peppol BIS Billing 3.0 profiles 01 and 02 apply P0100.
+    const PEPPOL_INVOICE_CODES: &[&str] = &[
+        "71", "80", "82", "84", "102", "218", "219", "326", "331", "380", "382", "383",
+        "384", "386", "388", "389", "393", "395", "553", "575", "623", "780", "817",
+        "870", "875", "876", "877",
+    ];
+    if matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) && (code.chars().any(char::is_whitespace) || !PEPPOL_INVOICE_CODES.contains(&code))
+    {
+        errors.push(format!(
+            "PEPPOL-EN16931-P0100: InvoiceTypeCode {code} не разрешён для профиля Peppol BIS Billing 3.0"
+        ));
+    }
+}
+
 fn validate_profile_buyer_reference(
     root: Node,
     profile: &ProfileDetection,
@@ -1498,6 +1543,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     }
     if is_credit_note {
         validate_credit_note_type_code(root, &profile, &mut errors);
+    } else {
+        validate_invoice_type_code(root, &profile, &mut errors);
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
@@ -1905,6 +1952,40 @@ mod tests {
     #[test]
     fn valid_invoice_passes() {
         assert!(validate(VALID).unwrap().is_empty());
+    }
+
+    #[test]
+    fn peppol_invoice_type_code_must_match_p0100() {
+        let xml = VALID
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+                "<cbc:InvoiceTypeCode>261</cbc:InvoiceTypeCode>",
+            );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("P0100")));
+    }
+
+    #[test]
+    fn peppol_invoice_type_code_380_is_allowed() {
+        let xml = VALID.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        );
+        assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn duplicate_invoice_type_code_is_rejected() {
+        let xml = VALID.replace(
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode><cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("BR-04") && error.contains("ровно один раз")));
     }
 
     #[test]
