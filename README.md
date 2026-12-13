@@ -18,7 +18,16 @@ complete set of profile-specific business rules are not yet implemented.
 
     cargo run -- invoice.xml
 
-Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
+Exit code: 0 = valid document (warnings are non-blocking), 1 = validation
+errors, 2 = file or XML problem.
+
+The Rust library keeps the original `validate(&str)` API, which returns only
+blocking errors as `Result<Vec<String>, String>`. For structured findings,
+use `validate_detailed(&str)`, which returns a `ValidationReport` containing
+`ValidationIssue` values with severity (`Error` or `Warning`), an optional
+business-rule code, and a message. `ValidationReport::is_valid()` is false
+only when at least one error is present. The CLI and WebAssembly text output
+show warnings separately; warning-only documents keep exit code 0.
 
 ## What is checked
 
@@ -46,6 +55,10 @@ Exit code: 0 = OK, 1 = validation errors, 2 = file or XML problem.
 - XRechnung Extension: exactly one VAT information group on every SubInvoiceLine
   (BR-DEX-03); BR-DEX-02 remains a warning-level recommendation and is not
   emitted as a hard validation error
+- Structured validation results: blocking errors and non-blocking
+  warnings have separate severity, optional rule IDs, and independent counts
+- XRechnung warnings: BR-DE-26 for corrected invoices without a preceding
+  document reference, and BR-DEX-02 for parent/sub-line amount differences
 - Third-party payments in the XRechnung `extension` profile
 - Basic VAT category and rate checks for `AE`, `E`, `S`, `Z`, `G`, `O`, `K`, `L` and `M` on invoice lines, document-level allowances/charges, and VAT breakdowns
 - VAT breakdown tax calculations using decimal arithmetic and two-decimal rounding
