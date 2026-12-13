@@ -125,6 +125,7 @@ Peppol party tax identifier checks also include:
   Greece may additionally use EL.
 
 - BR-O-11: a VAT breakdown using category O (not subject to VAT) cannot be combined with another VAT-category breakdown. Applied to Peppol UBL Invoice and CreditNote, and only to VAT TaxScheme breakdowns.
+- BR-48: each VAT TaxSubtotal using TaxScheme VAT must contain a VAT rate (Percent), except category O. Applied to Peppol UBL Invoice and CreditNote.
 
 These checks cover only the currently encoded subset of Peppol rules.
 
