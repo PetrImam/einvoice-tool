@@ -365,9 +365,32 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
 
     let mut errors: Vec<String> = Vec::new();
 
+    let customization_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CustomizationID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+    let profile_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "ProfileID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+
     let customization_id = optional_text(root, &["CustomizationID"]);
     let profile_id = optional_text(root, &["ProfileID"]);
-    let profile = detect_profile(customization_id.as_deref(), profile_id.as_deref());
+    let profile = if customization_id_count > 1 {
+        ProfileDetection::DuplicateCustomizationId
+    } else if profile_id_count > 1 {
+        ProfileDetection::DuplicateProfileId
+    } else {
+        detect_profile(customization_id.as_deref(), profile_id.as_deref())
+    };
     match &profile {
         ProfileDetection::Detected(_) => {}
         ProfileDetection::MissingCustomizationId => errors
@@ -377,6 +400,12 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         }
         ProfileDetection::UnsupportedCustomizationId(value) => {
             errors.push(format!("Неподдерживаемый CustomizationID (BT-24): {value}"))
+        }
+        ProfileDetection::DuplicateCustomizationId => {
+            errors.push("CustomizationID (BT-24) не должен повторяться".to_string())
+        }
+        ProfileDetection::DuplicateProfileId => {
+            errors.push("ProfileID (BT-23) не должен повторяться".to_string())
         }
         ProfileDetection::MismatchedIdentifiers => errors.push(
             "CustomizationID и ProfileID не образуют поддерживаемую комбинацию профиля".to_string(),
@@ -788,7 +817,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace("<cac:TaxTotal>", &format!("{payment}{payment}<cac:TaxTotal>"));
         let errors = validate(&xml).unwrap();
@@ -902,7 +931,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
@@ -922,7 +951,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
@@ -1103,6 +1132,26 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("TaxTotal: повторяется денежный элемент TaxAmount"))
         );
+    }
+
+    #[test]
+    fn duplicate_customization_id_is_reported_and_not_profile_detected() {
+        let xml = VALID.replace(
+            "</cbc:CustomizationID>",
+            "</cbc:CustomizationID><cbc:CustomizationID>urn:example:second-profile</cbc:CustomizationID>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("CustomizationID (BT-24) не должен повторяться")));
+    }
+
+    #[test]
+    fn duplicate_profile_id_is_reported() {
+        let xml = VALID.replace(
+            "</cbc:ProfileID>",
+            "</cbc:ProfileID><cbc:ProfileID>urn:example:second-process</cbc:ProfileID>",
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("ProfileID (BT-23) не должен повторяться")));
     }
 
     #[test]
@@ -1342,7 +1391,7 @@ mod tests {
         let xml = VALID
             .replace(
                 "<cbc:InvoiceTypeCode>",
-                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID><cbc:InvoiceTypeCode>",
+                "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
             )
             .replace(
                 "<cac:TaxTotal>",
