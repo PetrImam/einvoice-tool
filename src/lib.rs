@@ -12625,3 +12625,161 @@ mod peppol_icelandic_rule_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod peppol_italian_rule_tests {
+    use super::*;
+
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn italian_peppol_invoice() -> String {
+        let mut xml = VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>IT123456789</cbc:CompanyID>",
+            )
+            .replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>IT</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            );
+        xml = xml.replacen(
+            "<cac:PostalAddress>",
+            "<cac:PostalAddress><cbc:StreetName>Via Roma 1</cbc:StreetName>",
+            1,
+        );
+        xml
+    }
+
+    fn italian_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>IT123456789</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>IT</cbc:IdentificationCode>",
+            )
+    }
+
+    fn add_non_vat_seller_company_id(xml: String, tax_scheme: &str, company_id: Option<&str>) -> String {
+        let company = company_id
+            .map(|value| format!("<cbc:CompanyID>{value}</cbc:CompanyID>"))
+            .unwrap_or_default();
+        let group = format!(
+            "<cac:PartyTaxScheme>{company}<cac:TaxScheme><cbc:ID>{tax_scheme}</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>"
+        );
+        let seller_start = xml
+            .find("<cac:AccountingSupplierParty>")
+            .expect("fixture must contain seller");
+        let insertion = xml[seller_start..]
+            .find("</cac:Party>")
+            .map(|offset| seller_start + offset)
+            .expect("seller Party must exist");
+        let mut result = xml;
+        result.insert_str(insertion, &group);
+        result
+    }
+
+    fn has_error(report: &ValidationReport, code: &str) -> bool {
+        report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn it_r_001_validates_non_vat_company_id_length_and_character_set() {
+        let no_non_vat = validate_detailed(&italian_peppol_invoice()).unwrap();
+        assert!(!has_error(&no_non_vat, "IT-R-001"));
+
+        for value in ["1234567890", "abc12345678", "ABCD-12345678", "ABCDEFGHIJKLMNOPQ"] {
+            let xml = add_non_vat_seller_company_id(italian_peppol_invoice(), "TAX", Some(value));
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_error(&report, "IT-R-001"), "{value}");
+        }
+
+        for value in ["ABC12345678", "ABCDEFGHIJKLMNOP", " ABC12345678 "] {
+            let xml = add_non_vat_seller_company_id(italian_peppol_invoice(), "TAX", Some(value));
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "IT-R-001"), "{value}");
+        }
+
+        let missing_id =
+            add_non_vat_seller_company_id(italian_peppol_invoice(), "TAX", None);
+        let report = validate_detailed(&missing_id).unwrap();
+        assert!(has_error(&report, "IT-R-001"));
+
+        let normalized_vat =
+            add_non_vat_seller_company_id(italian_peppol_invoice(), " VAT ", None);
+        let report = validate_detailed(&normalized_vat).unwrap();
+        assert!(!has_error(&report, "IT-R-001"));
+    }
+
+    #[test]
+    fn it_r_001_applies_to_credit_notes() {
+        let xml = add_non_vat_seller_company_id(italian_peppol_credit_note(), "TAX", Some("123"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(has_error(&report, "IT-R-001"));
+    }
+
+    #[test]
+    fn it_r_002_to_it_r_004_require_seller_address_elements() {
+        let missing_street = italian_peppol_invoice().replace(
+            "<cbc:StreetName>Via Roma 1</cbc:StreetName>",
+            "",
+        );
+        let report = validate_detailed(&missing_street).unwrap();
+        assert!(has_error(&report, "IT-R-002"));
+
+        let missing_city =
+            italian_peppol_invoice().replace("<cbc:CityName>Berlin</cbc:CityName>", "");
+        let report = validate_detailed(&missing_city).unwrap();
+        assert!(has_error(&report, "IT-R-003"));
+
+        let missing_postal =
+            italian_peppol_invoice().replace("<cbc:PostalZone>10115</cbc:PostalZone>", "");
+        let report = validate_detailed(&missing_postal).unwrap();
+        assert!(has_error(&report, "IT-R-004"));
+
+        let empty_elements = italian_peppol_invoice()
+            .replace(
+                "<cbc:StreetName>Via Roma 1</cbc:StreetName>",
+                "<cbc:StreetName></cbc:StreetName>",
+            )
+            .replace("<cbc:CityName>Berlin</cbc:CityName>", "<cbc:CityName></cbc:CityName>")
+            .replace("<cbc:PostalZone>10115</cbc:PostalZone>", "<cbc:PostalZone></cbc:PostalZone>");
+        let report = validate_detailed(&empty_elements).unwrap();
+        for code in ["IT-R-002", "IT-R-003", "IT-R-004"] {
+            assert!(!has_error(&report, code), "{code}");
+        }
+    }
+
+    #[test]
+    fn it_r_002_to_it_r_004_apply_to_credit_notes_and_only_italian_sellers() {
+        let credit_note = italian_peppol_credit_note();
+        let report = validate_detailed(&credit_note).unwrap();
+        for code in ["IT-R-002", "IT-R-003", "IT-R-004"] {
+            assert!(!has_error(&report, code), "{code}");
+        }
+
+        let non_italian = italian_peppol_invoice()
+            .replace("<cbc:CompanyID>IT123456789</cbc:CompanyID>", "<cbc:CompanyID>DE123456789</cbc:CompanyID>")
+            .replace("<cbc:IdentificationCode>IT</cbc:IdentificationCode>", "<cbc:IdentificationCode>DE</cbc:IdentificationCode>");
+        let non_italian = add_non_vat_seller_company_id(non_italian, "TAX", Some("123"));
+        let report = validate_detailed(&non_italian).unwrap();
+        for code in ["IT-R-001", "IT-R-002", "IT-R-003", "IT-R-004"] {
+            assert!(!has_error(&report, code), "{code}");
+        }
+    }
+}
+
