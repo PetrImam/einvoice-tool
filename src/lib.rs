@@ -347,11 +347,7 @@ fn validate_credit_note_type_code(
     }
 }
 
-fn validate_invoice_type_code(
-    root: Node,
-    profile: &ProfileDetection,
-    errors: &mut Vec<String>,
-) {
+fn validate_invoice_type_code(root: Node, profile: &ProfileDetection, errors: &mut Vec<String>) {
     let type_codes: Vec<Node> = root
         .children()
         .filter(|node| {
@@ -364,9 +360,8 @@ fn validate_invoice_type_code(
     // UBL Invoice requires exactly one BT-3. The generic mandatory-field
     // check reports the missing (zero) case; this catches duplicates.
     if type_codes.len() > 1 {
-        errors.push(
-            "BR-04: InvoiceTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
-        );
+        errors
+            .push("BR-04: InvoiceTypeCode (BT-3) должен присутствовать ровно один раз".to_string());
         return;
     }
 
@@ -377,9 +372,9 @@ fn validate_invoice_type_code(
 
     // Peppol BIS Billing 3.0 profiles 01 and 02 apply P0100.
     const PEPPOL_INVOICE_CODES: &[&str] = &[
-        "71", "80", "82", "84", "102", "218", "219", "326", "331", "380", "382", "383",
-        "384", "386", "388", "389", "393", "395", "553", "575", "623", "780", "817",
-        "870", "875", "876", "877",
+        "71", "80", "82", "84", "102", "218", "219", "326", "331", "380", "382", "383", "384",
+        "386", "388", "389", "393", "395", "553", "575", "623", "780", "817", "870", "875", "876",
+        "877",
     ];
     if matches!(
         profile,
@@ -1985,7 +1980,11 @@ mod tests {
             "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode><cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("BR-04") && error.contains("ровно один раз")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("BR-04") && error.contains("ровно один раз"))
+        );
     }
 
     #[test]
