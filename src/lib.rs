@@ -670,13 +670,14 @@ fn parse_decimal_scaled(value: &str) -> Option<(i128, i128)> {
         None => (false, value.strip_prefix('+').unwrap_or(value)),
     };
     let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
-    if whole.is_empty()
+    if (whole.is_empty() && fraction.is_empty())
         || fraction.len() > 9
         || !whole.bytes().all(|byte| byte.is_ascii_digit())
         || !fraction.bytes().all(|byte| byte.is_ascii_digit())
     {
         return None;
     }
+    let whole = if whole.is_empty() { "0" } else { whole };
     let scale = 10_i128.checked_pow(u32::try_from(fraction.len()).ok()?)?;
     let digits = format!("{whole}{fraction}");
     let magnitude = digits.parse::<i128>().ok()?;
@@ -3763,6 +3764,30 @@ mod credit_note_tests {
         assert!(
             errors.is_empty(),
             "CreditNote amount signs must be preserved without forced inversion: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn credit_note_accepts_fractional_quantity_and_base_quantity_without_leading_zero() {
+        let xml = as_peppol_credit_note(
+            &VALID_CREDIT_NOTE
+                .replacen(
+                    "<cbc:CreditedQuantity unitCode=\"XPP\">1</cbc:CreditedQuantity>",
+                    "<cbc:CreditedQuantity unitCode=\"XPP\">.5</cbc:CreditedQuantity>",
+                    1,
+                )
+                .replacen(
+                    "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
+                    "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount><cbc:BaseQuantity>.5</cbc:BaseQuantity>",
+                    1,
+                ),
+        );
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R120")),
+            "valid XML decimal values .5 must be parsed as one half: {errors:?}"
         );
     }
 
