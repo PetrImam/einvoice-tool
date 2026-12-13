@@ -1527,6 +1527,53 @@ mod tests {
     }
 
     #[test]
+    fn supported_vat_categories_follow_their_rate_rules() {
+        let mut errors = Vec::new();
+
+        for code in ["AE", "E", "G", "K", "Z"] {
+            validate_tax_category(
+                Some(code),
+                Some("0.00"),
+                Some("VAT"),
+                "test",
+                true,
+                &mut errors,
+            );
+        }
+
+        for code in ["L", "M"] {
+            validate_tax_category(
+                Some(code),
+                Some("0"),
+                Some("VAT"),
+                "test",
+                true,
+                &mut errors,
+            );
+            validate_tax_category(
+                Some(code),
+                Some("5.5"),
+                Some("VAT"),
+                "test",
+                true,
+                &mut errors,
+            );
+        }
+
+        validate_tax_category(Some("O"), None, Some("VAT"), "test", true, &mut errors);
+        validate_tax_category(Some("S"), Some("20"), Some("VAT"), "test", true, &mut errors);
+
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn italian_split_payment_code_is_not_enabled_without_italian_profile() {
+        let mut errors = Vec::new();
+        validate_tax_category(Some("B"), Some("0"), Some("VAT"), "test", true, &mut errors);
+        assert!(errors.iter().any(|error| error.contains("неподдерживаемая VAT-категория: B")));
+    }
+
+    #[test]
     fn tax_subtotal_amount_mismatch_is_reported() {
         let xml = VALID.replace(
             "</cac:TaxTotal>",
