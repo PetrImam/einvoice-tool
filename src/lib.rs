@@ -3633,6 +3633,13 @@ mod tests {
     const VALID_CREDIT_NOTE: &str =
         include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
 
+    fn as_peppol_invoice(xml: &str) -> String {
+        xml.replace(
+            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+    }
+
     fn as_peppol_credit_note(xml: &str) -> String {
         xml.replace(
             "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
@@ -7212,15 +7219,12 @@ mod credit_note_tests {
 
     #[test]
     fn peppol_r130_requires_price_base_quantity_unit_to_match_invoice_quantity() {
-        let mismatch = VALID_INVOICE.replace(
-            "<cbc:PriceAmount currencyID=\"EUR\">",
-            "<cbc:PriceAmount currencyID=\"EUR\">",
-        ).replace(
-            "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
-            "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount><cbc:BaseQuantity unitCode=\"KGM\">1</cbc:BaseQuantity>",
-        );
-        let mismatch = mismatch.replace(
-            "<cbc:InvoicedQuantity unitCode=\"XPP\">",
+        let mismatch = VALID.replace(
+            "<cbc:PriceAmount currencyID=\"EUR\">100.00</cbc:PriceAmount>",
+            "<cbc:PriceAmount currencyID=\"EUR\">100.00</cbc:PriceAmount><cbc:BaseQuantity unitCode=\"KGM\">1</cbc:BaseQuantity>",
+        )
+        .replace(
+            "<cbc:InvoicedQuantity unitCode=\"C62\">",
             "<cbc:InvoicedQuantity unitCode=\"EA\">",
         );
         let errors = validate(&as_peppol_invoice(&mismatch)).unwrap();
