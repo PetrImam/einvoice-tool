@@ -354,7 +354,7 @@ fn validate_billing_references(root: Node, errors: &mut Vec<String>) {
 
         if invoice_references.len() != 1 {
             errors.push(format!(
-                "BR-55 / PEPPOL-EN16931-R166: BillingReference #{} должен содержать ровно один InvoiceDocumentReference",
+                "BG-3: BillingReference #{} должен содержать ровно один InvoiceDocumentReference",
                 index + 1
             ));
             continue;
@@ -3517,7 +3517,7 @@ mod credit_note_tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("BR-55") || error.contains("R166"))
+                .any(|error| error.contains("BG-3"))
         );
     }
 
