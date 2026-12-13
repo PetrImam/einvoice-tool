@@ -14,6 +14,8 @@ changes are grouped under `Unreleased`. The project is currently version
   326, 384, and 389. Codes 326 and 389 require German seller and buyer postal
   countries; code 384 also permits Slovak seller and buyer countries using the
   official VAT/tax-representative/postal-country fallback sequence.
+- Peppol PEPPOL-EN16931-R061 direct-debit mandate reference and R080 project-reference cardinality checks on UBL Invoice and UBL CreditNote.
+- Peppol PEPPOL-EN16931-R100/R101 line document-reference cardinality and type-code checks, plus R110/R111 line-period boundary checks against the document period, on UBL Invoice and UBL CreditNote.
 - Peppol PEPPOL-EN16931-R010/R020 checks for buyer and seller EndpointID
   presence on both UBL Invoice and UBL CreditNote.
 - Peppol PEPPOL-EN16931-R008 rejection of empty and XML-whitespace-only
