@@ -11063,10 +11063,199 @@ mod peppol_greek_supplier_rule_tests {
         )
     }
 
+    fn with_mark_reference(xml: String, id: Option<&str>) -> String {
+        let id_element = id
+            .map(|value| format!("<cbc:ID>{value}</cbc:ID>"))
+            .unwrap_or_default();
+        let reference = format!(
+            "<cac:AdditionalDocumentReference>{id_element}<cbc:DocumentDescription>##M.AR.K##</cbc:DocumentDescription></cac:AdditionalDocumentReference>"
+        );
+        if xml.contains("</Invoice>") {
+            xml.replacen("</Invoice>", &format!("{reference}</Invoice>"), 1)
+        } else {
+            xml.replacen("</CreditNote>", &format!("{reference}</CreditNote>"), 1)
+        }
+    }
+
+    fn with_buyer_party_name(xml: String, name: &str) -> String {
+        let customer_start = xml
+            .find("<cac:AccountingCustomerParty>")
+            .expect("fixture must contain buyer party");
+        let insertion = xml[customer_start..]
+            .find("<cac:PostalAddress>")
+            .map(|offset| customer_start + offset)
+            .expect("buyer PostalAddress must exist");
+        let mut result = xml;
+        result.insert_str(
+            insertion,
+            &format!("<cac:PartyName><cbc:Name>{name}</cbc:Name></cac:PartyName>"),
+        );
+        result
+    }
+
+    fn with_buyer_vat_id(xml: String, value: &str) -> String {
+        let customer_start = xml
+            .find("<cac:AccountingCustomerParty>")
+            .expect("fixture must contain buyer party");
+        let insertion = xml[customer_start..]
+            .find("<cac:PostalAddress>")
+            .map(|offset| customer_start + offset)
+            .expect("buyer PostalAddress must exist");
+        let mut result = xml;
+        result.insert_str(
+            insertion,
+            &format!(
+                "<cac:PartyTaxScheme><cbc:CompanyID>{value}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>"
+            ),
+        );
+        result
+    }
+
+    fn with_buyer_postal_country(xml: String, country: &str) -> String {
+        let customer_start = xml
+            .find("<cac:AccountingCustomerParty>")
+            .expect("fixture must contain buyer party");
+        let country_start = xml[customer_start..]
+            .find("<cbc:IdentificationCode>GR</cbc:IdentificationCode>")
+            .map(|offset| customer_start + offset)
+            .expect("buyer Greek country must exist");
+        let old = "<cbc:IdentificationCode>GR</cbc:IdentificationCode>";
+        let mut result = xml;
+        result.replace_range(
+            country_start..country_start + old.len(),
+            &format!("<cbc:IdentificationCode>{country}</cbc:IdentificationCode>"),
+        );
+        result
+    }
+
+    fn with_seller_postal_country(xml: String, country: &str) -> String {
+        let seller_start = xml
+            .find("<cac:AccountingSupplierParty>")
+            .expect("fixture must contain seller party");
+        let country_start = xml[seller_start..]
+            .find("<cbc:IdentificationCode>GR</cbc:IdentificationCode>")
+            .map(|offset| seller_start + offset)
+            .expect("seller Greek country must exist");
+        let old = "<cbc:IdentificationCode>GR</cbc:IdentificationCode>";
+        let mut result = xml;
+        result.replace_range(
+            country_start..country_start + old.len(),
+            &format!("<cbc:IdentificationCode>{country}</cbc:IdentificationCode>"),
+        );
+        result
+    }
+
     fn has_error(report: &ValidationReport, code: &str) -> bool {
         report
             .errors()
             .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn gr_r_004_1_requires_exactly_one_mark_reference_and_r_004_2_checks_positive_prefix() {
+        let missing = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(has_error(&missing, "GR-R-004-1"));
+
+        let valid = with_mark_reference(greek_peppol_invoice(), Some("123456"));
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "GR-R-004-1"));
+        assert!(!has_error(&report, "GR-R-004-2"));
+
+        let invalid = with_mark_reference(greek_peppol_invoice(), Some("0"));
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_error(&report, "GR-R-004-2"));
+
+        // The official regex has no end anchor, so a positive first digit
+        // followed by non-digits still matches its published expression.
+        let xpath_prefix_match = with_mark_reference(greek_peppol_invoice(), Some("1ABC"));
+        let report = validate_detailed(&xpath_prefix_match).unwrap();
+        assert!(!has_error(&report, "GR-R-004-2"));
+
+        let duplicate = with_mark_reference(
+            with_mark_reference(greek_peppol_invoice(), Some("1")),
+            Some("2"),
+        );
+        let report = validate_detailed(&duplicate).unwrap();
+        assert!(has_error(&report, "GR-R-004-1"));
+    }
+
+    #[test]
+    fn gr_r_004_rules_apply_to_credit_notes_and_require_seller_postal_gr() {
+        let credit_note = with_mark_reference(greek_peppol_credit_note(), Some("123"));
+        let report = validate_detailed(&credit_note).unwrap();
+        assert!(!has_error(&report, "GR-R-004-1"));
+        assert!(!has_error(&report, "GR-R-004-2"));
+
+        let non_gr_postal = with_seller_postal_country(greek_peppol_invoice(), "DE");
+        let report = validate_detailed(&non_gr_postal).unwrap();
+        assert!(!has_error(&report, "GR-R-004-1"));
+        assert!(!has_error(&report, "GR-R-004-2"));
+    }
+
+    #[test]
+    fn gr_r_005_requires_buyer_party_name_using_raw_string_length() {
+        let missing = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(has_error(&missing, "GR-R-005"));
+
+        let present = with_buyer_party_name(greek_peppol_invoice(), "Buyer SA");
+        let report = validate_detailed(&present).unwrap();
+        assert!(!has_error(&report, "GR-R-005"));
+
+        let whitespace = with_buyer_party_name(greek_peppol_invoice(), "   ");
+        let report = validate_detailed(&whitespace).unwrap();
+        assert!(!has_error(&report, "GR-R-005"));
+
+        let non_greek = with_buyer_party_name(VALID_INVOICE.to_string(), "");
+        let report = validate_detailed(&non_greek).unwrap();
+        assert!(!has_error(&report, "GR-R-005"));
+    }
+
+    #[test]
+    fn gr_r_006_requires_exactly_one_valid_el_buyer_vat_id_for_greek_receiver() {
+        let missing = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(has_error(&missing, "GR-R-006"));
+
+        let valid = with_buyer_vat_id(greek_peppol_invoice(), "EL123456783");
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "GR-R-006"));
+
+        let wrong_prefix = with_buyer_vat_id(greek_peppol_invoice(), "GR123456783");
+        let report = validate_detailed(&wrong_prefix).unwrap();
+        assert!(has_error(&report, "GR-R-006"));
+
+        let invalid_tin = with_buyer_vat_id(greek_peppol_invoice(), "EL123456784");
+        let report = validate_detailed(&invalid_tin).unwrap();
+        assert!(has_error(&report, "GR-R-006"));
+
+        let duplicate = with_buyer_vat_id(
+            with_buyer_vat_id(greek_peppol_invoice(), "EL123456783"),
+            "EL123456783",
+        );
+        let report = validate_detailed(&duplicate).unwrap();
+        assert!(has_error(&report, "GR-R-006"));
+
+        let cross_border = with_buyer_postal_country(greek_peppol_invoice(), "DE");
+        let report = validate_detailed(&cross_border).unwrap();
+        assert!(!has_error(&report, "GR-R-006"));
+    }
+
+    #[test]
+    fn gr_r_006_applies_to_greek_credit_notes() {
+        let xml = greek_peppol_credit_note()
+            .replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>GR</cbc:IdentificationCode>");
+        let valid = with_buyer_vat_id(xml, "EL123456783");
+        let report = validate_detailed(&valid).unwrap();
+        assert!(!has_error(&report, "GR-R-006"));
+
+        let invalid = with_buyer_vat_id(
+            greek_peppol_credit_note().replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>GR</cbc:IdentificationCode>",
+            ),
+            "EL123456784",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_error(&report, "GR-R-006"));
     }
 
     #[test]
