@@ -3015,13 +3015,11 @@ fn is_valid_peppol_iban(value: &str) -> bool {
     for byte in bytes[4..].iter().chain(bytes[..4].iter()) {
         let digits = if byte.is_ascii_digit() {
             vec![*byte - b'0']
-        } else if byte.is_ascii_alphabetic() {
-            let value = byte.to_ascii_uppercase() - b'A' + 10;
-            if value >= 10 {
-                vec![value / 10, value % 10]
-            } else {
-                return false;
-            }
+        } else if *byte > b'@' {
+            // Mirror the published XPath codepoint conversion exactly:
+            // codepoint - 55 (including its treatment of lowercase letters).
+            let value = *byte - 55;
+            vec![value / 10, value % 10]
         } else {
             return false;
         };
