@@ -13344,6 +13344,231 @@ mod peppol_italian_rule_tests {
 }
 
 #[cfg(test)]
+mod peppol_netherlands_rule_tests {
+    use super::*;
+
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn dutch_peppol_invoice() -> String {
+        VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>NL123456789B01</cbc:CompanyID>",
+            )
+            .replace(
+                "<cac:PostalAddress>",
+                "<cac:PostalAddress><cbc:StreetName>Main Street 1</cbc:StreetName>",
+            )
+            .replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>NL</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            )
+            .replace(
+                "<cbc:RegistrationName>Muster GmbH</cbc:RegistrationName>",
+                "<cbc:RegistrationName>Muster GmbH</cbc:RegistrationName><cbc:CompanyID schemeID=\"0106\">12345678</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:RegistrationName>Kunde AG</cbc:RegistrationName>",
+                "<cbc:RegistrationName>Kunde AG</cbc:RegistrationName><cbc:CompanyID schemeID=\"0190\">12345678901234567890</cbc:CompanyID>",
+            )
+    }
+
+    fn dutch_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>NL123456789B01</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
+            )
+            .replace(
+                "<cbc:CompanyID>[HRA-Eintrag]</cbc:CompanyID>",
+                "<cbc:CompanyID schemeID=\"0106\">12345678</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:RegistrationName>[Buyer name]</cbc:RegistrationName>",
+                "<cbc:RegistrationName>[Buyer name]</cbc:RegistrationName><cbc:CompanyID schemeID=\"0190\">12345678901234567890</cbc:CompanyID>",
+            )
+            .replace(
+                "</cac:AccountingCustomerParty>",
+                "</cac:AccountingCustomerParty><cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-2026-001</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference><cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
+            )
+    }
+
+    fn has_error(report: &ValidationReport, code: &str) -> bool {
+        report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn nl_r_001_to_nl_r_009_accept_a_valid_dutch_invoice() {
+        let report = validate_detailed(&dutch_peppol_invoice()).unwrap();
+        for code in [
+            "NL-R-001", "NL-R-002", "NL-R-003", "NL-R-004", "NL-R-005", "NL-R-006",
+            "NL-R-007", "NL-R-008", "NL-R-009",
+        ] {
+            assert!(!has_error(&report, code), "unexpected {code}: {report:?}");
+        }
+    }
+
+    #[test]
+    fn nl_r_001_requires_invoice_reference_only_for_dutch_credit_notes() {
+        let missing_reference = dutch_peppol_credit_note().replace(
+            "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-2026-001</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>",
+            "",
+        );
+        let report = validate_detailed(&missing_reference).unwrap();
+        assert!(has_error(&report, "NL-R-001"));
+
+        let invoice = dutch_peppol_invoice();
+        let report = validate_detailed(&invoice).unwrap();
+        assert!(!has_error(&report, "NL-R-001"));
+    }
+
+    #[test]
+    fn nl_r_002_and_nl_r_004_require_address_elements_for_selected_parties() {
+        let missing_seller_street = dutch_peppol_invoice()
+            .replace("<cbc:StreetName>Main Street 1</cbc:StreetName>", "");
+        let report = validate_detailed(&missing_seller_street).unwrap();
+        assert!(has_error(&report, "NL-R-002"));
+
+        let missing_buyer_city = dutch_peppol_invoice()
+            .replace("<cbc:CityName>Hamburg</cbc:CityName>", "");
+        let report = validate_detailed(&missing_buyer_city).unwrap();
+        assert!(has_error(&report, "NL-R-004"));
+
+        let empty_elements = dutch_peppol_invoice()
+            .replace("<cbc:StreetName>Main Street 1</cbc:StreetName>", "<cbc:StreetName/>")
+            .replace("<cbc:CityName>Berlin</cbc:CityName>", "<cbc:CityName/>")
+            .replace("<cbc:PostalZone>10115</cbc:PostalZone>", "<cbc:PostalZone/>");
+        let report = validate_detailed(&empty_elements).unwrap();
+        assert!(!has_error(&report, "NL-R-002"));
+    }
+
+    #[test]
+    fn nl_r_003_and_nl_r_005_require_an_allowed_scheme_and_nonempty_id() {
+        let invalid_seller_scheme = dutch_peppol_invoice()
+            .replace("schemeID=\"0106\">12345678", "schemeID=\"0000\">12345678");
+        let report = validate_detailed(&invalid_seller_scheme).unwrap();
+        assert!(has_error(&report, "NL-R-003"));
+
+        let empty_seller_id = dutch_peppol_invoice()
+            .replace("schemeID=\"0106\">12345678", "schemeID=\"0106\"> </cbc:CompanyID>");
+        let report = validate_detailed(&empty_seller_id).unwrap();
+        assert!(has_error(&report, "NL-R-003"));
+
+        let invalid_buyer_scheme = dutch_peppol_invoice()
+            .replace("schemeID=\"0190\">12345678901234567890", "schemeID=\"0000\">12345678901234567890");
+        let report = validate_detailed(&invalid_buyer_scheme).unwrap();
+        assert!(has_error(&report, "NL-R-005"));
+    }
+
+    #[test]
+    fn nl_r_006_requires_address_elements_for_a_dutch_tax_representative() {
+        let xml = dutch_peppol_invoice().replace(
+            "</cac:AccountingCustomerParty>",
+            "</cac:AccountingCustomerParty><cac:TaxRepresentativeParty><cac:PartyTaxScheme><cbc:CompanyID>NL123456789B01</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PostalAddress><cbc:StreetName>Rep Street</cbc:StreetName><cbc:CityName>Utrecht</cbc:CityName><cac:Country><cbc:IdentificationCode>NL</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:TaxRepresentativeParty>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(has_error(&report, "NL-R-006"));
+    }
+
+    #[test]
+    fn nl_r_007_uses_invoice_and_credit_note_payable_sign_exceptions() {
+        let invoice_without_payment = dutch_peppol_invoice().replace(
+            "<cac:PaymentMeans>\n    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>\n  </cac:PaymentMeans>",
+            "",
+        );
+        let report = validate_detailed(&invoice_without_payment).unwrap();
+        assert!(has_error(&report, "NL-R-007"));
+
+        let negative_invoice = invoice_without_payment.replace(
+            "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+            "<cbc:PayableAmount currencyID=\"EUR\">-119.00</cbc:PayableAmount>",
+        );
+        let report = validate_detailed(&negative_invoice).unwrap();
+        assert!(!has_error(&report, "NL-R-007"));
+
+        let credit_note_without_payment = dutch_peppol_credit_note().replace(
+            "<cac:PaymentMeans>\n        <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n        <cac:PayeeFinancialAccount>\n            <!-- dies ist eine nicht existerende aber valide IBAN als test dummy -->\n            <cbc:ID>DE79000000001234567890</cbc:ID>\n        </cac:PayeeFinancialAccount>\n    </cac:PaymentMeans>",
+            "",
+        );
+        let report = validate_detailed(&credit_note_without_payment).unwrap();
+        assert!(!has_error(&report, "NL-R-007"));
+
+        let negative_credit_note = credit_note_without_payment.replace(
+            "<cbc:PayableAmount currencyID=\"EUR\">336.9</cbc:PayableAmount>",
+            "<cbc:PayableAmount currencyID=\"EUR\">-336.9</cbc:PayableAmount>",
+        );
+        let report = validate_detailed(&negative_credit_note).unwrap();
+        assert!(has_error(&report, "NL-R-007"));
+    }
+
+    #[test]
+    fn nl_r_008_allows_only_the_six_payment_means_codes_for_nl_buyers() {
+        for code in ["30", "48", "49", "57", "58", "59"] {
+            let xml = dutch_peppol_invoice().replace(
+                "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+                &format!("<cbc:PaymentMeansCode> {code} </cbc:PaymentMeansCode>"),
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(!has_error(&report, "NL-R-008"), "{code}");
+        }
+
+        let invalid = dutch_peppol_invoice().replace(
+            "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+            "<cbc:PaymentMeansCode>31</cbc:PaymentMeansCode>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_error(&report, "NL-R-008"));
+    }
+
+    #[test]
+    fn nl_r_009_requires_document_order_reference_when_line_reference_exists() {
+        let missing_order = dutch_peppol_credit_note().replace(
+            "<cac:OrderReference><cbc:ID>PO-2026-001</cbc:ID></cac:OrderReference>",
+            "",
+        );
+        let report = validate_detailed(&missing_order).unwrap();
+        assert!(has_error(&report, "NL-R-009"));
+
+        let no_line_reference = dutch_peppol_credit_note().replace(
+            "<cac:OrderLineReference>\n            <cbc:LineID>6171175.1</cbc:LineID>\n        </cac:OrderLineReference>",
+            "",
+        );
+        let report = validate_detailed(&no_line_reference).unwrap();
+        assert!(!has_error(&report, "NL-R-009"));
+    }
+
+    #[test]
+    fn dutch_rules_do_not_apply_to_non_dutch_sellers_or_xrechnung() {
+        let non_dutch = dutch_peppol_invoice()
+            .replace("<cbc:CompanyID>NL123456789B01</cbc:CompanyID>", "<cbc:CompanyID>DE123456789</cbc:CompanyID>")
+            .replace("<cbc:IdentificationCode>NL</cbc:IdentificationCode>", "<cbc:IdentificationCode>DE</cbc:IdentificationCode>");
+        let report = validate_detailed(&non_dutch).unwrap();
+        for code in [
+            "NL-R-001", "NL-R-002", "NL-R-003", "NL-R-004", "NL-R-005", "NL-R-006",
+            "NL-R-007", "NL-R-008", "NL-R-009",
+        ] {
+            assert!(!has_error(&report, code), "{code}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod peppol_swedish_rule_tests {
     use super::*;
 
