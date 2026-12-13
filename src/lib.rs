@@ -580,6 +580,79 @@ fn greek_vat_company_ids(container: Node) -> Vec<String> {
         .collect()
 }
 
+fn validate_peppol_greek_supplier_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    let supplier_country = supplier_country(root, supplier).unwrap_or_default();
+    if !matches!(supplier_country.as_str(), "GR" | "EL") {
+        return;
+    }
+
+    // GR-R-002 tests raw string length; whitespace-only PartyName/Name is
+    // therefore non-empty according to the published XPath assertion.
+    let supplier_name = find_path(supplier, &["PartyName", "Name"])
+        .map(xml_node_string_value)
+        .unwrap_or_default();
+    if supplier_name.is_empty() {
+        errors.push(
+            "GR-R-002: греческий поставщик должен предоставить PartyName/Name".to_string(),
+        );
+    }
+
+    // GR-R-003 applies to each CompanyID in a VAT PartyTaxScheme. The
+    // TaxScheme ID is normalized, but the CompanyID prefix and TIN are not.
+    for party_tax_scheme in supplier.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PartyTaxScheme"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let tax_scheme_id = child(party_tax_scheme, "TaxScheme")
+            .and_then(|scheme| child(scheme, "ID"))
+            .map(xml_node_string_value)
+            .map(|value| normalize_xml_space(&value))
+            .unwrap_or_default();
+        if tax_scheme_id != "VAT" {
+            continue;
+        }
+
+        for company_id in party_tax_scheme.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CompanyID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        }) {
+            let value = xml_node_string_value(company_id);
+            let prefix: String = value.chars().take(2).collect();
+            let tin: String = value.chars().skip(2).collect();
+            if prefix != "EL" || !is_valid_greek_tin(&tin) {
+                errors.push(
+                    "GR-R-003: VAT CompanyID греческого поставщика должен начинаться с EL и содержать действительный TIN"
+                        .to_string(),
+                );
+            }
+        }
+    }
+}
+
 fn validate_peppol_greek_invoice_id_rules(
     root: Node,
     profile: &ProfileDetection,
@@ -4154,6 +4227,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_german_domestic_rules(root, &profile, &mut errors);
     validate_peppol_danish_rules(root, &profile, &mut errors);
     validate_peppol_greek_invoice_id_rules(root, &profile, &mut errors);
+    validate_peppol_greek_supplier_rules(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
@@ -10835,6 +10909,143 @@ mod peppol_danish_rules_tests {
         for code in ["DK-R-002", "DK-R-003", "DK-R-004", "DK-R-005", "DK-R-006"] {
             assert!(!has_error(&report, code), "{code}");
         }
+    }
+}
+
+#[cfg(test)]
+mod peppol_greek_supplier_rule_tests {
+    use super::*;
+
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    fn greek_peppol_invoice() -> String {
+        VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            )
+    }
+
+    fn greek_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace(
+                "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            )
+    }
+
+    fn with_seller_party_name(xml: String, name: &str) -> String {
+        let party_start = xml
+            .find("<cac:AccountingSupplierParty>")
+            .expect("fixture must contain supplier party");
+        let insertion = xml[party_start..]
+            .find("<cac:PostalAddress>")
+            .map(|offset| party_start + offset)
+            .expect("supplier PostalAddress must exist");
+        let mut result = xml;
+        result.insert_str(
+            insertion,
+            &format!("<cac:PartyName><cbc:Name>{name}</cbc:Name></cac:PartyName>"),
+        );
+        result
+    }
+
+    fn with_seller_vat_id(xml: String, value: &str) -> String {
+        xml.replace(
+            "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            &format!("<cbc:CompanyID>{value}</cbc:CompanyID>"),
+        )
+    }
+
+    fn has_error(report: &ValidationReport, code: &str) -> bool {
+        report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn gr_r_002_requires_supplier_party_name_but_uses_raw_string_length() {
+        let missing = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(has_error(&missing, "GR-R-002"));
+
+        let present = with_seller_party_name(greek_peppol_invoice(), "Greek Supplier Ltd");
+        let report = validate_detailed(&present).unwrap();
+        assert!(!has_error(&report, "GR-R-002"));
+
+        let whitespace = with_seller_party_name(greek_peppol_invoice(), "   ");
+        let report = validate_detailed(&whitespace).unwrap();
+        assert!(!has_error(&report, "GR-R-002"));
+    }
+
+    #[test]
+    fn gr_r_002_applies_to_credit_notes_and_only_greek_senders() {
+        let missing = greek_peppol_credit_note().replace(
+            "<cbc:Name>[Seller trading name]</cbc:Name>",
+            "<cbc:Name></cbc:Name>",
+        );
+        let report = validate_detailed(&missing).unwrap();
+        assert!(has_error(&report, "GR-R-002"));
+
+        let non_greek = VALID_INVOICE.to_string();
+        let report = validate_detailed(&non_greek).unwrap();
+        assert!(!has_error(&report, "GR-R-002"));
+    }
+
+    #[test]
+    fn gr_r_003_validates_el_prefix_and_greek_tin_checksum() {
+        let valid = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(!has_error(&valid, "GR-R-003"));
+
+        let wrong_prefix = with_seller_vat_id(greek_peppol_invoice(), "DE123456783");
+        let report = validate_detailed(&wrong_prefix).unwrap();
+        assert!(has_error(&report, "GR-R-003"));
+
+        let invalid_checksum = with_seller_vat_id(greek_peppol_invoice(), "EL123456784");
+        let report = validate_detailed(&invalid_checksum).unwrap();
+        assert!(has_error(&report, "GR-R-003"));
+
+        // The published TinVerification function checks the first nine
+        // codepoints and does not impose an additional string-length limit.
+        let trailing_characters = with_seller_vat_id(greek_peppol_invoice(), "EL123456783X");
+        let report = validate_detailed(&trailing_characters).unwrap();
+        assert!(!has_error(&report, "GR-R-003"));
+    }
+
+    #[test]
+    fn gr_r_003_uses_normalized_tax_scheme_id_and_does_not_require_a_vat_id() {
+        let normalized_scheme = greek_peppol_invoice().replace(
+            "<cbc:ID>VAT</cbc:ID>",
+            "<cbc:ID> VAT </cbc:ID>",
+        );
+        let report = validate_detailed(&normalized_scheme).unwrap();
+        assert!(!has_error(&report, "GR-R-003"));
+
+        let no_vat_scheme = greek_peppol_invoice().replace(
+            "<cbc:ID>VAT</cbc:ID>",
+            "<cbc:ID>OTHER</cbc:ID>",
+        );
+        let report = validate_detailed(&no_vat_scheme).unwrap();
+        assert!(!has_error(&report, "GR-R-003"));
+    }
+
+    #[test]
+    fn gr_r_003_applies_to_credit_notes() {
+        let invalid = greek_peppol_credit_note().replace(
+            "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            "<cbc:CompanyID>EL123456784</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert!(has_error(&report, "GR-R-003"));
     }
 }
 
