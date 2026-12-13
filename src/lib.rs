@@ -1176,7 +1176,7 @@ mod tests {
             )
             .replace(
                 "</cac:TaxTotal>",
-                "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">20.50</cbc:TaxAmount></cac:TaxTotal>",
+                "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">20.50</cbc:TaxAmount></cac:TaxTotal>",
             );
 
         let doc = Document::parse(&xml).unwrap();
@@ -1368,10 +1368,7 @@ mod tests {
 
     #[test]
     fn tax_subtotal_fields_are_extracted() {
-        let xml = VALID.replace(
-            "</cac:TaxTotal>",
-            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>",
-        );
+        let xml = VALID.to_string();
         let doc = Document::parse(&xml).unwrap();
         let totals = extract_tax_totals(doc.root_element());
         let subtotal = &totals[0].subtotals[0];
@@ -1391,14 +1388,22 @@ mod tests {
     fn unsupported_vat_category_is_reported() {
         let xml = VALID.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>X</cbc:ID>");
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("неподдерживаемая VAT-категория: X")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("неподдерживаемая VAT-категория: X"))
+        );
     }
 
     #[test]
     fn standard_vat_category_requires_positive_rate() {
         let xml = VALID.replace("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent>0</cbc:Percent>");
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("для VAT-категории S ставка должна быть больше нуля")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("для VAT-категории S ставка должна быть больше нуля"))
+        );
     }
 
     #[test]
@@ -1407,28 +1412,44 @@ mod tests {
             .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>Z</cbc:ID>")
             .replace("<cbc:Percent>19</cbc:Percent>", "<cbc:Percent>5</cbc:Percent>");
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("для VAT-категории Z ставка должна быть равна нулю")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("для VAT-категории Z ставка должна быть равна нулю"))
+        );
     }
 
     #[test]
     fn not_subject_to_vat_category_forbids_rate() {
         let xml = VALID.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>");
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("для VAT-категории O ставка Percent не допускается")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("для VAT-категории O ставка Percent не допускается"))
+        );
     }
 
     #[test]
     fn standard_category_requires_rate_on_invoice_line() {
         let xml = VALID.replace("<cbc:Percent>19</cbc:Percent>", "");
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("отсутствует ставка Percent")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("отсутствует ставка Percent"))
+        );
     }
 
     #[test]
     fn tax_scheme_must_be_vat() {
         let xml = VALID.replace("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>GST</cbc:ID>");
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("TaxScheme/ID должен быть VAT")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("TaxScheme/ID должен быть VAT"))
+        );
     }
 
     #[test]
@@ -1438,7 +1459,11 @@ mod tests {
             "",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("отсутствует Item/ClassifiedTaxCategory")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("отсутствует Item/ClassifiedTaxCategory"))
+        );
     }
 
     #[test]
@@ -1448,7 +1473,11 @@ mod tests {
             "  <cac:AllowanceCharge><cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge>\n  <cac:TaxTotal>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("AllowanceCharge 1: отсутствует TaxCategory")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("Document AllowanceCharge 1: отсутствует TaxCategory"))
+        );
     }
 
     #[test]
@@ -1458,17 +1487,39 @@ mod tests {
             "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge></cac:InvoiceLine>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("InvoiceLine 1 AllowanceCharge 1: отсутствует TaxCategory")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("InvoiceLine 1 AllowanceCharge 1: отсутствует TaxCategory"))
+        );
     }
 
     #[test]
     fn zero_rate_categories_accept_zero_and_reject_negative_rates() {
         let mut errors = Vec::new();
-        validate_tax_category(Some("AE"), Some("0.00"), Some("VAT"), "test", true, &mut errors);
+        validate_tax_category(
+            Some("AE"),
+            Some("0.00"),
+            Some("VAT"),
+            "test",
+            true,
+            &mut errors,
+        );
         assert!(errors.is_empty());
 
-        validate_tax_category(Some("AE"), Some("-0.01"), Some("VAT"), "test", true, &mut errors);
-        assert!(errors.iter().any(|error| error.contains("ставка VAT не может быть отрицательной")));
+        validate_tax_category(
+            Some("AE"),
+            Some("-0.01"),
+            Some("VAT"),
+            "test",
+            true,
+            &mut errors,
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("ставка VAT не может быть отрицательной"))
+        );
     }
 
     #[test]
