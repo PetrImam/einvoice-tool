@@ -7,8 +7,10 @@ changes are grouped under `Unreleased`. The project is currently version
 ## [Unreleased]
 - Peppol November 2026 German domestic rules DE-R-001–DE-R-016, DE-R-018–DE-R-020, DE-R-022, DE-R-023-1–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 for UBL Invoice and CreditNote, plus DE-R-017 non-blocking type-code warning. Fatal checks activate only when both postal-address countries are DE.
 - Peppol November 2026 Slovakia domestic UBL postal-address recommendations SK-R-002–SK-R-007 for seller and buyer street, city, and postal code; non-blocking warnings for Invoice and CreditNote when both postal countries are SK.
+- Peppol November 2026 Danish UBL national rules DK-R-002–DK-R-006: seller CVR, TST classification version, non-VAT AllowanceCharge reason syntax, allowed domestic invoice payment means, and bank/registration identifiers for codes 31/42.
 
 ### Added
+- Peppol DK-R-002–DK-R-006 fatal validation for Danish suppliers and Danish domestic UBL transactions, preserving the published rule-specific Invoice/CreditNote scopes and postal-country variables.
 - Peppol DE-R-027/DE-R-028 non-blocking German domestic seller telephone and email format warnings, plus fatal DE-R-030/DE-R-031 direct-debit creditor and debited-account identifier requirements.
 - Peppol DE-R-T02 fatal validation of absolute URL scheme syntax for external document locations in German domestic UBL Invoice and CreditNote, using the November 2026 rule expression and XML whitespace normalization.
 - Peppol DE-R-023-1/2, DE-R-024-1/2, and DE-R-025-1/2 fatal checks for German domestic payment means: credit transfer (30/58), payment card (48/54/55), and direct debit (59) require their matching group and forbid the incompatible groups, per PaymentMeans.
