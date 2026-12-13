@@ -1533,7 +1533,9 @@ fn validate_peppol_vat_exemption_reasons(
             // surrounding whitespace, reject internal whitespace, then test
             // exact token membership in the release-pinned CEF VATEX list.
             if code.chars().any(char::is_whitespace)
-                || !ALLOWED_VATEX_CODES.split_whitespace().any(|allowed| allowed == code)
+                || !ALLOWED_VATEX_CODES
+                    .split_whitespace()
+                    .any(|allowed| allowed == code)
             {
                 errors.push(format!(
                     "BR-CL-22: VAT exemption reason code is not in the November 2026 CEF VATEX code list: {code}"
@@ -5222,9 +5224,9 @@ mod tests {
             "vatex-eu-132-1a",
         ] {
             let xml = base.replace(
-                "<cbc:ID>S</cbc:ID>\\n        <cbc:Percent>19</cbc:Percent>",
+                "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
                 &format!(
-                    "<cbc:ID>E</cbc:ID>\\n        <cbc:Percent>0</cbc:Percent>\\n        <cbc:TaxExemptionReasonCode>{code}</cbc:TaxExemptionReasonCode>"
+                    "<cbc:ID>E</cbc:ID>\n        <cbc:Percent>0</cbc:Percent>\n        <cbc:TaxExemptionReasonCode>{code}</cbc:TaxExemptionReasonCode>"
                 ),
             );
             let errors = validate(&xml).unwrap();
@@ -5238,11 +5240,15 @@ mod tests {
     #[test]
     fn peppol_br_cl_22_rejects_unknown_or_whitespace_containing_codes() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
-        for code in ["VATEX-EU-NOT-A-CODE", "VATEX-EU-132 1A", "VATEX-EU-132-1A VATEX-EU-G"] {
+        for code in [
+            "VATEX-EU-NOT-A-CODE",
+            "VATEX-EU-132 1A",
+            "VATEX-EU-132-1A VATEX-EU-G",
+        ] {
             let xml = base.replace(
-                "<cbc:ID>S</cbc:ID>\\n        <cbc:Percent>19</cbc:Percent>",
+                "<cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
                 &format!(
-                    "<cbc:ID>E</cbc:ID>\\n        <cbc:Percent>0</cbc:Percent>\\n        <cbc:TaxExemptionReasonCode>{code}</cbc:TaxExemptionReasonCode>"
+                    "<cbc:ID>E</cbc:ID>\n        <cbc:Percent>0</cbc:Percent>\n        <cbc:TaxExemptionReasonCode>{code}</cbc:TaxExemptionReasonCode>"
                 ),
             );
             let errors = validate(&xml).unwrap();
