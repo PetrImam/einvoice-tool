@@ -89,7 +89,10 @@ scoped to the detected Peppol profile. PEPPOL-EN16931-R007 is enforced through
 exact profile detection: the approved Billing 01 and Billing with Response
 ProfileID values and the two temporary French regulated/non-regulated process
 identifiers are recognized with the Peppol Billing CustomizationID; an unknown
-process identifier is reported as R007 for Invoice and CreditNote.
+process identifier is reported as R007 for Invoice and CreditNote. R002 limits
+document-level cbc:Note to one, except when both seller and buyer postal
+countries are Germany; it applies to Invoice and CreditNote and does not count
+notes nested inside other groups.
 These checks cover only the currently encoded subset of Peppol rules.
 
 ### Warnings
