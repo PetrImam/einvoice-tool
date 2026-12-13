@@ -425,7 +425,6 @@ fn validate_tax_category_node(
     );
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct VatKey {
     category: String,
@@ -481,7 +480,11 @@ fn rounded_vat_cents(taxable_cents: i64, rate: &str) -> Option<i64> {
     } else {
         quotient
     };
-    let signed = if numerator < 0 { rounded.checked_neg()? } else { rounded };
+    let signed = if numerator < 0 {
+        rounded.checked_neg()?
+    } else {
+        rounded
+    };
     i64::try_from(signed).ok()
 }
 
@@ -518,7 +521,10 @@ fn validate_vat_breakdowns(
             );
             if let Some(key) = key {
                 if !add_vat_group(&mut expected_groups, key, amount) {
-                    errors.push(format!("InvoiceLine {}: переполнение при группировке налоговой базы", index + 1));
+                    errors.push(format!(
+                        "InvoiceLine {}: переполнение при группировке налоговой базы",
+                        index + 1
+                    ));
                 }
             }
         }
@@ -526,11 +532,15 @@ fn validate_vat_breakdowns(
 
     // Line-level allowances/charges are already included in LineExtensionAmount.
     // Only document-level allowances/charges adjust the VAT breakdown base here.
-    for (index, allowance) in root.children().filter(|node| {
-        node.is_element()
-            && node.tag_name().name() == "AllowanceCharge"
-            && node.tag_name().namespace() == Some(CAC_NS)
-    }).enumerate() {
+    for (index, allowance) in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "AllowanceCharge"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
         let Some(amount) = child(allowance, "Amount").and_then(extract_money) else {
             continue;
         };
@@ -554,27 +564,42 @@ fn validate_vat_breakdowns(
             match amount.amount_cents.checked_neg() {
                 Some(value) => value,
                 None => {
-                    errors.push(format!("Document AllowanceCharge {}: переполнение при учёте скидки", index + 1));
+                    errors.push(format!(
+                        "Document AllowanceCharge {}: переполнение при учёте скидки",
+                        index + 1
+                    ));
                     continue;
                 }
             }
         };
         if !add_vat_group(&mut expected_groups, key, signed_amount) {
-            errors.push(format!("Document AllowanceCharge {}: переполнение при группировке налоговой базы", index + 1));
+            errors.push(format!(
+                "Document AllowanceCharge {}: переполнение при группировке налоговой базы",
+                index + 1
+            ));
         }
     }
 
     let mut actual_groups: Vec<(VatKey, i64)> = Vec::new();
     for (total_index, total) in totals.iter().enumerate() {
-        let is_document_currency = total.tax_amount.as_ref()
+        let is_document_currency = total
+            .tax_amount
+            .as_ref()
             .and_then(|amount| amount.currency.as_deref())
             == document_currency;
         if !is_document_currency {
             continue;
         }
         for (subtotal_index, subtotal) in total.subtotals.iter().enumerate() {
-            let context = format!("TaxTotal {}, TaxSubtotal {}", total_index + 1, subtotal_index + 1);
-            let Some(key) = vat_key(subtotal.category_code.as_deref(), subtotal.percent.as_deref()) else {
+            let context = format!(
+                "TaxTotal {}, TaxSubtotal {}",
+                total_index + 1,
+                subtotal_index + 1
+            );
+            let Some(key) = vat_key(
+                subtotal.category_code.as_deref(),
+                subtotal.percent.as_deref()
+            ) else {
                 continue;
             };
             let Some(taxable) = subtotal.taxable_amount.as_ref() else {
@@ -584,14 +609,18 @@ fn validate_vat_breakdowns(
                 continue;
             }
             if !add_vat_group(&mut actual_groups, key.clone(), taxable.amount_cents) {
-                errors.push(format!("{context}: переполнение при суммировании TaxableAmount"));
+                errors.push(format!(
+                    "{context}: переполнение при суммировании TaxableAmount"
+                ));
             }
             let expected_tax = match key.rate.as_deref() {
                 Some(rate) => rounded_vat_cents(taxable.amount_cents, rate),
                 None => Some(0),
             };
             if let (Some(expected), Some(actual)) = (expected_tax, subtotal.tax_amount.as_ref()) {
-                if actual.currency.as_deref() == document_currency && actual.amount_cents != expected {
+                if actual.currency.as_deref() == document_currency
+                    && actual.amount_cents != expected
+                {
                     errors.push(format!(
                         "{context}: TaxAmount ({}) не соответствует расчёту VAT ({}) для базы {}",
                         fmt(actual.amount_cents),
@@ -624,7 +653,10 @@ fn validate_vat_breakdowns(
     }
 
     for (key, actual_base) in &actual_groups {
-        if !expected_groups.iter().any(|(expected_key, _)| expected_key == key) {
+        if !expected_groups
+            .iter()
+            .any(|(expected_key, _)| expected_key == key)
+        {
             errors.push(format!(
                 "Лишний VAT breakdown для категории {} со ставкой {:?} и базой {}",
                 key.category,
@@ -1590,7 +1622,11 @@ mod tests {
             "<cbc:TaxAmount currencyID=\"EUR\">18.00</cbc:TaxAmount>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("не соответствует расчёту VAT")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("не соответствует расчёту VAT"))
+        );
     }
 
     #[test]
@@ -1600,7 +1636,11 @@ mod tests {
             "<cbc:TaxableAmount currencyID=\"EUR\">99.00</cbc:TaxableAmount>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("не совпадает с рассчитанной налоговой базой")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("не совпадает с рассчитанной налоговой базой"))
+        );
     }
 
     #[test]
@@ -1672,7 +1712,11 @@ mod tests {
                 "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
                 "<cbc:PayableAmount currencyID=\"EUR\">107.10</cbc:PayableAmount>",
             );
-        assert!(validate(&xml).unwrap().is_empty(), "{:?}", validate(&xml).unwrap());
+        assert!(
+            validate(&xml).unwrap().is_empty(),
+            "{:?}",
+            validate(&xml).unwrap()
+        );
     }
 
     #[test]
