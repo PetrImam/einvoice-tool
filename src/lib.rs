@@ -3515,10 +3515,10 @@ mod tests {
     fn peppol_invoice_requires_company_id_and_tax_scheme_id_in_supplied_party_tax_schemes() {
         let xml = peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE")
             .replace("<cbc:CompanyID>DE123456789</cbc:CompanyID>", "")
-        .replace(
-            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-            "<cac:TaxScheme/>",
-        );
+            .replace(
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                "<cac:TaxScheme/>",
+            );
         let errors = validate(&xml).unwrap();
         assert!(
             errors
