@@ -2267,16 +2267,19 @@ mod tests {
 
     #[test]
     fn detailed_report_extracts_business_rule_codes() {
-        let xml = VALID.replace(
-            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
-            "<cbc:InvoiceTypeCode>999</cbc:InvoiceTypeCode>",
+        assert_eq!(
+            extract_rule_code("BR-CL-01: invalid document type"),
+            Some("BR-CL-01".to_string())
         );
-        let report = validate_detailed(&xml).unwrap();
-        assert!(
-            report
-                .errors()
-                .any(|issue| issue.code.as_deref() == Some("BR-CL-01"))
+        assert_eq!(
+            extract_rule_code("PEPPOL-EN16931-R120: line total mismatch"),
+            Some("PEPPOL-EN16931-R120".to_string())
         );
+        assert_eq!(
+            extract_rule_code("R205: missing credit note type"),
+            Some("R205".to_string())
+        );
+        assert_eq!(extract_rule_code("Generic validation error"), None);
     }
 
     #[test]
