@@ -468,3 +468,16 @@ and CreditNote where the published rule context applies:
 - **GR-R-006:** when both seller and buyer country variables resolve to
   Greece, the buyer must have exactly one VAT `PartyTaxScheme/CompanyID`,
   beginning with `EL` and passing the Greek TIN checksum.
+
+
+Greek invoice URL rules are implemented for Peppol UBL Invoice and CreditNote:
+
+- **GR-R-008-2:** a Greek sender whose seller postal-country identifier is
+  exactly `GR` may have zero or one root AdditionalDocumentReference with
+  DocumentDescription exactly `##INVOICE|URL##`; more than one is fatal.
+- **GR-R-008-3:** for each invoice URL reference on a Greek sender's
+  document, `Attachment/ExternalReference/URI` must have non-empty content
+  after XML whitespace normalization. This rule does not additionally
+  require seller postal country `GR`.
+- **GR-S-008-1:** a non-blocking warning recommends exactly one invoice URL
+  reference for a Greek sender with seller postal country exactly `GR`.
