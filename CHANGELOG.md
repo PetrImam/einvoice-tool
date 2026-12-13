@@ -37,6 +37,7 @@ changes are grouped under `Unreleased`. The project is currently version
   checks for UBL Invoice and UBL CreditNote (R146/R148/R149, R156/R158/R159,
   R215/R217/R218, R225/R227/R228).
 - Peppol BR-O-11 prevents a VAT breakdown in category O from being combined with other VAT categories on Invoice and CreditNote.
+- Peppol BR-48 requires a VAT rate in each VAT TaxSubtotal, except for category O, on Invoice and CreditNote.
 - Peppol PEPPOL-EN16931-R051/R053/R054/R055 checks for currencyID usage,
   tax-total cardinality, and consistent VAT amount signs on UBL Invoice and
   UBL CreditNote.
