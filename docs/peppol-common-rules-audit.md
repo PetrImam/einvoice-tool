@@ -32,7 +32,11 @@ A rule is marked implemented only when the project has been checked for the publ
 | R057 | schemeID 0217 on the same three paths; exactly 12 digits | Fatal | Not yet demonstrated. |
 | R058 | VAT PartyTaxScheme/CompanyID starting with LU; LU + 8 digits and first-six-digits MOD-89 | Warning | Implemented. Tests cover seller, buyer, tax representative, Invoice/CreditNote, normalization, check digits, and VAT scheme scoping. |
 | R059 | schemeID 0240 on EndpointID, PartyIdentification/ID, or CompanyID; Luxembourg Matricule (11 digits, legal-form code, MOD-11 with legal-form-24 alternative) | Warning | Implemented. Tests cover checksum, legal-form boundaries, all identifier contexts, buyer, Invoice/CreditNote, and warning-only severity. |
-| R062 | VAT PartyTaxScheme/CompanyID starting with BE; BE + 0/1 + 9 digits and Belgian MOD-97 | Warning | Not yet demonstrated. |
+| R062 | VAT PartyTaxScheme/CompanyID starting with BE after upper-case/XML-space normalization; `BE[01][0-9]{9}` and `u:mod97-0208(substring(upper-case(normalize-space(.)), 3))` | Warning | Implemented. Tests cover format, MOD-97, lowercase/outer whitespace normalization, seller/buyer/tax representative, Invoice/CreditNote, warning-only severity, and exclusion of non-VAT TaxScheme. |
+
+## R062 implementation notes
+
+The implementation follows the published UBL assertion exactly: only `cbc:CompanyID` children of `cac:PartyTaxScheme` whose `cac:TaxScheme/cbc:ID` normalizes to `VAT` and whose value starts with `BE` after upper-casing and XML whitespace normalization are considered. It covers the supplier, customer, and tax representative groups in Invoice and CreditNote. The ten-digit national part must start with `0` or `1`; the first eight digits are used to calculate `97 - (first eight digits mod 97)`, which must equal the final two digits. Findings use `PEPPOL-COMMON-R062` with Warning severity in the November 2026 baseline.
 
 ## Severity transitions in the 2026-Q4 baseline
 
@@ -43,7 +47,7 @@ A rule is marked implemented only when the project has been checked for the publ
 
 ## Audit findings and next work
 
-The current implementation contains explicit common-rule validators and rule codes for R058 and R059. The other 19 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
+The current implementation contains explicit common-rule validators and rule codes for R058, R059, and R062. The other 18 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
 
 The next implementation batches should compare each remaining assertion with its official Schematron test and helper function, then add tests for:
 - positive and negative identifier values, including checksum edge cases where applicable;
