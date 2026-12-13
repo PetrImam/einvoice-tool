@@ -4969,14 +4969,13 @@ mod tests {
 
     #[test]
     fn peppol_br_48_requires_vat_breakdown_rate_for_invoice_and_credit_note() {
-        let invoice = peppol_invoice_with_endpoint_ids(true, true)
-            .replace(
-                "<cac:TaxCategory>\n        <cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
-                "<cac:TaxCategory>\n        <cbc:ID>AE</cbc:ID>",
-            );
+        let invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:TaxCategory>\n        <cbc:ID>S</cbc:ID>\n        <cbc:Percent>19</cbc:Percent>",
+            "<cac:TaxCategory>\n        <cbc:ID>AE</cbc:ID>",
+        );
         let invoice_errors = validate(&invoice).unwrap();
         assert!(
-            invoice_errors.iter().any(|error| error.starts_with("BR-48:")),
+            invoice_errors\n                .iter()\n                .any(|error| error.starts_with("BR-48:")),
             "Peppol Invoice VAT breakdown without Percent must fail BR-48: {invoice_errors:?}"
         );
 
@@ -4987,7 +4986,7 @@ mod tests {
         );
         let credit_note_errors = validate(&credit_note).unwrap();
         assert!(
-            credit_note_errors.iter().any(|error| error.starts_with("BR-48:")),
+            credit_note_errors\n                .iter()\n                .any(|error| error.starts_with("BR-48:")),
             "Peppol CreditNote VAT breakdown without Percent must fail BR-48: {credit_note_errors:?}"
         );
     }
