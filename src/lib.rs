@@ -115,6 +115,7 @@ fn expected_namespace(name: &str) -> &'static str {
         "AccountingSupplierParty"
         | "AccountingCustomerParty"
         | "Party"
+        | "PartyName"
         | "PartyLegalEntity"
         | "PostalAddress"
         | "Country"
