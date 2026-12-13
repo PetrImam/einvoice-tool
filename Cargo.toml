@@ -9,6 +9,10 @@ readme = "README.md"
 rust-version = "1.85"
 keywords = ["e-invoice", "ubl", "xrechnung", "peppol", "validation"]
 categories = ["parser-implementations", "command-line-utilities", "wasm"]
+# Keep the published crate focused on the MIT-licensed library and CLI.
+# KoSIT regression fixtures are Apache-2.0 and remain in the source repository,
+# but are not needed by downstream users of the published package.
+include = ["src/**", "Cargo.toml", "README.md", "LICENSE"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
