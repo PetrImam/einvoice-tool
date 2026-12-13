@@ -2968,3 +2968,53 @@ mod kosit_official_fixtures_tests {
         assert_official_fixture_is_accepted("05.01a-INVOICE_ubl.xml", EXTENSION_05_01);
     }
 }
+
+
+#[cfg(test)]
+mod kosit_derived_negative_fixture_tests {
+    use super::*;
+
+    const MISSING_BUYER_REFERENCE: &str =
+        include_str!("../tests/fixtures/kosit/negative/negative-01-missing-buyer-reference.xml");
+    const MISSING_PAYMENT_MEANS: &str =
+        include_str!("../tests/fixtures/kosit/negative/negative-02-missing-payment-means.xml");
+    const MISSING_SELLER_CONTACT: &str =
+        include_str!("../tests/fixtures/kosit/negative/negative-03-missing-seller-contact.xml");
+
+    fn assert_fixture_rejected(name: &str, xml: &str, expected_error: &str) {
+        let errors = validate(xml)
+            .unwrap_or_else(|error| panic!("{name}: XML parsing failed: {error}"));
+        assert!(
+            errors.iter().any(|error| error.contains(expected_error)),
+            "{name}: expected error containing {expected_error:?}, got:\\n{}",
+            errors.join("\\n")
+        );
+    }
+
+    #[test]
+    fn rejects_missing_buyer_reference_br_de_15() {
+        assert_fixture_rejected(
+            "negative-01-missing-buyer-reference.xml",
+            MISSING_BUYER_REFERENCE,
+            "Ссылка покупателя (BT-10)",
+        );
+    }
+
+    #[test]
+    fn rejects_missing_payment_instructions_br_de_1() {
+        assert_fixture_rejected(
+            "negative-02-missing-payment-means.xml",
+            MISSING_PAYMENT_MEANS,
+            "BR-DE-1",
+        );
+    }
+
+    #[test]
+    fn rejects_missing_seller_contact_br_de_2() {
+        assert_fixture_rejected(
+            "negative-03-missing-seller-contact.xml",
+            MISSING_SELLER_CONTACT,
+            "BR-DE-2",
+        );
+    }
+}
