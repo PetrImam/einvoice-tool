@@ -3469,12 +3469,18 @@ fn validate_peppol_danish_rules(
     // DKCustomerCountry directly from the respective postal-address country
     // codes. Unlike the general supplierCountry/customerCountry variables,
     // these national variables do not use VAT-prefix fallbacks.
-    let supplier_postal_country = find_path(supplier, &["PostalAddress", "Country", "IdentificationCode"])
-        .and_then(|node| node.text())
-        .unwrap_or("");
-    let customer_postal_country = find_path(customer, &["PostalAddress", "Country", "IdentificationCode"])
-        .and_then(|node| node.text())
-        .unwrap_or("");
+    let supplier_postal_country = find_path(
+        supplier,
+        &["PostalAddress", "Country", "IdentificationCode"],
+    )
+    .and_then(|node| node.text())
+    .unwrap_or("");
+    let customer_postal_country = find_path(
+        customer,
+        &["PostalAddress", "Country", "IdentificationCode"],
+    )
+    .and_then(|node| node.text())
+    .unwrap_or("");
     let danish_supplier = supplier_postal_country == "DK";
     let danish_domestic = danish_supplier && customer_postal_country == "DK";
 
@@ -3482,7 +3488,12 @@ fn validate_peppol_danish_rules(
     // the Danish supplier country variable is DK, even for cross-border buyers.
     let seller_cvr = find_path(
         root,
-        &["AccountingSupplierParty", "Party", "PartyLegalEntity", "CompanyID"],
+        &[
+            "AccountingSupplierParty",
+            "Party",
+            "PartyLegalEntity",
+            "CompanyID",
+        ],
     )
     .and_then(|node| node.text())
     .map(normalize_xml_space)
@@ -3540,8 +3551,8 @@ fn validate_peppol_danish_rules(
                 && node.tag_name().name() == "AllowanceCharge"
                 && node.tag_name().namespace() == Some(CAC_NS)
         }) {
-            let reason_code = child(allowance, "AllowanceChargeReasonCode")
-                .and_then(|node| node.text());
+            let reason_code =
+                child(allowance, "AllowanceChargeReasonCode").and_then(|node| node.text());
             if reason_code != Some("ZZZ") {
                 continue;
             }
@@ -3554,9 +3565,8 @@ fn validate_peppol_danish_rules(
                 && normalized_reason
                     .parse::<f64>()
                     .is_ok_and(|value| (0.0..=9999.0).contains(&value));
-            let delimited_reason = reason.contains('#')
-                && !reason.starts_with('#')
-                && !reason.ends_with('#');
+            let delimited_reason =
+                reason.contains('#') && !reason.starts_with('#') && !reason.ends_with('#');
             if !four_digit_tax_category && !delimited_reason {
                 errors.push(
                     "DK-R-004: при AllowanceChargeReasonCode=ZZZ требуется четырёхзначная категория налога или текст с # не в начале и не в конце"
