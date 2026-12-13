@@ -10838,8 +10838,6 @@ mod peppol_danish_rules_tests {
     }
 }
 
-
-
 #[cfg(test)]
 mod peppol_greek_invoice_id_rule_tests {
     use super::*;
