@@ -396,3 +396,16 @@ The following Danish identifier-scheme rules are implemented:
   CreditNote even when the buyer is outside Denmark. If CompanyID is absent,
   DK-R-014 does not fire; the separate DK-R-002 rule still requires the
   seller CVR identifier.
+
+
+The following Danish rules for CreditNote totals and buyer identifiers are
+also implemented:
+
+- **DK-R-016:** a Danish domestic UBL CreditNote (seller and buyer postal
+  country codes exactly `DK`) must not have a negative
+  `LegalMonetaryTotal/PayableAmount`. This rule does not apply to Invoice or
+  cross-border CreditNote. Numeric evaluation follows the published XPath
+  `number()` comparison.
+- **DK-R-017:** in Danish domestic UBL Invoice and CreditNote, if the buyer
+  `PartyLegalEntity/CompanyID` exists, its `schemeID` must normalize to
+  exactly `0184`. If CompanyID is absent, DK-R-017 does not fire.
