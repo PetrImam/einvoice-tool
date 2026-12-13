@@ -135,6 +135,7 @@ fn expected_namespace(name: &str) -> &'static str {
         | "PaymentMandate"
         | "PayeeFinancialAccount"
         | "PayerFinancialAccount"
+        | "FinancialInstitutionBranch"
         | "CardAccount"
         | "PartyIdentification"
         | "PayeeParty"
