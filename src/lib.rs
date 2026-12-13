@@ -4036,6 +4036,9 @@ fn extract_rule_code(message: &str) -> Option<String> {
         || (candidate.starts_with("DE-R-")
             && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
             && candidate.len() > 5)
+        || (candidate.starts_with("DE-R-T")
+            && candidate[6..].bytes().all(|byte| byte.is_ascii_digit())
+            && candidate.len() > 6)
     {
         Some(candidate.to_string())
     } else if candidate.starts_with('R')
