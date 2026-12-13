@@ -51,6 +51,22 @@ The legacy API returns only blocking errors. The detailed API includes both
 blocking errors and the currently implemented XRechnung warnings (BR-DE-26
 and BR-DEX-02); it does not yet implement every warning rule in the standards.
 
+### Error handling
+
+Both Rust validation functions use `Result` to distinguish malformed XML from
+a parsed document's validation findings:
+
+- `Err(String)`: the input cannot be parsed as XML.
+- `Ok(Vec<String>)` from `validate`: zero or more blocking findings.
+- `Ok(ValidationReport)` from `validate_detailed`: structured blocking
+  findings and non-blocking warnings. An unsupported or structurally invalid
+  invoice is still a parsed document, so its findings are returned in
+  `Ok(report)`, not as a parsing error.
+
+The public report exposes `issues`, `is_valid()`, `error_count()`,
+`warning_count()`, `errors()`, and `warnings()`. A rule code is optional:
+not every validation finding maps to a single EN 16931 / XRechnung rule ID.
+
 ## What is checked
 
 - Required fields (document number, date, document type code, currency, seller
