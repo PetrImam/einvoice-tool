@@ -321,9 +321,7 @@ fn validate_credit_note_type_code(root: Node, errors: &mut Vec<String>) {
 
     if let Some(node) = type_codes.first() {
         let code = node.text().unwrap_or_default().trim();
-        if code.chars().any(char::is_whitespace)
-            || !ALLOWED_CREDIT_NOTE_CODES.contains(&code)
-        {
+        if code.chars().any(char::is_whitespace) || !ALLOWED_CREDIT_NOTE_CODES.contains(&code) {
             errors.push(format!(
                 "BR-CL-01: CreditNoteTypeCode (BT-3) не входит в допустимый список UNTDID 1001 для UBL CreditNote: {code}"
             ));
@@ -3159,8 +3157,7 @@ mod credit_note_tests {
     #[test]
     fn accepts_every_en16931_credit_note_type_code() {
         const ALLOWED_CODES: &[&str] = &[
-            "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503",
-            "532",
+            "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503", "532",
         ];
 
         for code in ALLOWED_CODES {
