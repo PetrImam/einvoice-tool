@@ -794,12 +794,7 @@ fn validate_xrechnung_extension_fields(
                 categories.len()
             ));
         } else {
-            validate_tax_category_node(
-                categories[0],
-                &context,
-                true,
-                errors,
-            );
+            validate_tax_category_node(categories[0], &context, true, errors);
         }
     }
 }
@@ -2517,7 +2512,8 @@ mod xrechnung_extension_fields_tests {
     use super::*;
 
     const VALID: &str = include_str!("../test.xml");
-    const STANDARD_ID: &str = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
+    const STANDARD_ID: &str =
+        "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
     const EXTENSION_ID: &str = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
 
     fn as_extension(xml: &str) -> String {
@@ -2560,7 +2556,8 @@ mod xrechnung_extension_fields_tests {
     #[test]
     fn third_party_payment_requires_type() {
         let payment = "<cac:PrepaidPayment><cbc:PaidAmount currencyID=\"EUR\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment>";
-        let xml = as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
+        let xml =
+            as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.starts_with("BR-DEX-10:")));
     }
@@ -2583,8 +2580,11 @@ mod xrechnung_extension_fields_tests {
             ),
         ));
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("PaidAmount")
-            && e.contains("некорректную денежную сумму")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("PaidAmount") && e.contains("некорректную денежную сумму"))
+        );
     }
 
     #[test]
@@ -2592,18 +2592,18 @@ mod xrechnung_extension_fields_tests {
         let payment = "<cac:PrepaidPayment><cbc:ID>Rent</cbc:ID><cbc:PaidAmount currencyID=\"USD\">10.00</cbc:PaidAmount><cbc:InstructionID>Payment by third party</cbc:InstructionID></cac:PrepaidPayment>";
         let xml = as_extension(&VALID.replace("<cac:TaxTotal>", &format!("{payment}<cac:TaxTotal>")));
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("PaidAmount")
-            && e.contains("currencyID=USD")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("PaidAmount") && e.contains("currencyID=USD"))
+        );
     }
 
     #[test]
     fn sub_invoice_line_requires_exactly_one_vat_information_group() {
         let xml = as_extension(&VALID.replace(
             "<cac:InvoiceLine>",
-            &format!(
-                "<cac:InvoiceLine>{}",
-                sub_invoice_line("")
-            ),
+            &format!("<cac:InvoiceLine>{}", sub_invoice_line("")),
         ));
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|e| e.starts_with("BR-DEX-03:")));
@@ -2620,8 +2620,11 @@ mod xrechnung_extension_fields_tests {
             ),
         ));
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.starts_with("BR-DEX-03:")
-            && e.contains("найдено: 2")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.starts_with("BR-DEX-03:") && e.contains("найдено: 2"))
+        );
     }
 
     #[test]
