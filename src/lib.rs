@@ -3894,6 +3894,46 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
         }
     }
 
+    // DE-R-019/020 are non-blocking recommendations in the November 2026
+    // release. Their published XPath contexts are domestic DE/DE PaymentMeans.
+    if german_domestic {
+        for (index, payment_means) in root.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PaymentMeans"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }).enumerate() {
+            let code = optional_text(payment_means, &["PaymentMeansCode"]).unwrap_or_default();
+            if code == "58" {
+                let iban = optional_text(payment_means, &["PayeeFinancialAccount", "ID"]);
+                if !iban.as_deref().is_some_and(is_valid_peppol_iban) {
+                    warnings.push(ValidationIssue {
+                        severity: ValidationSeverity::Warning,
+                        code: Some("DE-R-019".to_string()),
+                        message: format!(
+                            "DE-R-019: PaymentMeans {} с кодом 58 рекомендуется снабдить корректным IBAN в PayeeFinancialAccount/ID (BT-84)",
+                            index + 1
+                        ),
+                    });
+                }
+            } else if code == "59" {
+                let iban = optional_text(
+                    payment_means,
+                    &["PaymentMandate", "PayerFinancialAccount", "ID"],
+                );
+                if !iban.as_deref().is_some_and(is_valid_peppol_iban) {
+                    warnings.push(ValidationIssue {
+                        severity: ValidationSeverity::Warning,
+                        code: Some("DE-R-020".to_string()),
+                        message: format!(
+                            "DE-R-020: PaymentMeans {} с кодом 59 рекомендуется снабдить корректным IBAN в PaymentMandate/PayerFinancialAccount/ID (BT-91)",
+                            index + 1
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
     if optional_text(root, &[type_code_name]).as_deref() != Some("384") {
         return warnings;
     }
@@ -3940,46 +3980,6 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
         });
     }
 
-
-    // DE-R-019/020 are non-blocking recommendations in the November 2026
-    // release. Their published XPath contexts are domestic DE/DE PaymentMeans.
-    if german_domestic {
-        for (index, payment_means) in root.children().filter(|node| {
-            node.is_element()
-                && node.tag_name().name() == "PaymentMeans"
-                && node.tag_name().namespace() == Some(CAC_NS)
-        }).enumerate() {
-            let code = optional_text(payment_means, &["PaymentMeansCode"]).unwrap_or_default();
-            if code == "58" {
-                let iban = optional_text(payment_means, &["PayeeFinancialAccount", "ID"]);
-                if !iban.as_deref().is_some_and(is_valid_peppol_iban) {
-                    warnings.push(ValidationIssue {
-                        severity: ValidationSeverity::Warning,
-                        code: Some("DE-R-019".to_string()),
-                        message: format!(
-                            "DE-R-019: PaymentMeans {} с кодом 58 рекомендуется снабдить корректным IBAN в PayeeFinancialAccount/ID (BT-84)",
-                            index + 1
-                        ),
-                    });
-                }
-            } else if code == "59" {
-                let iban = optional_text(
-                    payment_means,
-                    &["PaymentMandate", "PayerFinancialAccount", "ID"],
-                );
-                if !iban.as_deref().is_some_and(is_valid_peppol_iban) {
-                    warnings.push(ValidationIssue {
-                        severity: ValidationSeverity::Warning,
-                        code: Some("DE-R-020".to_string()),
-                        message: format!(
-                            "DE-R-020: PaymentMeans {} с кодом 59 рекомендуется снабдить корректным IBAN в PaymentMandate/PayerFinancialAccount/ID (BT-91)",
-                            index + 1
-                        ),
-                    });
-                }
-            }
-        }
-    }
 
     warnings
 }
