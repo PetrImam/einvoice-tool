@@ -787,6 +787,37 @@ fn validate_peppol_greek_supplier_rules(
             );
         }
     }
+    // GR-R-009: a Greek sender's existing EndpointID must use scheme 9933
+    // and contain a valid Greek TIN. The value is not whitespace-normalized.
+    if let Some(endpoint_id) = child(supplier, "EndpointID") {
+        let scheme_id = endpoint_id.attribute("schemeID").unwrap_or_default();
+        let value = xml_node_string_value(endpoint_id);
+        if scheme_id != "9933" || !is_valid_greek_tin(&value) {
+            errors.push(
+                "GR-R-009: EndpointID греческого поставщика должен иметь schemeID=9933 и содержать действительный TIN"
+                    .to_string(),
+            );
+        }
+    }
+
+    // GR-R-010 applies only when both supplier and customer country variables
+    // resolve to Greece.
+    if let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
+        let customer_country = customer_country(customer).unwrap_or_default();
+        if matches!(customer_country.as_str(), "GR" | "EL") {
+            if let Some(endpoint_id) = child(customer, "EndpointID") {
+                let scheme_id = endpoint_id.attribute("schemeID").unwrap_or_default();
+                let value = xml_node_string_value(endpoint_id);
+                if scheme_id != "9933" || !is_valid_greek_tin(&value) {
+                    errors.push(
+                        "GR-R-010: EndpointID греческого покупателя должен иметь schemeID=9933 и содержать действительный TIN"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
 }
 
 fn validate_peppol_greek_invoice_id_rules(
@@ -4840,6 +4871,37 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
         supplier_country(root, supplier).as_deref(),
         Some("GR" | "EL")
     );
+    if greek_supplier {
+        // GR-S-011 mirrors the published VAT CompanyID count, prefix and
+        // TIN test; it remains a warning when the VAT identifier is absent.
+        let seller_vat_company_ids: Vec<String> = supplier
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PartyTaxScheme"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+                    && child(*node, "TaxScheme")
+                        .and_then(|scheme| child(scheme, "ID"))
+                        .map(xml_node_string_value)
+                        .map(|value| normalize_xml_space(&value))
+                        .as_deref()
+                        == Some("VAT")
+            })
+            .filter_map(|tax_scheme| child(*tax_scheme, "CompanyID"))
+            .map(xml_node_string_value)
+            .collect();
+        let seller_vat_is_valid = seller_vat_company_ids.len() == 1
+            && seller_vat_company_ids[0].starts_with("EL")
+            && is_valid_greek_tin(&seller_vat_company_ids[0][2..]);
+        if !seller_vat_is_valid {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("GR-S-011".to_string()),
+                message: "GR-S-011: греческому поставщику рекомендуется указать ровно один действительный Seller Tax Registration Number с префиксом EL".to_string(),
+            });
+        }
+    }
+
     if greek_supplier && party_postal_country(supplier).as_deref() == Some("GR") {
         let invoice_url_count = root
             .children()
