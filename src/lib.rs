@@ -148,13 +148,35 @@ fn extract_tax_totals(root: Node) -> Vec<TaxTotalData> {
         .collect()
 }
 
-fn document_tax_amount(totals: &[TaxTotalData], document_currency: Option<&str>) -> Option<i64> {
-    let currency = document_currency?;
-    totals
+fn document_tax_amount(
+    totals: &[TaxTotalData],
+    document_currency: Option<&str>,
+) -> Result<Option<i64>, &'static str> {
+    let Some(currency) = document_currency else {
+        return Ok(None);
+    };
+
+    let amounts: Vec<&Money> = totals
         .iter()
         .filter_map(|total| total.tax_amount.as_ref())
-        .find(|amount| amount.currency.as_deref() == Some(currency))
-        .map(|amount| amount.amount_cents)
+        .collect();
+
+    let matching: Vec<&Money> = amounts
+        .iter()
+        .copied()
+        .filter(|amount| amount.currency.as_deref() == Some(currency))
+        .collect();
+
+    match matching.as_slice() {
+        [amount] => Ok(Some(amount.amount_cents)),
+        [_, _, ..] => Err("Несколько TaxTotal содержат TaxAmount в валюте документа"),
+        [] if totals.len() == 1 && amounts.len() == 1 && amounts[0].currency.is_none() => {
+            // До этапа проверки currencyID сохраняем совместимость с одиночным TaxTotal.
+            Ok(Some(amounts[0].amount_cents))
+        }
+        [] if totals.is_empty() => Ok(None),
+        [] => Err("Не найден однозначный TaxTotal в валюте документа"),
+    }
 }
 
 fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
@@ -258,7 +280,13 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let document_currency = find_path(root, &["DocumentCurrencyCode"])
         .and_then(|n| n.text())
         .map(str::trim);
-    let tax = document_tax_amount(&tax_totals, document_currency);
+    let tax = match document_tax_amount(&tax_totals, document_currency) {
+        Ok(amount) => amount,
+        Err(message) => {
+            errors.push(message.to_string());
+            None
+        }
+    };
     let allowance = cents(root, &["LegalMonetaryTotal", "AllowanceTotalAmount"]).unwrap_or(0);
     let charge = cents(root, &["LegalMonetaryTotal", "ChargeTotalAmount"]).unwrap_or(0);
     let prepaid = cents(root, &["LegalMonetaryTotal", "PrepaidAmount"]).unwrap_or(0);
@@ -542,9 +570,51 @@ mod tests {
         assert_eq!(totals.len(), 2);
         assert_eq!(totals[0].subtotal_count, 1);
         assert_eq!(totals[1].subtotal_count, 0);
-        assert_eq!(document_tax_amount(&totals, Some("EUR")), Some(1900));
-        assert_eq!(document_tax_amount(&totals, Some("USD")), Some(2050));
+        assert_eq!(document_tax_amount(&totals, Some("EUR")), Ok(Some(1900)));
+        assert_eq!(document_tax_amount(&totals, Some("USD")), Ok(Some(2050)));
         assert!(validate(&xml).unwrap().is_empty());
+    }
+
+    #[test]
+    fn duplicate_document_currency_tax_totals_are_rejected() {
+        let totals = vec![
+            TaxTotalData {
+                tax_amount: Some(Money { amount_cents: 1900, currency: Some("EUR".to_string()) }),
+                subtotal_count: 1,
+            },
+            TaxTotalData {
+                tax_amount: Some(Money { amount_cents: 1900, currency: Some("EUR".to_string()) }),
+                subtotal_count: 1,
+            },
+        ];
+
+        assert!(document_tax_amount(&totals, Some("EUR")).is_err());
+    }
+
+    #[test]
+    fn single_tax_total_without_currency_remains_selectable_temporarily() {
+        let totals = vec![TaxTotalData {
+            tax_amount: Some(Money { amount_cents: 1900, currency: None }),
+            subtotal_count: 1,
+        }];
+
+        assert_eq!(document_tax_amount(&totals, Some("EUR")), Ok(Some(1900)));
+    }
+
+    #[test]
+    fn multiple_tax_totals_without_matching_currency_are_ambiguous() {
+        let totals = vec![
+            TaxTotalData {
+                tax_amount: Some(Money { amount_cents: 1900, currency: None }),
+                subtotal_count: 1,
+            },
+            TaxTotalData {
+                tax_amount: Some(Money { amount_cents: 2050, currency: Some("USD".to_string()) }),
+                subtotal_count: 0,
+            },
+        ];
+
+        assert!(document_tax_amount(&totals, Some("EUR")).is_err());
     }
 
     #[test]
