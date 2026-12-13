@@ -5,7 +5,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
-- Peppol November 2026 German domestic rules DE-R-001–DE-R-009 for UBL Invoice and CreditNote: required PaymentMeans, seller Contact, seller and buyer address fields, and seller contact details. Fatal checks activate only when both postal-address countries are DE.
+- Peppol November 2026 German domestic rules DE-R-001–DE-R-011 for UBL Invoice and CreditNote: required PaymentMeans, seller Contact, seller and buyer address fields, seller contact details, and conditional delivery city/postal code. Fatal checks activate only when both postal-address countries are DE.
 - Peppol November 2026 Slovakia domestic UBL postal-address recommendations SK-R-002–SK-R-007 for seller and buyer street, city, and postal code; non-blocking warnings for Invoice and CreditNote when both postal countries are SK.
 
 ### Added
