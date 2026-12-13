@@ -18,6 +18,30 @@ const CREDIT_NOTE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Credi
 const CBC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 const CAC_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
 
+/// Maximum accepted XML input size (10 MiB).
+pub const MAX_XML_SIZE_BYTES: usize = 10 * 1024 * 1024;
+
+/// Maximum number of XML nodes accepted by the parser.
+const MAX_XML_NODES: u32 = 100_000;
+
+/// Parses untrusted XML with explicit resource and DTD restrictions.
+fn parse_document(text: &str) -> Result<Document<'_>, String> {
+    if text.len() > MAX_XML_SIZE_BYTES {
+        return Err(format!(
+            "Размер XML превышает допустимый предел: максимум {MAX_XML_SIZE_BYTES} байт"
+        ));
+    }
+
+    let options = roxmltree::ParsingOptions {
+        allow_dtd: false,
+        nodes_limit: MAX_XML_NODES,
+        entity_resolver: None,
+    };
+
+    Document::parse_with_options(text, options)
+        .map_err(|error| format!("Это не корректный XML: {error}"))
+}
+
 /// Severity assigned to a validation finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValidationSeverity {
@@ -1506,8 +1530,7 @@ fn validate_xrechnung_mandatory_fields(
 /// blocking findings, including documents that would have warnings in the
 /// detailed report. Malformed XML is returned as `Err`.
 pub fn validate(text: &str) -> Result<Vec<String>, String> {
-    let document =
-        Document::parse(text).map_err(|error| format!("Это не корректный XML: {error}"))?;
+    let document = parse_document(text)?;
     Ok(validate_document(document.root_element()))
 }
 
@@ -2160,7 +2183,7 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
 /// [`ValidationReport::is_valid`] return `false`.
 pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
     let document =
-        Document::parse(text).map_err(|error| format!("Это не корректный XML: {error}"))?;
+        parse_document(text)?;
     let root = document.root_element();
     let errors = validate_document(root);
 
@@ -2215,6 +2238,39 @@ mod tests {
     use super::*;
 
     const VALID: &str = include_str!("../test.xml");
+
+    #[test]
+    fn parser_rejects_input_over_the_size_limit_in_all_apis() {
+        let oversized = format!("<root>{}</root>", " ".repeat(MAX_XML_SIZE_BYTES));
+
+        let legacy_error = validate(&oversized).unwrap_err();
+        assert!(legacy_error.contains("допустимый предел"));
+
+        let detailed_error = validate_detailed(&oversized).unwrap_err();
+        assert!(detailed_error.contains("допустимый предел"));
+
+        let wasm_output = validate_js(&oversized);
+        assert!(wasm_output.contains("допустимый предел"));
+    }
+
+    #[test]
+    fn parser_rejects_documents_over_the_node_limit() {
+        let mut xml = String::from("<root>");
+        for _ in 0..MAX_XML_NODES {
+            xml.push_str("<n/>");
+        }
+        xml.push_str("</root>");
+
+        assert!(parse_document(&xml).is_err());
+    }
+
+    #[test]
+    fn parser_rejects_doctype_and_external_entities() {
+        let xml = r#"<!DOCTYPE root [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><root>&xxe;</root>"#;
+
+        let error = validate(xml).unwrap_err();
+        assert!(error.contains("DTD") || error.contains("DOCTYPE"));
+    }
 
     #[test]
     fn valid_invoice_passes() {
