@@ -2393,11 +2393,10 @@ mod tests {
 
     #[test]
     fn peppol_invoice_type_code_must_match_p0100() {
-        let xml = peppol_invoice_with_endpoint_ids(true, true)
-            .replace(
-                "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
-                "<cbc:InvoiceTypeCode>261</cbc:InvoiceTypeCode>",
-            );
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+            "<cbc:InvoiceTypeCode>261</cbc:InvoiceTypeCode>",
+        );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("P0100")));
     }
