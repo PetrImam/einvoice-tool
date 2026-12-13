@@ -14670,28 +14670,34 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&invalid).unwrap();
         assert!(
-            report.errors().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
             "{report:?}"
         );
 
         let mut unrelated_scheme = peppol_invoice();
-        let seller_close = unrelated_scheme.find("</cac:Party>").expect("seller Party exists");
+        let seller_close = unrelated_scheme
+            .find("</cac:Party>")
+            .expect("seller Party exists");
         unrelated_scheme.insert_str(
             seller_close,
             "<cbc:EndpointID schemeID=\"0185\">DK1234567</cbc:EndpointID>",
         );
         let report = validate_detailed(&unrelated_scheme).unwrap();
         assert!(
-            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
             "{report:?}"
         );
 
         let mut unrelated_context = peppol_invoice();
-        let seller_close = unrelated_context.find("</cac:Party>").expect("seller Party exists");
-        unrelated_context.insert_str(
-            seller_close,
-            "<cbc:ID schemeID=\"0184\">DK1234567</cbc:ID>",
-        );
+        let seller_close = unrelated_context
+            .find("</cac:Party>")
+            .expect("seller Party exists");
+        unrelated_context.insert_str(seller_close, "<cbc:ID schemeID=\"0184\">DK1234567</cbc:ID>");
         let report = validate_detailed(&unrelated_context).unwrap();
         assert!(
             !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
