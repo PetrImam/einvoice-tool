@@ -298,8 +298,7 @@ fn validate_credit_note_type_code(root: Node, errors: &mut Vec<String>) {
     // EN 16931 BR-CL-01: CreditNoteTypeCode has its own UNTDID 1001 subset.
     // These values are not interchangeable with InvoiceTypeCode values.
     const ALLOWED_CREDIT_NOTE_CODES: &[&str] = &[
-        "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503",
-        "532",
+        "81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "502", "503", "532",
     ];
 
     if let Some(code) = optional_text(root, &["CreditNoteTypeCode"]) {
