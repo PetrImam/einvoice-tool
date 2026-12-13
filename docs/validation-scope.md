@@ -320,6 +320,7 @@ and CreditNote when both postal-address country codes are DE:
 - DE-R-028 emits a non-blocking warning when the seller contact email (BT-43) does not match the exact published Peppol email expression after XML whitespace normalization.
 - DE-R-030 requires a PartyIdentification/ID with `schemeID="SEPA"` on the seller Party or PayeeParty whenever any direct-debit PaymentMandate (BG-19) is present. The published XPath checks element presence.
 - DE-R-031 requires PaymentMandate/PayerFinancialAccount/ID whenever any direct-debit PaymentMandate (BG-19) is present. The published XPath checks element presence, not non-empty text.
+- DE-R-T02 rejects each external document location (BT-124) in German domestic Peppol UBL Invoice/CreditNote unless its value matches the published `XR-URL-REGEX` after XML `normalize-space()` processing. This is a fatal rule in the November 2026 release; the check validates the scheme-shaped expression and does not make a network request or verify that the destination exists.
 - DE-R-018 validates Skonto entries in the first `cbc:Note` of each
   `cac:PaymentTerms` group. Each entry must use the exact uppercase format
   `#SKONTO#TAGE=N#PROZENT=N.NN#` with optional
