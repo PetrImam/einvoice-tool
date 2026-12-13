@@ -3569,8 +3569,9 @@ fn validate_peppol_danish_rules(
         // not CreditNote. Match PaymentMeansCode as the XPath does:
         // no implicit whitespace normalization is applied.
         if is_invoice {
-            const ALLOWED_PAYMENT_CODES: &[&str] =
-                &["1", "10", "31", "42", "48", "49", "50", "58", "59", "93", "97"];
+            const ALLOWED_PAYMENT_CODES: &[&str] = &[
+                "1", "10", "31", "42", "48", "49", "50", "58", "59", "93", "97",
+            ];
             for payment_means in root.children().filter(|node| {
                 node.is_element()
                     && node.tag_name().name() == "PaymentMeans"
@@ -9750,7 +9751,6 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
     }
 }
 
-
 #[cfg(test)]
 mod peppol_danish_rules_tests {
     use super::*;
@@ -9811,12 +9811,17 @@ mod peppol_danish_rules_tests {
         if xml.contains("</Invoice>") {
             xml.replace("</Invoice>", &format!("{allowance}</Invoice>"))
         } else {
-            xml.replace("</ubl:CreditNote>", &format!("{allowance}</ubl:CreditNote>"))
+            xml.replace(
+                "</ubl:CreditNote>",
+                &format!("{allowance}</ubl:CreditNote>"),
+            )
         }
     }
 
     fn has_error(report: &ValidationReport, code: &str) -> bool {
-        report.errors().any(|issue| issue.code.as_deref() == Some(code))
+        report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some(code))
     }
 
     #[test]
@@ -9883,7 +9888,14 @@ mod peppol_danish_rules_tests {
             assert!(has_error(&report, "DK-R-004"), "{reason:?}");
         }
 
-        for reason in ["1234", "0000", "9999", "+001", "tax#reason", "VAT#non-deductible"] {
+        for reason in [
+            "1234",
+            "0000",
+            "9999",
+            "+001",
+            "tax#reason",
+            "VAT#non-deductible",
+        ] {
             let xml = with_allowance_charge(danish_peppol_invoice(), "ZZZ", Some(reason));
             let report = validate_detailed(&xml).unwrap();
             assert!(!has_error(&report, "DK-R-004"), "{reason}");
@@ -9910,7 +9922,9 @@ mod peppol_danish_rules_tests {
         let report = validate_detailed(&invalid).unwrap();
         assert!(has_error(&report, "DK-R-005"));
 
-        for code in ["1", "10", "31", "42", "48", "49", "50", "58", "59", "93", "97"] {
+        for code in [
+            "1", "10", "31", "42", "48", "49", "50", "58", "59", "93", "97",
+        ] {
             let xml = danish_peppol_invoice().replace(
                 "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
                 &format!("<cbc:PaymentMeansCode>{code}</cbc:PaymentMeansCode>"),
