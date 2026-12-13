@@ -42,7 +42,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | DE-R-019 | Warning | Implemented: for German domestic Peppol UBL Invoice/CreditNote, PaymentMeansCode 58 warns when PayeeFinancialAccount/ID (BT-84) is absent or fails the published IBAN shape and MOD-97 check. Code 30 is in the Schematron context but the assertion explicitly skips it. |
 | DE-R-020 | Warning | Implemented: for German domestic Peppol UBL Invoice/CreditNote, PaymentMeansCode 59 warns when PaymentMandate/PayerFinancialAccount/ID (BT-91) is absent or fails the published IBAN shape and MOD-97 check. |
 | DE-R-022 | Fatal | Implemented for German domestic Peppol UBL Invoice/CreditNote: duplicate filenames on embedded supporting documents are rejected case-insensitively. Specification discrepancy: the prose says case-insensitive, but the published 2026-Q4 Schematron XPath uses plain string equality without case folding (and therefore appears case-sensitive under XPath 2.0 codepoint collation); implementation follows the explicit rule text. External references without an embedded filename are ignored. |
-| DE-R-023-1–DE-R-025-2 | Fatal | Not implemented: conditional credit-transfer, card, and direct-debit payment-group presence/exclusivity. |
+| DE-R-023-1–DE-R-025-2 | Fatal | Implemented for German domestic Peppol UBL Invoice/CreditNote. Per each PaymentMeans: codes 30/58 require PayeeFinancialAccount and forbid CardAccount/PaymentMandate; codes 48/54/55 require CardAccount and forbid PayeeFinancialAccount/PaymentMandate; code 59 requires PaymentMandate and forbids PayeeFinancialAccount/CardAccount. BT-81 is normalized for XML whitespace. |
 | DE-R-026 | Warning | Implemented; see baseline table. |
 | DE-R-027–DE-R-028 | Warning | Not implemented: seller telephone/email format warnings. |
 | DE-R-030–DE-R-031 | Fatal | Not implemented: SEPA creditor identifier and debited-account requirements for direct debit. |
@@ -108,7 +108,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. German domestic DE-R-001–DE-R-020 and DE-R-022 are now implemented in selected batches. DE-R-023-1–DE-R-031 and DE-R-T02 remain separate follow-up work. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
+5. German domestic DE-R-001–DE-R-025-2 and DE-R-022 are now implemented in selected batches. DE-R-026–DE-R-031 and DE-R-T02 remain separate follow-up work. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
