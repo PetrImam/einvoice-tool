@@ -2458,13 +2458,13 @@ mod tests {
             "urn:peppol:france:billing:regulated",
             "urn:peppol:france:billing:non-regulated",
         ] {
-            let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
-                "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
-                profile_id,
-            );
+            let xml = peppol_invoice_with_endpoint_ids(true, true)
+                .replace("urn:fdc:peppol.eu:2017:poacc:billing:01:1.0", profile_id);
             let errors = validate(&xml).unwrap();
             assert!(
-                !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R007")),
+                !errors
+                    .iter()
+                    .any(|error| error.contains("PEPPOL-EN16931-R007")),
                 "approved French process {profile_id} must satisfy R007: {errors:?}"
             );
         }
@@ -4433,13 +4433,13 @@ mod credit_note_tests {
             "urn:peppol:france:billing:regulated",
             "urn:peppol:france:billing:non-regulated",
         ] {
-            let xml = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
-                "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
-                profile_id,
-            );
+            let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
+                .replace("urn:fdc:peppol.eu:2017:poacc:billing:01:1.0", profile_id);
             let errors = validate(&xml).unwrap();
             assert!(
-                !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R007")),
+                !errors
+                    .iter()
+                    .any(|error| error.contains("PEPPOL-EN16931-R007")),
                 "approved French process {profile_id} must satisfy R007 on CreditNote: {errors:?}"
             );
         }
