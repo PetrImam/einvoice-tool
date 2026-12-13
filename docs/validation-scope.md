@@ -512,3 +512,18 @@ CreditNote:
   buyer requires a PartyLegalEntity/CompanyID with `schemeID="0196"`.
 - **IS-R-005:** for IS/IS transactions, buyer PostalAddress must contain
   StreetName and PostalZone elements.
+
+
+Icelandic payment and EINDAGI rules are implemented for Peppol UBL Invoice
+and CreditNote:
+
+- **IS-R-006:** when PaymentMeansCode is `9`, PayeeFinancialAccount/ID
+  must exist and have length exactly 12 after XML whitespace normalization.
+  The published XPath does not require numeric characters only.
+- **IS-R-007:** the same account identifier requirement applies when
+  PaymentMeansCode is `42`.
+- **IS-R-008:** each AdditionalDocumentReference with
+  DocumentDescription exactly `EINDAGI` must have an ID that is a valid
+  XML Schema date in the 10-character `YYYY-MM-DD` form.
+- **IS-R-009:** an EINDAGI reference requires root DueDate.
+- **IS-R-010:** EINDAGI date must be the same as or later than DueDate.
