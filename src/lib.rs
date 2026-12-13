@@ -3559,10 +3559,7 @@ mod tests {
             "complete tax representative with valid VAT ID must pass these checks: {errors:?}"
         );
 
-        let missing_vat_id = xml.replace(
-            "<cbc:CompanyID>FR932874294</cbc:CompanyID>",
-            "",
-        );
+        let missing_vat_id = xml.replace("<cbc:CompanyID>FR932874294</cbc:CompanyID>", "");
         let errors = validate(&missing_vat_id).unwrap();
         assert!(
             errors
