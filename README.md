@@ -85,6 +85,8 @@ not every validation finding maps to a single EN 16931 / XRechnung rule ID.
   CreditNoteLine; shared VAT and monetary-total checks are reused
 - CreditNoteTypeCode is checked against the EN 16931 list and the narrower
   Peppol BIS Billing profile subset (381, 396, 81, 83, 532)
+- Peppol buyer and seller electronic address presence (PEPPOL-EN16931-R010/R020)
+  is checked through EndpointID on both UBL Invoice and UBL CreditNote
 - InvoiceTypeCode is checked for exact cardinality and against the Peppol BIS
   Billing 3.0 P0100 code subset (profiles 01 and 02); P0112 uses postal-address
   countries for the DE/DE condition and VAT-country fallbacks (seller VAT, tax
