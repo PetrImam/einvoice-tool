@@ -484,6 +484,195 @@ fn normalize_xml_space(value: &str) -> String {
         .join(" ")
 }
 
+fn xml_node_string_value(node: Node) -> String {
+    node.descendants()
+        .filter(|descendant| descendant.is_text())
+        .filter_map(|descendant| descendant.text())
+        .collect()
+}
+
+fn is_valid_greek_tin(value: &str) -> bool {
+    let digits: Vec<u32> = value
+        .chars()
+        .take(9)
+        .map(|character| character.to_digit(10))
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default();
+    if digits.len() != 9 {
+        return false;
+    }
+
+    const WEIGHTS: [u32; 8] = [256, 128, 64, 32, 16, 8, 4, 2];
+    let checksum = digits[..8]
+        .iter()
+        .zip(WEIGHTS)
+        .map(|(digit, weight)| digit * weight)
+        .sum::<u32>();
+    (checksum % 11) % 10 == digits[8]
+}
+
+fn is_xpath_nonnegative_integer(value: &str) -> bool {
+    let normalized = normalize_xml_space(value);
+    let (negative, digits) = if let Some(rest) = normalized.strip_prefix('-') {
+        (true, rest)
+    } else if let Some(rest) = normalized.strip_prefix('+') {
+        (false, rest)
+    } else {
+        (false, normalized.as_str())
+    };
+
+    !digits.is_empty()
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
+        && (!negative || digits.bytes().all(|byte| byte == b'0'))
+}
+
+fn is_greek_date_component(value: &str, minimum: u32, maximum: u32) -> bool {
+    (1..=2).contains(&value.len())
+        && value.bytes().all(|byte| byte.is_ascii_digit())
+        && value
+            .parse::<u32>()
+            .is_ok_and(|number| (minimum..=maximum).contains(&number))
+}
+
+fn greek_invoice_id_date_matches(value: &str, issue_date: &str) -> bool {
+    let normalized = normalize_xml_space(value);
+    if normalized.is_empty() {
+        return false;
+    }
+
+    let id_parts: Vec<_> = value.split('/').collect();
+    let issue_parts: Vec<_> = issue_date.split('-').collect();
+    if id_parts.len() < 3 || issue_parts.len() != 3 {
+        return false;
+    }
+
+    let day = id_parts[0];
+    let month = id_parts[1];
+    let year = id_parts[2];
+
+    is_greek_date_component(day, 1, 31)
+        && is_greek_date_component(month, 1, 12)
+        && year.len() == 4
+        && (year.starts_with("19") || year.starts_with("20"))
+        && year.bytes().all(|byte| byte.is_ascii_digit())
+        && year == issue_parts[0]
+        && month == issue_parts[1]
+        && day == issue_parts[2]
+}
+
+fn greek_vat_company_ids(container: Node) -> Vec<String> {
+    container
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyTaxScheme"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .filter(|tax_scheme| {
+            child(*tax_scheme, "TaxScheme")
+                .and_then(|scheme| child(scheme, "ID"))
+                .map(xml_node_string_value)
+                .as_deref()
+                == Some("VAT")
+        })
+        .filter_map(|tax_scheme| child(tax_scheme, "CompanyID"))
+        .map(xml_node_string_value)
+        .collect()
+}
+
+fn validate_peppol_greek_invoice_id_rules(
+    root: Node,
+    profile: &ProfileDetection,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let is_invoice =
+        root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
+    let is_credit_note = root.tag_name().name() == "CreditNote"
+        && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
+    if !is_invoice && !is_credit_note {
+        return;
+    }
+
+    let Some(supplier) = find_path(root, &["AccountingSupplierParty", "Party"]) else {
+        return;
+    };
+    let supplier_country = supplier_country(root, supplier).unwrap_or_default();
+    if !matches!(supplier_country.as_str(), "GR" | "EL") {
+        return;
+    }
+
+    let invoice_id = child(root, "ID")
+        .map(xml_node_string_value)
+        .unwrap_or_default();
+    let segments: Vec<&str> = if invoice_id.is_empty() {
+        Vec::new()
+    } else {
+        invoice_id.split('|').collect()
+    };
+
+    if segments.len() != 6 {
+        errors.push(
+            "GR-R-001-1: идентификатор греческого счёта должен состоять ровно из 6 сегментов"
+                .to_string(),
+        );
+    }
+
+    let first_segment = segments.first().copied().unwrap_or("");
+    let normalized_first = normalize_xml_space(first_segment);
+    let supplier_vat_ids = greek_vat_company_ids(supplier);
+    let tax_representative_vat_ids = find_path(root, &["TaxRepresentativeParty"])
+        .map(greek_vat_company_ids)
+        .unwrap_or_default();
+    let matches_supplier_or_tax_representative = supplier_vat_ids
+        .iter()
+        .chain(tax_representative_vat_ids.iter())
+        .any(|company_id| {
+            company_id.chars().skip(2).take(9).collect::<String>() == first_segment
+        });
+
+    if normalized_first.chars().count() != 9
+        || !is_valid_greek_tin(first_segment)
+        || !matches_supplier_or_tax_representative
+    {
+        errors.push(
+            "GR-R-001-2: первый сегмент должен быть действительным 9-значным греческим TIN поставщика или налогового представителя"
+                .to_string(),
+        );
+    }
+
+    let second_segment = segments.get(1).copied().unwrap_or("");
+    let issue_date = child(root, "IssueDate")
+        .map(xml_node_string_value)
+        .unwrap_or_default();
+    if !greek_invoice_id_date_matches(second_segment, &issue_date) {
+        errors.push(
+            "GR-R-001-3: второй сегмент должен содержать дату, совпадающую с IssueDate в формате DD/MM/YYYY"
+                .to_string(),
+        );
+    }
+
+    let third_segment = segments.get(2).copied().unwrap_or("");
+    if !is_xpath_nonnegative_integer(third_segment) {
+        errors.push(
+            "GR-R-001-4: третий сегмент должен быть целым числом не меньше нуля".to_string(),
+        );
+    }
+
+    if segments.get(4).is_none_or(|segment| segment.is_empty()) {
+        errors.push("GR-R-001-6: пятый сегмент не должен быть пустым".to_string());
+    }
+    if segments.get(5).is_none_or(|segment| segment.is_empty()) {
+        errors.push("GR-R-001-7: шестой сегмент не должен быть пустым".to_string());
+    }
+}
+
 fn optional_text(node: Node, path: &[&str]) -> Option<String> {
     find_path(node, path)
         .and_then(|value| value.text())
@@ -3967,6 +4156,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_profile_buyer_reference(root, &profile, &mut errors);
     validate_peppol_german_domestic_rules(root, &profile, &mut errors);
     validate_peppol_danish_rules(root, &profile, &mut errors);
+    validate_peppol_greek_invoice_id_rules(root, &profile, &mut errors);
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
@@ -4391,6 +4581,12 @@ fn extract_rule_code(message: &str) -> Option<String> {
         || (candidate.starts_with("DE-R-T")
             && candidate[6..].bytes().all(|byte| byte.is_ascii_digit())
             && candidate.len() > 6)
+    {
+        Some(candidate.to_string())
+    } else if candidate.starts_with("GR-R-")
+        && candidate[5..]
+            .split('-')
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
     {
         Some(candidate.to_string())
     } else if candidate.starts_with("DK-R-")
@@ -10642,5 +10838,205 @@ mod peppol_danish_rules_tests {
         for code in ["DK-R-002", "DK-R-003", "DK-R-004", "DK-R-005", "DK-R-006"] {
             assert!(!has_error(&report, code), "{code}");
         }
+    }
+}
+
+
+
+#[cfg(test)]
+mod peppol_greek_invoice_id_rule_tests {
+    use super::*;
+
+    const VALID_INVOICE: &str = include_str!("../test.xml");
+    const VALID_CREDIT_NOTE: &str =
+        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+
+    const GREEK_INVOICE_ID: &str = "123456783|10/12/2026|1|4|A|B";
+    const GREEK_CREDIT_NOTE_ID: &str = "123456783|04/04/2016|1|4|A|B";
+
+    fn greek_peppol_invoice() -> String {
+        VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace("<cbc:ID>RE-2026-001</cbc:ID>", &format!("<cbc:ID>{GREEK_INVOICE_ID}</cbc:ID>"))
+            .replace(
+                "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            )
+            .replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>GR</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            )
+    }
+
+    fn greek_peppol_credit_note() -> String {
+        VALID_CREDIT_NOTE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            )
+            .replace("<cbc:ID>123456XX</cbc:ID>", &format!("<cbc:ID>{GREEK_CREDIT_NOTE_ID}</cbc:ID>"))
+            .replace(
+                "<cbc:CompanyID>DE 123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            )
+            .replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>GR</cbc:IdentificationCode>",
+            )
+    }
+
+    fn with_root_invoice_id(xml: String, invoice_id: &str) -> String {
+        let start = xml.find("<cbc:ID>").expect("document ID must exist");
+        let text_start = start + "<cbc:ID>".len();
+        let text_end = xml[text_start..]
+            .find("</cbc:ID>")
+            .map(|offset| text_start + offset)
+            .expect("document ID must close");
+        let mut result = xml;
+        result.replace_range(text_start..text_end, invoice_id);
+        result
+    }
+
+    fn has_error(report: &ValidationReport, code: &str) -> bool {
+        report
+            .errors()
+            .any(|issue| issue.code.as_deref() == Some(code))
+    }
+
+    #[test]
+    fn greek_invoice_id_requires_six_segments_only_for_greek_senders() {
+        let valid = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(!has_error(&valid, "GR-R-001-1"));
+
+        let invalid_id = with_root_invoice_id(greek_peppol_invoice(), "123456783|10/12/2026|1|4|A");
+        let invalid = validate_detailed(&invalid_id).unwrap();
+        assert!(has_error(&invalid, "GR-R-001-1"));
+
+        let non_greek = VALID_INVOICE
+            .replace(
+                "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+                "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+            );
+        let non_greek = with_root_invoice_id(non_greek, "one|two|three");
+        let report = validate_detailed(&non_greek).unwrap();
+        for code in [
+            "GR-R-001-1",
+            "GR-R-001-2",
+            "GR-R-001-3",
+            "GR-R-001-4",
+            "GR-R-001-6",
+            "GR-R-001-7",
+        ] {
+            assert!(!has_error(&report, code), "{code}");
+        }
+    }
+
+    #[test]
+    fn greek_invoice_id_first_segment_requires_valid_tin_matching_supplier_or_tax_representative() {
+        let valid = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(!has_error(&valid, "GR-R-001-2"));
+
+        let mismatch = with_root_invoice_id(
+            greek_peppol_invoice(),
+            "000000000|10/12/2026|1|4|A|B",
+        );
+        let report = validate_detailed(&mismatch).unwrap();
+        assert!(has_error(&report, "GR-R-001-2"));
+
+        let invalid_checksum = greek_peppol_invoice()
+            .replace(
+                "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+                "<cbc:CompanyID>EL123456784</cbc:CompanyID>",
+            );
+        let invalid_checksum =
+            with_root_invoice_id(invalid_checksum, "123456784|10/12/2026|1|4|A|B");
+        let report = validate_detailed(&invalid_checksum).unwrap();
+        assert!(has_error(&report, "GR-R-001-2"));
+
+        let tax_representative = greek_peppol_invoice()
+            .replace(
+                "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+                "<cbc:CompanyID>123456783</cbc:CompanyID>",
+            )
+            .replace(
+                "</Invoice>",
+                "<cac:TaxRepresentativeParty><cac:PartyTaxScheme><cbc:CompanyID>EL123456783</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty></Invoice>",
+            );
+        let report = validate_detailed(&tax_representative).unwrap();
+        assert!(!has_error(&report, "GR-R-001-2"));
+    }
+
+    #[test]
+    fn greek_invoice_id_date_segment_must_match_issue_date() {
+        let valid = validate_detailed(&greek_peppol_invoice()).unwrap();
+        assert!(!has_error(&valid, "GR-R-001-3"));
+
+        for date in ["11/12/2026", "10-12-2026", "10/11/2026", "10/12/2025"] {
+            let id = format!("123456783|{date}|1|4|A|B");
+            let xml = with_root_invoice_id(greek_peppol_invoice(), &id);
+            let report = validate_detailed(&xml).unwrap();
+            assert!(has_error(&report, "GR-R-001-3"), "{date}");
+        }
+    }
+
+    #[test]
+    fn greek_invoice_id_third_segment_must_be_a_nonnegative_integer() {
+        for value in ["0", "1", "42", "+001", "-0"] {
+            let id = format!("123456783|10/12/2026|{value}|4|A|B");
+            let report = validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), &id))
+                .unwrap();
+            assert!(!has_error(&report, "GR-R-001-4"), "{value}");
+        }
+
+        for value in ["", "-1", "1.5", "NaN", "1e2"] {
+            let id = format!("123456783|10/12/2026|{value}|4|A|B");
+            let report = validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), &id))
+                .unwrap();
+            assert!(has_error(&report, "GR-R-001-4"), "{value}");
+        }
+    }
+
+    #[test]
+    fn greek_invoice_id_fifth_and_sixth_segments_must_be_nonempty_without_trimming() {
+        for id in [
+            "123456783|10/12/2026|1|4||B",
+            "123456783|10/12/2026|1|4|A|",
+        ] {
+            let report = validate_detailed(&with_root_invoice_id(greek_peppol_invoice(), id))
+                .unwrap();
+            assert!(has_error(
+                &report,
+                if id.ends_with("||B") {
+                    "GR-R-001-6"
+                } else {
+                    "GR-R-001-7"
+                }
+            ));
+        }
+
+        let whitespace_segments =
+            "123456783|10/12/2026|1|4| | ";
+        let report = validate_detailed(&with_root_invoice_id(
+            greek_peppol_invoice(),
+            whitespace_segments,
+        ))
+        .unwrap();
+        assert!(!has_error(&report, "GR-R-001-6"));
+        assert!(!has_error(&report, "GR-R-001-7"));
+    }
+
+    #[test]
+    fn greek_invoice_id_rules_apply_to_credit_notes() {
+        let valid = validate_detailed(&greek_peppol_credit_note()).unwrap();
+        assert!(!has_error(&valid, "GR-R-001-1"));
+        assert!(!has_error(&valid, "GR-R-001-2"));
+        assert!(!has_error(&valid, "GR-R-001-3"));
+
+        let invalid_id = with_root_invoice_id(greek_peppol_credit_note(), "123456783|04/04/2016|1");
+        let report = validate_detailed(&invalid_id).unwrap();
+        assert!(has_error(&report, "GR-R-001-1"));
     }
 }
