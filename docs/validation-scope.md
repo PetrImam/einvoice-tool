@@ -436,3 +436,17 @@ The implemented fatal rules are:
 
 GR-R-001-5 is absent from the November 2026 rules and is not implemented.
 This batch does not claim complete Greek Peppol conformance.
+
+
+Additional Greek supplier rules:
+
+- **GR-R-002:** for a Greek sender, `AccountingSupplierParty/Party/PartyName/Name`
+  must have non-zero raw string length on Invoice and CreditNote. The XPath
+  does not call `normalize-space`, so whitespace-only text satisfies this
+  assertion.
+- **GR-R-003:** for each existing seller `PartyTaxScheme` whose TaxScheme ID
+  normalizes to `VAT`, its `CompanyID` must start exactly with `EL` and
+  pass the Greek TIN checksum. The published `TinVerification` checks the
+  first nine codepoints of the substring after `EL` and imposes no separate
+  string-length limit. GR-R-003 does not itself require a VAT CompanyID to
+  exist.
