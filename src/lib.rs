@@ -12126,7 +12126,7 @@ mod peppol_icelandic_rule_tests {
         xml.replacen(
             "</cac:PartyLegalEntity>",
             &format!(
-                "<cbc:CompanyID schemeID=\\"{scheme_id}\\">1234567890</cbc:CompanyID></cac:PartyLegalEntity>"
+                "<cbc:CompanyID schemeID=\"{scheme_id}\">1234567890</cbc:CompanyID></cac:PartyLegalEntity>"
             ),
             1,
         )
@@ -12143,7 +12143,7 @@ mod peppol_icelandic_rule_tests {
         let mut result = xml;
         result.insert_str(
             insertion,
-            &format!("<cbc:CompanyID schemeID=\\"{scheme_id}\\">1234567890</cbc:CompanyID>"),
+            &format!("<cbc:CompanyID schemeID=\"{scheme_id}\">1234567890</cbc:CompanyID>"),
         );
         result
     }
