@@ -234,8 +234,8 @@ The implementation inventory now includes the country-specific rule families lis
 
 | Rule(s) | Official severity | Audit finding |
 |---|---|---|
-| NO-R-001 | Fatal | Not implemented as a national rule: Norwegian VAT number format including NO prefix, nine-digit organization number, and MVA suffix. |
-| NO-R-002 | Warning | Not implemented: conditional Foretaksregisteret wording recommendation. |
+| NO-R-001 | Fatal | Implemented; for Norwegian suppliers, each supplied VAT CompanyID beginning with `NO` must match `NO[0-9]{9}MVA` and pass the official MOD-11 check. The XPath does not require a VAT identifier to be present and does not reject a non-NO VAT identifier by this assertion alone. |
+| NO-R-002 | Warning | Implemented as a non-blocking warning; requires a supplied supplier PartyTaxScheme with normalized TaxScheme/ID `TAX` and normalized CompanyID `Foretaksregisteret`. |
 
 ## Slovakia (SK)
 
@@ -250,7 +250,7 @@ The implementation inventory now includes the country-specific rule families lis
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-014 and DK-R-016–DK-R-017 are implemented, as are Greek GR-R-001-1–GR-R-001-4, GR-R-001-6–GR-R-001-7, and GR-R-002–GR-R-003. Italian IT-R-001–IT-R-004 and the listed Icelandic and Swedish rules are implemented. The Dutch NL-R-001–NL-R-009 series is now implemented and covered by focused regression tests. Remaining Greek rules and the Norwegian NO-R series require separate country-focused work.
+5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are implemented in selected batches. Danish DK-R-002–DK-R-014 and DK-R-016–DK-R-017 are implemented, as are Greek GR-R-001-1–GR-R-001-4, GR-R-001-6–GR-R-001-7, and GR-R-002–GR-R-003. Italian IT-R-001–IT-R-004 and the listed Icelandic and Swedish rules are implemented. The Dutch NL-R-001–NL-R-009 series is now implemented and covered by focused regression tests. Remaining Greek rules require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
