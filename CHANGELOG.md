@@ -11,6 +11,7 @@ changes are grouped under `Unreleased`. The project is currently version
 
 ### Added
 - Peppol November 2026 Norwegian national rules NO-R-001 (NO VAT identifier format and MOD-11 checksum) and NO-R-002 (non-blocking Foretaksregisteret recommendation) for UBL Invoice and CreditNote.
+- Completed focused regression coverage for Greek Peppol warning rules GR-S-008-1 (exactly one invoice URL recommendation) and GR-S-011 (seller VAT identifier recommendation); both remain non-blocking for Invoice and CreditNote.
 - Peppol November 2026 Dutch national UBL rules NL-R-001–NL-R-009: Dutch supplier/buyer and tax-representative address and legal-identifier checks, CreditNote invoice reference, conditional payment instructions, NL/NL payment-means code restrictions, and order-line/document-order reference consistency.
 - Peppol Greek GR-R-002 and GR-R-003 fatal validation for Greek supplier PartyName/Name and VAT CompanyID prefix/TIN checksum, including the published raw string-length and TaxScheme normalization semantics.
 - Peppol Greek GR-R-001-1–GR-R-001-4 and GR-R-001-6–GR-R-001-7 fatal validation for Greek supplier Invoice/CreditNote IDs: six segments, seller/tax-representative TIN matching and checksum, issue-date match, non-negative integer segment, and non-empty fifth/sixth segments.
