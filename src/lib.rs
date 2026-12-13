@@ -2182,8 +2182,7 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
 /// only XML parsing failures are returned as `Err`. Warnings do not make
 /// [`ValidationReport::is_valid`] return `false`.
 pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
-    let document =
-        let document = parse_document(text)?;
+    let document = parse_document(text)?;
     let root = document.root_element();
     let errors = validate_document(root);
 
