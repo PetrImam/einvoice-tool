@@ -10930,6 +10930,10 @@ mod peppol_greek_supplier_rule_tests {
                 "<cbc:CompanyID>DE123456789</cbc:CompanyID>",
                 "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
             )
+            .replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>GR</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            )
     }
 
     fn greek_peppol_credit_note() -> String {
@@ -11006,7 +11010,7 @@ mod peppol_greek_supplier_rule_tests {
         let valid = validate_detailed(&greek_peppol_invoice()).unwrap();
         assert!(!has_error(&valid, "GR-R-003"));
 
-        let wrong_prefix = with_seller_vat_id(greek_peppol_invoice(), "DE123456783");
+        let wrong_prefix = with_seller_vat_id(greek_peppol_invoice(), "123456783");
         let report = validate_detailed(&wrong_prefix).unwrap();
         assert!(has_error(&report, "GR-R-003"));
 
