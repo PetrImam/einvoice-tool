@@ -94,7 +94,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
  after XML `normalize-space`. Invoice and CreditNote. |
 | DE-R-030 | Fatal | Implemented: when any direct-debit PaymentMandate is present, require a PartyIdentification/ID with `schemeID="SEPA"` on the seller Party or PayeeParty. This follows the published node-presence assertion. Invoice and CreditNote. |
 | DE-R-031 | Fatal | Implemented: when any direct-debit PaymentMandate is present, require PaymentMandate/PayerFinancialAccount/ID. This follows the published node-presence assertion (element presence, not non-empty text). Invoice and CreditNote. |
-| DE-R-T02 | Fatal | Not implemented: absolute URL validation for external document locations. |
+| DE-R-T02 | Fatal | Implemented: every external document location URI in German domestic Peppol UBL Invoice/CreditNote must match the published absolute-URL scheme expression after XML whitespace normalization. |
 
 ## Denmark (DK)
 
@@ -156,7 +156,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, and DE-R-030–DE-R-031 are now implemented in selected batches. DE-R-T02 remains separate follow-up work. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
+5. German domestic DE-R-001–DE-R-020, DE-R-022, DE-R-023-1–DE-R-025-2, DE-R-026–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 are now implemented in selected batches. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
