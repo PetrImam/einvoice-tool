@@ -5859,7 +5859,7 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
         }));
     }
 
-    for tax_scheme_group in tax_scheme_groups {
+    for tax_scheme_group in tax_scheme_groups.iter().copied() {
         let is_vat_scheme = child(tax_scheme_group, "TaxScheme")
             .and_then(|scheme| child(scheme, "ID"))
             .map(xml_node_string_value)
