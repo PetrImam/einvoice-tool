@@ -2892,18 +2892,16 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     Ok(validate_document(document.root_element()))
 }
 
-fn is_xml_whitespace_only(value: &str) -> bool {
-    value
-        .chars()
-        .all(|character| matches!(character, ' ' | '\\t' | '\\r' | '\\n'))
-}
-
 fn is_skonto_integer(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn is_skonto_decimal(value: &str, allow_negative: bool) -> bool {
-    let value = value.strip_prefix('-').filter(|_| allow_negative).unwrap_or(value);
+    let value = if allow_negative {
+        value.strip_prefix('-').unwrap_or(value)
+    } else {
+        value
+    };
     let Some((whole, fraction)) = value.split_once('.') else {
         return false;
     };
@@ -2955,17 +2953,18 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
 
     for note in notes {
         let value = note.text().unwrap_or("");
-        let mut last_skonto_line_needs_newline = false;
         let mut has_skonto_line = false;
+        let mut last_skonto_line_has_newline = false;
 
-        for line in value.split('\n') {
-            let normalized = line.trim_matches([' ', '\\t', '\\r', '\\n']);
+        for raw_line in value.split_inclusive('\\n') {
+            let normalized =
+                raw_line.trim_matches(|character| matches!(character, ' ' | '\\t' | '\\r' | '\\n'));
             if !normalized.starts_with('#') {
                 continue;
             }
 
             has_skonto_line = true;
-            last_skonto_line_needs_newline = !line.ends_with('\r') && !value_line_has_following_newline(value, line, 0);
+            last_skonto_line_has_newline = raw_line.ends_with('\\n');
             if !is_valid_german_skonto_line(normalized) {
                 errors.push(
                     "DE-R-018: запись Skonto в PaymentTerms/Note (BT-20) не соответствует официальному формату Peppol"
@@ -2975,25 +2974,13 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
             }
         }
 
-        if has_skonto_line {
-            // XPath tokenize(..., '#.+#')[last()] must begin with optional
-            // XML whitespace followed by a line break after the final entry.
-            let last_entry_end = value.rfind('#').map(|index| index + 1);
-            let suffix = last_entry_end.map(|index| &value[index..]).unwrap_or("");
-            let has_required_line_break = suffix
-                .strip_prefix(' ')
-                .or_else(|| suffix.strip_prefix('\\t'))
-                .map(|rest| rest.trim_start_matches([' ', '\\t', '\\r']).starts_with('\n'))
-                .unwrap_or_else(|| suffix.starts_with('\n'));
-            if !has_required_line_break {
-                errors.push(
-                    "DE-R-018: полная запись Skonto должна завершаться XML-переносом строки"
-                        .to_string(),
-                );
-                return;
-            }
+        if has_skonto_line && !last_skonto_line_has_newline {
+            errors.push(
+                "DE-R-018: полная запись Skonto должна завершаться XML-переносом строки"
+                    .to_string(),
+            );
+            return;
         }
-        let _ = last_skonto_line_needs_newline;
     }
 }
 
