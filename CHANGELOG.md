@@ -5,6 +5,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R042: fatal Danish CVR format validation (exactly 8 ASCII digits or `DK` plus 8 ASCII digits) for scheme 0184 EndpointID, PartyIdentification/ID, and CompanyID on UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R041: fatal Norwegian organization-number validation (9-digit format and MOD-11 check digit) for scheme 0192 EndpointID, PartyIdentification/ID, and CompanyID on UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R040: fatal GS1 GLN validation (13-digit format and check digit) for scheme 0088 EndpointID, PartyIdentification/ID, and CompanyID on UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R062: non-blocking Belgian VAT format and MOD-97 validation for VAT CompanyID values of seller, buyer, and tax representative on UBL Invoice and CreditNote.
