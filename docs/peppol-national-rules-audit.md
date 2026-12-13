@@ -38,7 +38,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 | DE-R-015 | Fatal | Implemented: non-empty root-level BuyerReference is required; OrderReference alone does not satisfy the rule. Invoice and CreditNote. |
 | DE-R-016 | Fatal | Implemented: when line or document-level allowance/charge VAT category is S, Z, E, AE, K, G, L, or M, require seller PartyTaxScheme CompanyID (BT-31/BT-32) or presence of TaxRepresentativeParty (BG-11). Invoice and CreditNote. |
 | DE-R-017 | Warning | Implemented as non-blocking detailed-API warning when InvoiceTypeCode/CreditNoteTypeCode is not one of 326, 380, 384, 389, 381, 875, 876, 877. Invoice and CreditNote. |
-| DE-R-018 | Fatal | Not implemented: German Skonto PaymentTerms note syntax. |
+| DE-R-018 | Fatal | Implemented for Peppol UBL Invoice/CreditNote in DE/DE postal context: validates Skonto lines in the first cbc:Note of each PaymentTerms group, exact uppercase segment order, integer days, two-decimal percentage, optional signed two-decimal BASISBETRAG, and required XML line termination. No Skonto entry is required when none is supplied. |
 | DE-R-019–DE-R-020 | Warning | Not implemented: IBAN format warnings for SEPA credit transfer/direct debit. |
 | DE-R-022 | Fatal | Not implemented: unique attached-document filenames (case-insensitive). |
 | DE-R-023-1–DE-R-025-2 | Fatal | Not implemented: conditional credit-transfer, card, and direct-debit payment-group presence/exclusivity. |
@@ -107,7 +107,7 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 2. Keep severity exactly as published: warnings must remain non-blocking; fatal rules must be validation errors.
 3. Do not mark generic-rule overlap as national-rule coverage without matching the official XPath context and assertion.
 4. Implement and test in small country-specific batches. Each batch needs positive, negative, other-country/non-domestic, and Invoice/CreditNote scope tests as applicable.
-5. German domestic DE-R-001–DE-R-017 are now implemented in selected batches. DE-R-018–DE-R-031 and DE-R-T02 remain separate follow-up work. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
+5. German domestic DE-R-001–DE-R-018 are now implemented in selected batches. DE-R-019–DE-R-031 and DE-R-T02 remain separate follow-up work. Denmark, Greece, Iceland, Italy, Netherlands, and Norway require separate country-focused work.
 6. This audit does not cover every PEPPOL-COMMON identifier-format rule, the full EN 16931 rule set, CII national rules, SBDH envelope validation, or national tax law outside the published Peppol rules.
 
 ## Limitations
