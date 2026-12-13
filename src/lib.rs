@@ -1804,6 +1804,96 @@ fn validate_xrechnung_conditional_fields(
     }
 }
 
+fn validate_peppol_party_postal_addresses(
+    root: Node,
+    profile: &ProfileDetection,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        return;
+    }
+
+    let parties = [
+        (
+            "AccountingSupplierParty",
+            "поставщика",
+            if is_credit_note { "R156" } else { "R225" },
+            if is_credit_note { "R158" } else { "R227" },
+            if is_credit_note { "R159" } else { "R228" },
+        ),
+        (
+            "AccountingCustomerParty",
+            "покупателя",
+            if is_credit_note { "R146" } else { "R215" },
+            if is_credit_note { "R148" } else { "R217" },
+            if is_credit_note { "R149" } else { "R218" },
+        ),
+    ];
+
+    for (account_path, label, address_rule, country_rule, code_rule) in parties {
+        let Some(account) = child(root, account_path) else {
+            continue;
+        };
+        let Some(party) = child(account, "Party") else {
+            continue;
+        };
+        let addresses: Vec<Node> = party
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PostalAddress"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+
+        if addresses.len() != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{address_rule}: у {label} должен быть ровно один PostalAddress; найдено {}",
+                addresses.len()
+            ));
+            continue;
+        }
+
+        let countries: Vec<Node> = addresses[0]
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "Country"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+        if countries.len() != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{country_rule}: у {label} в PostalAddress должен быть ровно один Country; найдено {}",
+                countries.len()
+            ));
+            continue;
+        }
+
+        let identification_codes: Vec<Node> = countries[0]
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "IdentificationCode"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .collect();
+        if identification_codes.len() != 1
+            || identification_codes[0]
+                .text()
+                .is_none_or(|value| value.trim().is_empty())
+        {
+            errors.push(format!(
+                "PEPPOL-EN16931-{code_rule}: у {label} в Country должен быть ровно один непустой IdentificationCode"
+            ));
+        }
+    }
+}
+
 fn validate_xrechnung_mandatory_fields(
     root: Node,
     lines: &[Node],
@@ -2068,6 +2158,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
+    validate_peppol_party_postal_addresses(root, &profile, is_credit_note, &mut errors);
     validate_peppol_no_empty_elements(root, &profile, &mut errors);
     validate_billing_references(root, &mut errors);
 
@@ -3105,6 +3196,34 @@ mod tests {
             "<cac:AccountingCustomerParty>\n    <cac:Party>\n",
             &format!("<cac:AccountingCustomerParty>\n    <cac:Party>\n      {buyer_endpoint}"),
         )
+    }
+
+    #[test]
+    fn peppol_invoice_requires_exactly_one_postal_address_and_country_code_per_party() {
+        let missing_seller_address = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:PostalAddress>",
+            "<cac:RemovedPostalAddress>",
+        ).replace("</cac:PostalAddress>", "</cac:RemovedPostalAddress>");
+        let errors = validate(&missing_seller_address).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R225")));
+
+        let missing_buyer_country_code = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>",
+            "<cac:Country/>",
+        );
+        let errors = validate(&missing_buyer_country_code).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R218")));
+    }
+
+    #[test]
+    fn peppol_credit_note_requires_seller_and_buyer_postal_addresses() {
+        let xml = VALID_CREDIT_NOTE.replace(
+            "<cac:PostalAddress>",
+            "<cac:RemovedPostalAddress>",
+        ).replace("</cac:PostalAddress>", "</cac:RemovedPostalAddress>");
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R156")));
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R146")));
     }
 
     #[test]
