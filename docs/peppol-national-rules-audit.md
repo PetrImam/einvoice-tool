@@ -138,8 +138,12 @@ No other country-specific rule identifiers from the November 2026 UBL national-r
 
 | Rule(s) | Official severity | Audit finding |
 |---|---|---|
-| IS-R-001 | Warning | Not implemented: recommended invoice type codes. |
-| IS-R-002–IS-R-010 | Fatal | Not implemented: seller/buyer legal identifiers and addresses, Icelandic payment account formats, and EINDAGI supporting-document rules. |
+| IS-R-001 | Warning | Implemented: for an Icelandic seller, warns unless the document type code normalizes to exactly 380 or 381; Invoice/CreditNote. |
+| IS-R-002 | Fatal | Implemented: Icelandic seller requires PartyLegalEntity/CompanyID with schemeID exactly 0196; any matching ID satisfies the XPath existence/attribute test. |
+| IS-R-003 | Fatal | Implemented: Icelandic seller PostalAddress must contain StreetName and PostalZone elements; element presence only, empty content still counts. |
+| IS-R-004 | Fatal | Implemented: for IS/IS transactions, buyer PartyLegalEntity/CompanyID with schemeID exactly 0196 is required. |
+| IS-R-005 | Fatal | Implemented: for IS/IS transactions, buyer PostalAddress must contain StreetName and PostalZone elements. |
+| IS-R-006–IS-R-010 | Fatal | Not implemented yet: Icelandic payment account formats and EINDAGI supporting-document rules. |
 
 ## Italy (IT)
 
