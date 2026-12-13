@@ -113,3 +113,26 @@ A derived negative counterpart,
 mandatory `CreditNoteTypeCode` (BT-3) from the derived CreditNote. It is
 expected to be rejected by the official KoSIT CreditNote scenario. This is
 also a project-derived mutation, not an upstream KoSIT negative sample.
+
+
+### CreditNote BT-3 code-list regression tests (Stage 5.6.3)
+
+EN 16931 BR-CL-01 maintains a separate UNTDID 1001 subset for
+`cbc:CreditNoteTypeCode`; it is not the InvoiceTypeCode list. The accepted
+UBL CreditNote values are `81, 83, 261, 262, 296, 308, 381, 396, 420, 458,
+502, 503, 532`. In particular, `380` (commercial invoice) and `384`
+(corrected invoice) are not valid CreditNoteTypeCode values. A corrected
+invoice uses the Invoice syntax and `InvoiceTypeCode=384`; it must not be
+modelled by placing 384 in CreditNoteTypeCode.
+
+- `derived-credit-note-02-factored.xml`: changes BT-3 to the allowed
+  factored-credit-note code `396`.
+- `negative-05-credit-note-invoice-code.xml`: invalidly uses invoice code
+  `380` in CreditNoteTypeCode.
+- `negative-06-credit-note-correction-code.xml`: invalidly uses invoice
+  correction code `384` in CreditNoteTypeCode.
+
+The Rust validator enforces the BR-CL-01 CreditNote-specific list. The KoSIT
+differential workflow independently checks both the valid `396` example and
+the two invalid values. BR-DE-26 is a warning rule for code 384; it does not
+make 384 a valid CreditNoteTypeCode and does not override BR-CL-01.
