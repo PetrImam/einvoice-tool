@@ -4073,9 +4073,7 @@ mod tests {
         assert!(
             !errors
                 .iter()
-                .any(|error| {
-                    error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
-                }),
+                .any(|error| { error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:") }),
             "a complete German domestic delivery address must pass DE-R-010/011: {errors:?}"
         );
 
@@ -4119,9 +4117,7 @@ mod tests {
         assert!(
             !errors
                 .iter()
-                .any(|error| {
-                    error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
-                }),
+                .any(|error| { error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:") }),
             "DeliveryLocation without Address is outside both rule contexts: {errors:?}"
         );
 
@@ -4162,9 +4158,7 @@ mod tests {
         assert!(
             !errors
                 .iter()
-                .any(|error| {
-                    error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:")
-                }),
+                .any(|error| { error.starts_with("DE-R-010:") || error.starts_with("DE-R-011:") }),
             "non-German postal countries must not trigger DE-R-010/011: {errors:?}"
         );
     }
