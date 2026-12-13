@@ -5,6 +5,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R058: non-blocking Luxembourg VAT format/check-digit validation for seller, buyer, and tax representative on UBL Invoice and CreditNote.
 - Peppol November 2026 German domestic rules DE-R-001–DE-R-016, DE-R-018–DE-R-020, DE-R-022, DE-R-023-1–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 for UBL Invoice and CreditNote, plus DE-R-017 non-blocking type-code warning. Fatal checks activate only when both postal-address countries are DE.
 - Peppol November 2026 Slovakia domestic UBL postal-address recommendations SK-R-002–SK-R-007 for seller and buyer street, city, and postal code; non-blocking warnings for Invoice and CreditNote when both postal countries are SK.
 - Peppol November 2026 Danish UBL national rules DK-R-002–DK-R-014 and DK-R-016–DK-R-017: seller CVR, TST classification version, non-VAT AllowanceCharge reason syntax, allowed domestic invoice payment means, bank/registration identifiers, SEPA direct-debit identifiers, and Giro/FIK PaymentID/account formats.
