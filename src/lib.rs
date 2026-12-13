@@ -983,7 +983,7 @@ mod tests {
     fn duplicate_monetary_total_amount_is_reported() {
         let xml = VALID.replace(
             "</cac:LegalMonetaryTotal>",
-            "<cbc:PayableAmount currencyID=\ "EUR\ ">119.00</cbc:PayableAmount></cac:LegalMonetaryTotal>",
+            "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount></cac:LegalMonetaryTotal>",
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("LegalMonetaryTotal: повторяется денежный элемент PayableAmount")));
@@ -993,7 +993,7 @@ mod tests {
     fn duplicate_tax_total_amount_is_reported() {
         let xml = VALID.replace(
             "</cac:TaxTotal>",
-            "<cbc:TaxAmount currencyID=\ "EUR\ ">19.00</cbc:TaxAmount></cac:TaxTotal>",
+            "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount></cac:TaxTotal>",
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("TaxTotal: повторяется денежный элемент TaxAmount")));
