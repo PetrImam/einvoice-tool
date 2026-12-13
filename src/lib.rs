@@ -14700,7 +14700,10 @@ mod peppol_common_rule_tests {
         unrelated_context.insert_str(seller_close, "<cbc:ID schemeID=\"0184\">DK1234567</cbc:ID>");
         let report = validate_detailed(&unrelated_context).unwrap();
         assert!(
-            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
             "{report:?}"
         );
     }
@@ -14715,7 +14718,10 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert!(
-            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R042")),
             "{report:?}"
         );
     }
