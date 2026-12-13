@@ -2969,7 +2969,6 @@ mod kosit_official_fixtures_tests {
     }
 }
 
-
 #[cfg(test)]
 mod kosit_derived_negative_fixture_tests {
     use super::*;
