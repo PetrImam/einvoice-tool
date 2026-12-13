@@ -12087,7 +12087,7 @@ mod peppol_icelandic_rule_tests {
         include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
 
     fn icelandic_peppol_invoice() -> String {
-        VALID_INVOICE
+        let mut xml = VALID_INVOICE
             .replace(
                 "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
                 "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
@@ -12099,7 +12099,20 @@ mod peppol_icelandic_rule_tests {
             .replace(
                 "</cac:PostalAddress>",
                 "<cac:Country><cbc:IdentificationCode>IS</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
-            )
+            );
+        xml = xml.replacen(
+            "<cac:PostalAddress>",
+            "<cac:PostalAddress><cbc:StreetName>Seller Street</cbc:StreetName>",
+            1,
+        );
+        let buyer_start = xml.find("<cac:AccountingCustomerParty>").unwrap();
+        let buyer_address = xml[buyer_start..].find("<cac:PostalAddress>").unwrap()
+            + buyer_start;
+        xml.insert_str(
+            buyer_address + "<cac:PostalAddress>".len(),
+            "<cbc:StreetName>Buyer Street</cbc:StreetName>",
+        );
+        xml
     }
 
     fn icelandic_peppol_credit_note() -> String {
@@ -12192,24 +12205,24 @@ mod peppol_icelandic_rule_tests {
     #[test]
     fn is_r_003_requires_seller_street_and_postal_zone_elements() {
         let missing_street = icelandic_peppol_invoice().replace(
-            "<cbc:StreetName>[Seller address line 1]</cbc:StreetName>",
+            "<cbc:StreetName>Seller Street</cbc:StreetName>",
             "",
         );
         let report = validate_detailed(&missing_street).unwrap();
         assert!(has_error(&report, "IS-R-003"));
 
         let missing_postal =
-            icelandic_peppol_invoice().replace("<cbc:PostalZone>12345</cbc:PostalZone>", "");
+            icelandic_peppol_invoice().replace("<cbc:PostalZone>10115</cbc:PostalZone>", "");
         let report = validate_detailed(&missing_postal).unwrap();
         assert!(has_error(&report, "IS-R-003"));
 
         let empty_elements = icelandic_peppol_invoice()
             .replace(
-                "<cbc:StreetName>[Seller address line 1]</cbc:StreetName>",
+                "<cbc:StreetName>Seller Street</cbc:StreetName>",
                 "<cbc:StreetName></cbc:StreetName>",
             )
             .replace(
-                "<cbc:PostalZone>12345</cbc:PostalZone>",
+                "<cbc:PostalZone>10115</cbc:PostalZone>",
                 "<cbc:PostalZone></cbc:PostalZone>",
             );
         let report = validate_detailed(&empty_elements).unwrap();
@@ -12227,7 +12240,7 @@ mod peppol_icelandic_rule_tests {
         assert!(!has_error(&report, "IS-R-004"));
 
         let missing_street = icelandic_peppol_invoice().replace(
-            "<cbc:StreetName>[Buyer address line 1]</cbc:StreetName>",
+            "<cbc:StreetName>Buyer Street</cbc:StreetName>",
             "",
         );
         let report = validate_detailed(&missing_street).unwrap();
