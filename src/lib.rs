@@ -1371,7 +1371,23 @@ fn validate_line_net_amounts(
 ) {
     for (index, line) in lines.iter().enumerate() {
         let context = format!("{line_label} {}", index + 1);
-        let quantity = child(*line, line_quantity_name)
+        let quantity_node = child(*line, line_quantity_name);
+
+        // PEPPOL-EN16931-R130: when Price/BaseQuantity carries a unitCode and
+        // the line quantity exists, both unit codes must be identical.
+        if let (Some(base_node), Some(quantity_element)) =
+            (find_path(*line, &["Price", "BaseQuantity"]), quantity_node)
+        {
+            if let Some(base_unit) = base_node.attribute("unitCode") {
+                if quantity_element.attribute("unitCode") != Some(base_unit) {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-R130: {context}: unitCode у Price/BaseQuantity должен совпадать с unitCode количества строки"
+                    ));
+                }
+            }
+        }
+
+        let quantity = quantity_node
             .and_then(|node| node.text())
             .and_then(|value| parse_decimal_scaled(value.trim()));
         let price = cents(*line, &["Price", "PriceAmount"]);
@@ -7192,6 +7208,44 @@ mod credit_note_tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R121"))
         );
+    }
+
+    #[test]
+    fn peppol_r130_requires_price_base_quantity_unit_to_match_invoice_quantity() {
+        let mismatch = VALID_INVOICE.replace(
+            "<cbc:PriceAmount currencyID=\"EUR\">",
+            "<cbc:PriceAmount currencyID=\"EUR\">",
+        ).replace(
+            "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
+            "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount><cbc:BaseQuantity unitCode=\"KGM\">1</cbc:BaseQuantity>",
+        );
+        let mismatch = mismatch.replace(
+            "<cbc:InvoicedQuantity unitCode=\"XPP\">",
+            "<cbc:InvoicedQuantity unitCode=\"EA\">",
+        );
+        let errors = validate(&as_peppol_invoice(&mismatch)).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R130")));
+
+        let matching = mismatch.replace("unitCode=\"KGM\"", "unitCode=\"EA\"");
+        let errors = validate(&as_peppol_invoice(&matching)).unwrap();
+        assert!(!errors.iter().any(|error| error.contains("PEPPOL-EN16931-R130")));
+    }
+
+    #[test]
+    fn peppol_r130_requires_price_base_quantity_unit_to_match_credit_note_quantity() {
+        let mismatch = VALID_CREDIT_NOTE.replace(
+            "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount>",
+            "<cbc:PriceAmount currencyID=\"EUR\">288.79</cbc:PriceAmount><cbc:BaseQuantity unitCode=\"KGM\">1</cbc:BaseQuantity>",
+        ).replace(
+            "<cbc:CreditedQuantity unitCode=\"XPP\">",
+            "<cbc:CreditedQuantity unitCode=\"EA\">",
+        );
+        let errors = validate(&as_peppol_credit_note(&mismatch)).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R130")));
+
+        let matching = mismatch.replace("unitCode=\"KGM\"", "unitCode=\"EA\"");
+        let errors = validate(&as_peppol_credit_note(&matching)).unwrap();
+        assert!(!errors.iter().any(|error| error.contains("PEPPOL-EN16931-R130")));
     }
 
     #[test]
