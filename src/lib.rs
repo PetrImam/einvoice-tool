@@ -11154,7 +11154,11 @@ mod peppol_greek_supplier_rule_tests {
         } else if xml.contains("</CreditNote>") {
             xml.replacen("</CreditNote>", &format!("{reference}</CreditNote>"), 1)
         } else {
-            xml.replacen("</ubl:CreditNote>", &format!("{reference}</ubl:CreditNote>"), 1)
+            xml.replacen(
+                "</ubl:CreditNote>",
+                &format!("{reference}</ubl:CreditNote>"),
+                1,
+            )
         }
     }
 
@@ -11172,7 +11176,11 @@ mod peppol_greek_supplier_rule_tests {
         } else if xml.contains("</CreditNote>") {
             xml.replacen("</CreditNote>", &format!("{reference}</CreditNote>"), 1)
         } else {
-            xml.replacen("</ubl:CreditNote>", &format!("{reference}</ubl:CreditNote>"), 1)
+            xml.replacen(
+                "</ubl:CreditNote>",
+                &format!("{reference}</ubl:CreditNote>"),
+                1,
+            )
         }
     }
 
