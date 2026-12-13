@@ -790,8 +790,8 @@ mod tests {
     #[test]
     fn monetary_amount_with_wrong_currency_is_reported() {
         let xml = VALID.replace(
-            "LineExtensionAmount currencyID=\\\"EUR\\\">100.00",
-            "LineExtensionAmount currencyID=\\\"USD\\\">100.00",
+            "LineExtensionAmount currencyID=\"EUR\">100.00",
+            "LineExtensionAmount currencyID=\"USD\">100.00",
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| error.contains("currencyID=USD")));
@@ -800,7 +800,7 @@ mod tests {
     #[test]
     fn monetary_amount_without_currency_id_is_reported() {
         let xml = VALID.replace(
-            " currencyID=\\\"EUR\\\">100.00</cbc:LineExtensionAmount>",
+            " currencyID=\"EUR\">100.00</cbc:LineExtensionAmount>",
             ">100.00</cbc:LineExtensionAmount>",
         );
         let errors = validate(&xml).unwrap();
@@ -816,7 +816,7 @@ mod tests {
             )
             .replace(
                 "</cac:TaxTotal>",
-                "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\\\"USD\\\">20.50</cbc:TaxAmount></cac:TaxTotal>",
+                "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"USD\">20.50</cbc:TaxAmount></cac:TaxTotal>",
             );
         let errors = validate(&xml).unwrap();
         assert!(!errors.iter().any(|error| error.contains("currencyID=USD")));
