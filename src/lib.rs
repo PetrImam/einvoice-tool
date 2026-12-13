@@ -4100,6 +4100,15 @@ mod tests {
         )
     }
 
+    fn with_payment_terms_note(xml: &str, note: &str) -> String {
+        let payment_terms = format!("<cac:PaymentTerms><cbc:Note>{note}</cbc:Note></cac:PaymentTerms>");
+        if xml.contains("</Invoice>") {
+            xml.replace("</Invoice>", &format!("{payment_terms}</Invoice>"))
+        } else {
+            xml.replace("</CreditNote>", &format!("{payment_terms}</CreditNote>"))
+        }
+    }
+
     #[test]
     fn peppol_de_r_001_to_r_009_reject_missing_german_domestic_invoice_fields() {
         let xml = peppol_invoice_with_endpoint_ids(true, true)
@@ -4411,6 +4420,88 @@ mod tests {
                 .warnings()
                 .all(|issue| issue.code.as_deref() != Some("DE-R-017")),
             "DE-R-017 must not warn outside DE/DE postal context"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_018_accepts_valid_skonto_formats_for_invoice_and_credit_note() {
+        let invoice = with_payment_terms_note(
+            &peppol_invoice_with_endpoint_ids(true, true),
+            "#SKONTO#TAGE=14#PROZENT=2.00#\\n#SKONTO#TAGE=28#PROZENT=1.25#BASISBETRAG=-357.93#\\n",
+        );
+        let errors = validate(&invoice).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-018:")),
+            "valid multiple Skonto entries must be accepted: {errors:?}"
+        );
+
+        let credit_note = with_payment_terms_note(
+            &as_peppol_credit_note(VALID_CREDIT_NOTE),
+            "#SKONTO#TAGE=10#PROZENT=0.50#BASISBETRAG=100.00#\\n",
+        );
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-018:")),
+            "valid Skonto format must be accepted for CreditNote: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_018_rejects_malformed_skonto_segments_and_missing_line_break() {
+        for invalid_note in [
+            "#skonto#TAGE=14#PROZENT=2.00#\\n",
+            "#SKONTO#TAGE=14#PROZENT=2#\\n",
+            "#SKONTO#TAGE=14#PROZENT=2,00#\\n",
+            "#SKONTO#TAGE=14#PROZENT=+2.00#\\n",
+            "#SKONTO#TAGE=14#PROZENT=2.00#BASISBETRAG=10#\\n",
+            "#SKONTO#TAGE=14#PROZENT=2.00#EXTRA=1#\\n",
+            "#SKONTO#TAGE=14#PROZENT=2.00#",
+            "#SKONTO#TAGE=14#PROZENT=2.00#\\n#SKONTO#TAGE=21#PROZENT=1.00#",
+            "#SKONTO#TAGE=14 #PROZENT=2.00#\\n",
+        ] {
+            let invoice = with_payment_terms_note(
+                &peppol_invoice_with_endpoint_ids(true, true),
+                invalid_note,
+            );
+            let errors = validate(&invoice).unwrap();
+            assert!(
+                errors.iter().any(|error| error.starts_with("DE-R-018:")),
+                "malformed Skonto note must be rejected: {invalid_note:?}; {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_de_r_018_ignores_non_skonto_notes_and_non_german_or_non_peppol_documents() {
+        let ordinary_note = with_payment_terms_note(
+            &peppol_invoice_with_endpoint_ids(true, true),
+            "Zahlbar innerhalb von 30 Tagen.",
+        );
+        let errors = validate(&ordinary_note).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-018:")),
+            "ordinary payment terms without Skonto must not trigger DE-R-018: {errors:?}"
+        );
+
+        let malformed = "#SKONTO#TAGE=14#PROZENT=2#\\n";
+        let non_german = with_payment_terms_note(
+            &peppol_invoice_with_endpoint_ids(true, true).replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+            ),
+            malformed,
+        );
+        let errors = validate(&non_german).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-018:")),
+            "DE-R-018 must not apply outside DE/DE postal context: {errors:?}"
+        );
+
+        let non_peppol = with_payment_terms_note(VALID, malformed);
+        let errors = validate(&non_peppol).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("DE-R-018:")),
+            "DE-R-018 must not apply outside Peppol Billing: {errors:?}"
         );
     }
 
