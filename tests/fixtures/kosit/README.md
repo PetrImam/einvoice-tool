@@ -141,3 +141,35 @@ make 384 a valid CreditNoteTypeCode and does not override BR-CL-01.
   BT-3. UBL CreditNote and Peppol R205 require exactly one
   `CreditNoteTypeCode`; the Rust validator reports R205 and KoSIT must reject
   the document.
+
+### Stage 5.6.4 — CreditNote monetary semantics
+
+The Peppol BIS Billing 3.0 guidance (section 5.6.1) specifies that a credit
+note's document type conveys the credit/debit operation; the representation
+and signs of amounts are not automatically inverted. Credit-note lines may
+contain positive or negative quantities and line amounts. Unit prices remain
+positive in the documented examples.
+
+The validator reuses checked integer arithmetic for document totals, VAT,
+document-level allowances and charges, prepaid amounts, and payable rounding.
+It also validates the line-net calculation (PEPPOL-EN16931-R120) for supported
+XRechnung and Peppol UBL profiles:
+
+`LineExtensionAmount = quantity × PriceAmount / BaseQuantity + charges - allowances`
+
+The calculation uses rational integer arithmetic with the rule's EUR 0.02
+tolerance; it does not use floating-point values. The UBL quantity field is
+selected by document type (`CreditedQuantity` for CreditNote,
+`InvoicedQuantity` for Invoice), and a supplied `BaseQuantity` must be
+greater than zero.
+
+Rust regression tests cover mixed positive/negative CreditNote lines with
+positive unit prices, inconsistent line amounts, line-level discounts,
+document-level allowances and charges, VAT reconciliation, prepaid amounts,
+and payable rounding. The base `test.xml` Invoice fixture now includes the
+quantity and unit price required for this calculation.
+
+- `negative/negative-08-credit-note-line-price-mismatch.xml`: changes the
+  first CreditNote line's `PriceAmount` from EUR 288.79 to EUR 280.00 without
+  changing BT-131. It is expected to be rejected by KoSIT for the line-net
+  calculation rule.
