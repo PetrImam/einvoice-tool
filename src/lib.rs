@@ -4153,7 +4153,9 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                 });
             }
 
-            let email = child(contact, "ElectronicMail").and_then(|node| node.text()).unwrap_or("");
+            let email = child(contact, "ElectronicMail")
+                .and_then(|node| node.text())
+                .unwrap_or("");
             if !is_valid_german_email(email) {
                 warnings.push(ValidationIssue {
                     severity: ValidationSeverity::Warning,
