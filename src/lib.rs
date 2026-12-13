@@ -14618,7 +14618,12 @@ mod peppol_common_rule_tests {
             "<cbc:EndpointID schemeID=\"0192\">745707328</cbc:EndpointID>",
         );
         let report = validate_detailed(&invalid).unwrap();
-        assert!(has_error(&report, "PEPPOL-COMMON-R041"), "{report:?}");
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R041")),
+            "{report:?}"
+        );
 
         let mut unrelated = peppol_invoice();
         let seller_close = unrelated.find("</cac:Party>").expect("seller Party exists");
@@ -14642,7 +14647,12 @@ mod peppol_common_rule_tests {
             "<cbc:EndpointID schemeID=\"0192\"> 745707327 </cbc:EndpointID>",
         );
         let report = validate_detailed(&valid).unwrap();
-        assert!(!has_error(&report, "PEPPOL-COMMON-R041"), "{report:?}");
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R041")),
+            "{report:?}"
+        );
     }
 
     #[test]
