@@ -1526,14 +1526,14 @@ fn validate_peppol_vat_exemption_reasons(
             let code = code_node
                 .text()
                 .unwrap_or_default()
-                .trim_matches(|character| matches!(character, ' ' | '\\t' | '\\n' | '\\r'))
+                .trim_matches(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
                 .to_ascii_uppercase();
 
             // Match XPath normalize-space(): only XML whitespace is trimmed
             // or collapsed. Any remaining XML whitespace invalidates the code.
             if code
                 .bytes()
-                .any(|byte| matches!(byte, b' ' | b'\\t' | b'\\n' | b'\\r'))
+                .any(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'))
                 || !ALLOWED_VATEX_CODES
                     .split_whitespace()
                     .any(|allowed| allowed == code)
