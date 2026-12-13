@@ -30,7 +30,8 @@ Initial source-audit revision: `ba9893a7b28fb54bd1c6d32b82f280a0e2423ae2`. Last 
 | SE-R-005 | Implemented | Fatal; UBL Invoice and CreditNote. Non-VAT Seller tax registration identifier must normalize to `GODKÄND FÖR F-SKATT` when the seller has a legal CompanyID. |
 | SE-R-006 | Implemented | Fatal; UBL Invoice and CreditNote; domestic Swedish seller/buyer only, seller VAT prefix SE, category S only, rates 6/12/25. |
 | SE-R-007–SE-R-010 | Implemented | Warnings; UBL Invoice and CreditNote; PaymentMeansCode 30 with the matching Plusgiro/Bankgiro branch ID; numeric and length recommendations. |
-| SE-R-011–SE-R-012 | Intentionally inactive | Official November 2026 Schematron assertions are `false()`; no findings are emitted. |
+| SE-R-011–SE-R-012 | Intentionally inactive | Official November 2026 UBL Schematron assertions are `false()`; no findings are emitted and no local heuristic is substituted. |
+| SE-R-013 | Implemented | Fatal; UBL Invoice and CreditNote. For each existing seller PartyLegalEntity/CompanyID in Swedish supplier context, the 10-character organization number must pass the published Swedish Luhn check; SE-R-003 numeric and SE-R-004 length checks remain separate assertions. |
 | SE-R-013 | Implemented | Fatal; UBL Invoice and CreditNote; Swedish seller PartyLegalEntity CompanyID check digit validated with the exact OpenPeppol `u:checkSEOrgnr` algorithm. |
 | IT-R-001–IT-R-004 | Implemented | Fatal; Peppol UBL Invoice and CreditNote for an Italian supplier country variable. IT-R-001 validates every non-VAT seller PartyTaxScheme CompanyID against the normalized `^[A-Z0-9]{11,16}$` expression; IT-R-002–IT-R-004 require StreetName, CityName, and PostalZone elements (element presence, so empty elements satisfy the published assertions). |
 
