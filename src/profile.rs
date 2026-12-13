@@ -14,12 +14,19 @@ pub enum ProfileKind {
 /// Result of identifying the BT-24 / BT-23 identifier pair.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProfileDetection {
+    /// Both identifiers form one of the supported profiles.
     Detected(ProfileKind),
+    /// BT-24 is absent or empty.
     MissingCustomizationId,
+    /// BT-23 is absent or empty.
     MissingProfileId,
+    /// BT-24 is not one of the supported customization identifiers.
     UnsupportedCustomizationId(String),
+    /// More than one BT-24 element was found.
     DuplicateCustomizationId,
+    /// More than one BT-23 element was found.
     DuplicateProfileId,
+    /// The identifiers are individually recognized but do not form a supported pair.
     MismatchedIdentifiers,
 }
 
