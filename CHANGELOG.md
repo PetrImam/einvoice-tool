@@ -7,9 +7,10 @@ changes are grouped under `Unreleased`. The project is currently version
 ## [Unreleased]
 - Peppol November 2026 German domestic rules DE-R-001–DE-R-016, DE-R-018–DE-R-020, DE-R-022, DE-R-023-1–DE-R-028, DE-R-030–DE-R-031, and DE-R-T02 for UBL Invoice and CreditNote, plus DE-R-017 non-blocking type-code warning. Fatal checks activate only when both postal-address countries are DE.
 - Peppol November 2026 Slovakia domestic UBL postal-address recommendations SK-R-002–SK-R-007 for seller and buyer street, city, and postal code; non-blocking warnings for Invoice and CreditNote when both postal countries are SK.
-- Peppol November 2026 Danish UBL national rules DK-R-002–DK-R-014: seller CVR, TST classification version, non-VAT AllowanceCharge reason syntax, allowed domestic invoice payment means, bank/registration identifiers, SEPA direct-debit identifiers, and Giro/FIK PaymentID/account formats.
+- Peppol November 2026 Danish UBL national rules DK-R-002–DK-R-014 and DK-R-016–DK-R-017: seller CVR, TST classification version, non-VAT AllowanceCharge reason syntax, allowed domestic invoice payment means, bank/registration identifiers, SEPA direct-debit identifiers, and Giro/FIK PaymentID/account formats.
 
 ### Added
+- Peppol DK-R-016 and DK-R-017 fatal validation for negative Danish domestic CreditNote PayableAmount and buyer CompanyID scheme 0184, respecting the published CreditNote/domestic contexts.
 - Peppol DK-R-013 and DK-R-014 fatal validation for Danish domestic PartyIdentification scheme IDs and the Danish supplier CompanyID scheme 0184, respecting each rule's separate country context.
 - Peppol DK-R-007–DK-R-011 fatal validation for Danish domestic Invoice payment means 49 (SEPA mandate/account), 50 (Giro), and 93 (FIK), matching the published PaymentID prefix, account format, and instruction-ID length assertions.
 - Peppol DK-R-002–DK-R-006 fatal validation for Danish suppliers and Danish domestic UBL transactions, preserving the published rule-specific Invoice/CreditNote scopes and postal-country variables.
