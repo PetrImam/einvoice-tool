@@ -3017,7 +3017,7 @@ fn is_valid_german_telephone(value: &str) -> bool {
 
 fn is_valid_german_email(value: &str) -> bool {
     let normalized = normalize_peppol_xml_space(value);
-    if normalized.contains([' ', '\t', '\n', '\r']) {
+    if normalized.contains(' ') {
         return false;
     }
 
