@@ -16,7 +16,7 @@ fn main() {
     let file = match File::open(&path) {
         Ok(file) => file,
         Err(error) => {
-            println!("Не удалось открыть файл: {error}");
+            println!("Не удалось прочитать файл: {error}");
             process::exit(2);
         }
     };
