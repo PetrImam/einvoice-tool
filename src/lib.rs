@@ -3100,11 +3100,11 @@ fn matches_peppol_absolute_url(value: &str) -> bool {
     };
     let scheme = &normalized[..colon];
     let mut bytes = scheme.bytes();
-    bytes.next().is_some_and(|first| first.is_ascii_alphabetic())
+    bytes
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
         && scheme.len() >= 2
-        && bytes.all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-')
-        })
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-'))
 }
 
 fn validate_peppol_german_attachment_filenames(root: Node, errors: &mut Vec<String>) {
@@ -9531,7 +9531,10 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
     #[test]
     fn de_r_t02_does_not_apply_outside_german_domestic_peppol_context() {
         let non_german = add_external_document_uri(
-            german_peppol_invoice().replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>NL</cbc:IdentificationCode>"),
+            german_peppol_invoice().replace(
+                "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+                "<cbc:IdentificationCode>NL</cbc:IdentificationCode>",
+            ),
             "relative/document.pdf",
             "</Invoice>",
         );
