@@ -76,24 +76,29 @@ jobs:
             exit 1
           fi
 
-          assert_result() {
-            local filename="$1"
-            local expected="$2"
-            if ! awk -v file="$filename" -v expected="$expected" \
-              'index($0, file) && index($0, expected) { found=1 } END { exit !found }' \
-              "$output_file"; then
-              echo "::error::Expected $filename to be $expected"
+          # KoSIT wraps long paths across multiple terminal lines. Check all
+          # seven filenames and the seven acceptance states in input order,
+          # rather than assuming each table row fits on one physical line.
+          for filename in \
+            "01.01a-INVOICE_ubl.xml" \
+            "04.01a-INVOICE_ubl.xml" \
+            "04.02a-INVOICE_ubl.xml" \
+            "05.01a-INVOICE_ubl.xml" \
+            "negative-01-missing-buyer-reference.xml" \
+            "negative-02-missing-payment-means.xml" \
+            "negative-03-missing-seller-contact.xml"; do
+            if ! grep -Fq "$filename" "$output_file"; then
+              echo "::error::KoSIT output is missing $filename"
               exit 1
             fi
-          }
+          done
 
-          assert_result "01.01a-INVOICE_ubl.xml" "ACCEPTABLE"
-          assert_result "04.01a-INVOICE_ubl.xml" "ACCEPTABLE"
-          assert_result "04.02a-INVOICE_ubl.xml" "ACCEPTABLE"
-          assert_result "05.01a-INVOICE_ubl.xml" "ACCEPTABLE"
-          assert_result "negative-01-missing-buyer-reference.xml" "REJECT"
-          assert_result "negative-02-missing-payment-means.xml" "REJECT"
-          assert_result "negative-03-missing-seller-contact.xml" "REJECT"
+          actual_results="$(grep -Eo 'ACCEPTABLE|REJECT' "$output_file" | paste -sd ' ' -)"
+          expected_results="ACCEPTABLE ACCEPTABLE ACCEPTABLE ACCEPTABLE REJECT REJECT REJECT"
+          if [ "$actual_results" != "$expected_results" ]; then
+            echo "::error::Unexpected per-document results: $actual_results"
+            exit 1
+          fi
 
           echo "KoSIT differential validation passed: 4 ACCEPTABLE, 3 REJECT."
 
