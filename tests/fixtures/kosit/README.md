@@ -24,14 +24,23 @@ They are regression fixtures, not a complete copy of the KoSIT suite.
 ## Differential run with the official KoSIT Validator
 
 The GitHub Actions workflow `.github/workflows/kosit-differential.yml` runs
-these same four files with KoSIT Validator 1.6.3 and the official XRechnung
-3.0.2 configuration released on 2026-08-31.
+the four upstream positive invoices, three project-derived positive
+CreditNotes, and nine controlled negative mutations with KoSIT Validator
+1.6.3 and the official XRechnung 3.0.2 configuration released on 2026-08-31.
 
-The successful workflow run reported:
-- Schema-valid: 4
-- KoSIT acceptance recommendation: ACCEPTABLE 4, REJECTED 0
+The current differential run expects and verifies:
+- ACCEPTABLE: 8 documents.
+- REJECT: 8 documents.
+- The eight rejected cases are the seven targeted negative mutations
+  (negative-01 through negative-07) and negative-09.
+- negative-08 changes the CreditNote line price. KoSIT reports the Peppol
+  line-net rule but keeps the document ACCEPTABLE under the XRechnung
+  scenario's non-blocking severity override.
 
-Interpret the detailed report together with the scenario's severity overrides.
+The workflow checks every filename and each per-document result in input
+order. Interpret the detailed report together with the scenario's severity
+overrides; an ACCEPTABLE result under XRechnung does not imply that every
+Peppol-only rule is enforced as a blocking XRechnung rule.
 The raw Schematron SVRL messages and their effective KoSIT scenario levels differ:
 - `01.01a`: `BR-DE-TMP-32` is informational.
 - `04.01a` and `04.02a`: raw `UBL-CR-646` warning is downgraded to information
