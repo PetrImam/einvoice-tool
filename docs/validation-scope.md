@@ -260,3 +260,25 @@ The November 2026 release defines all six as warnings; they are scheduled to
 become fatal in the May 2027 release. The checks use the seller and buyer
 postal-address country variables and test element presence, matching the
 published UBL Schematron. They do not infer domestic status from VAT prefixes.
+
+
+### German domestic Peppol rules (November 2026)
+
+For detected Peppol BIS Billing 3.0 UBL Invoice and UBL CreditNote, the
+validator implements the fatal German domestic rules DE-R-001 through
+DE-R-009. The rules activate only when both the seller and buyer
+PostalAddress/Country/IdentificationCode values normalize to `DE`, matching
+the official `$supplierCountryIsDE` and `$customerCountryIsDE` Schematron
+variables. VAT identifier prefixes do not activate this condition.
+
+- DE-R-001 requires document-level PaymentMeans (BG-16).
+- DE-R-002 requires the seller Contact group (BG-6).
+- DE-R-003/DE-R-004 require non-empty seller CityName and PostalZone.
+- DE-R-005/DE-R-006/DE-R-007 require non-empty seller Contact Name,
+  Telephone, and ElectronicMail when the Contact context exists.
+- DE-R-008/DE-R-009 require non-empty buyer CityName and PostalZone.
+
+The checks apply to UBL Invoice and UBL CreditNote. They are not applied to
+XRechnung or generic EN 16931 profiles. Missing PostalAddress groups are
+handled by the separate Peppol party postal-address cardinality rules. This
+is a selected national-rule subset, not complete German CIUS conformance.
