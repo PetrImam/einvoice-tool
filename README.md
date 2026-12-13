@@ -88,6 +88,9 @@ not every validation finding maps to a single EN 16931 / XRechnung rule ID.
 - Peppol PEPPOL-EN16931-R008 rejects empty leaf elements (including
   whitespace-only elements) on UBL Invoice and UBL CreditNote; R010/R020 check
   buyer and seller EndpointID presence on both document types
+- Peppol PEPPOL-EN16931-R007 rejects unapproved ProfileID business-process
+  identifiers on UBL Invoice and UBL CreditNote (Billing 01 and Billing with
+  Response are the two recognized process identifiers)
 - InvoiceTypeCode is checked for exact cardinality and against the Peppol BIS
   Billing 3.0 P0100 code subset (profiles 01 and 02); P0112 uses postal-address
   countries for the DE/DE condition and VAT-country fallbacks (seller VAT, tax
