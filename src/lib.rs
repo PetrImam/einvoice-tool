@@ -9848,7 +9848,11 @@ mod tests {
     fn peppol_credit_note_tax_representative_checks_all_credit_note_rule_contexts() {
         let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
         let base = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace("</CreditNote>", &format!("{representative}</CreditNote>"));
+            .replace("</ubl:CreditNote>", &format!("{representative}</ubl:CreditNote>"));
+        assert!(
+            base.contains(representative),
+            "tax representative fixture must be inserted into the CreditNote root"
+        );
 
         let errors = validate(&base).unwrap();
         assert!(
