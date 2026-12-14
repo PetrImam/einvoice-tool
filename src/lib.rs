@@ -9399,8 +9399,10 @@ mod tests {
         );
         let errors = validate(&duplicate_supplier).unwrap();
         assert!(
-            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                && error.contains("AccountingSupplierParty")),
+            errors
+                .iter()
+                .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingSupplierParty")),
             "duplicate supplier party must be rejected: {errors:?}"
         );
 
@@ -9410,8 +9412,10 @@ mod tests {
         );
         let errors = validate(&duplicate_customer).unwrap();
         assert!(
-            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                && error.contains("AccountingCustomerParty")),
+            errors
+                .iter()
+                .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingCustomerParty")),
             "duplicate customer party must be rejected: {errors:?}"
         );
 
@@ -9421,8 +9425,10 @@ mod tests {
         );
         let errors = validate(&duplicate_total).unwrap();
         assert!(
-            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                && error.contains("LegalMonetaryTotal")),
+            errors
+                .iter()
+                .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("LegalMonetaryTotal")),
             "duplicate monetary total must be rejected: {errors:?}"
         );
 
@@ -9433,8 +9439,10 @@ mod tests {
         );
         let errors = validate(&duplicate_representative).unwrap();
         assert!(
-            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                && error.contains("TaxRepresentativeParty")),
+            errors
+                .iter()
+                .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("TaxRepresentativeParty")),
             "duplicate tax representative must be rejected: {errors:?}"
         );
 
@@ -9444,8 +9452,10 @@ mod tests {
         );
         let errors = validate(&credit_note).unwrap();
         assert!(
-            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                && error.contains("LegalMonetaryTotal")),
+            errors
+                .iter()
+                .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("LegalMonetaryTotal")),
             "CreditNote duplicate monetary total must be rejected: {errors:?}"
         );
     }
