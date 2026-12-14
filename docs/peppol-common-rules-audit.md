@@ -18,7 +18,7 @@ A rule is marked implemented only when the project has been checked for the publ
 | R043 | schemeID 0208 on the same three paths; 10 ASCII digits, starts 0 or 1, Belgian MOD-97 | Fatal | Implemented. Reuses the Belgian MOD-97 checksum with R062; tests cover both allowed first digits, checksum/format failures, all three contexts, Invoice/CreditNote, fatal severity, XML whitespace normalization, and exclusions. |
 | R044 | schemeID 0201 on `cbc:EndpointID`, `cac:PartyIdentification/cbc:ID`, or `cbc:CompanyID`; exactly 6 ASCII letters or digits after XML `normalize-space()` | Warning | Implemented. Tests cover all three official contexts on Invoice and CreditNote, accepted/rejected formats, whitespace normalization, warning-only severity, and exclusion of other schemes and non-matching IDs. |
 | R045 | schemeID 0210 on EndpointID, PartyIdentification/ID, or CompanyID; official checkCF accepts 11 characters castable as xs:integer or 16 characters matching its positional predicates, with no checksum | Warning | Implemented. Tests cover integer castability, position failures, differing final letters, XML whitespace/NBSP, all three contexts on Invoice and CreditNote, warning-only severity, and exclusions. |
-| R046 | schemeID 9907 on EndpointID only; Italian Codice Fiscale check | Warning | Not yet demonstrated. |
+| R046 | schemeID 9907 on EndpointID only; Italian Codice Fiscale check | Warning | Implemented. Reuses the R045 checkCF predicate; tests cover Invoice/CreditNote, EndpointID-only context, warning-only severity, XML whitespace normalization, and exclusion of other schemes and identifier paths. |
 | R047 | schemeID 0211 on the same three paths; Italian Partita IVA check | Warning | Not yet demonstrated. |
 | R048 | schemeID 9906 on EndpointID only; Italian Partita IVA check | Warning | Not yet demonstrated. |
 | R049 | schemeID 0007 on the same three paths; 10-digit Swedish organization number and check digit | Fatal | Not yet demonstrated against the common-rule contexts. Swedish national rules are not assumed to cover it. |
@@ -45,6 +45,10 @@ The implementation follows the published UBL assertion context exactly: `cbc:End
 ## R044 implementation notes
 
 The November 2026 UBL Schematron context is `cbc:EndpointID[@schemeID='0201'] | cac:PartyIdentification/cbc:ID[@schemeID='0201'] | cbc:CompanyID[@schemeID='0201']`. It applies to both Invoice and CreditNote. In particular, the `CompanyID` branch is not restricted to `PartyTaxScheme`, and the `ID` branch is restricted to `PartyIdentification`. The test is `u:checkCodiceIPA(normalize-space())`; the published helper accepts exactly six ASCII alphanumeric characters, without a checksum. The rule has Warning severity, so invalid values are reported without blocking validation. The separate `PEPPOL-EN16931-R044` price-level allowance assertion is unrelated.
+
+## R046 implementation notes
+
+R046 validates Italian Codice Fiscale values only on `cbc:EndpointID[@schemeID='9907']` for UBL Invoice and CreditNote. Its official test is `u:checkCF(normalize-space())`, so the implementation reuses the same Codice Fiscale predicate as R045 but has a separate selector and rule code. PartyIdentification/ID and CompanyID are deliberately excluded, even when they carry schemeID 9907. Findings use Warning severity and do not block validation.
 
 ## R045 implementation notes
 
@@ -73,7 +77,7 @@ The implementation follows the published UBL assertion exactly: only `cbc:Compan
 
 ## Audit findings and next work
 
-The current implementation contains explicit common-rule validators and rule codes for R040, R041, R042, R043, R044, R058, R059, and R062. The other 13 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
+The current implementation contains explicit common-rule validators and rule codes for R040, R041, R042, R043, R044, R058, R059, and R062. The other 11 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
 
 The next implementation batches should compare each remaining assertion with its official Schematron test and helper function, then add tests for:
 - positive and negative identifier values, including checksum edge cases where applicable;
