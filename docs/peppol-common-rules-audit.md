@@ -111,15 +111,7 @@ The implementation follows the published UBL assertion exactly: only `cbc:Compan
 
 The current implementation contains the common-rule validators for the active rules in this inventory, including R055, R056-1, R056-2, and R057. Historical R048 is retired and excluded. R056-2 and R057 are now implemented and verified on the current feature branch; the latest common-rule milestone has no remaining unimplemented active assertions in this planned sequence. Branch head `714c708834abd9f28b8db53110555f462dfa7cbe` passed Rust CI (424 unit, 8 CLI, and 6 public API tests; formatting, Clippy, Rustdoc, package, WASM, and Rust 1.85 checks), official KoSIT XRechnung 3.0.2 differential validation, and RustSec dependency audit. Local PowerShell verification for the recent stages remains pending. Earlier rule-specific verification evidence is retained in the inventory above. In particular, preserve each assertion's exact XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
 
-The next implementation batches should compare each remaining assertion with its official Schematron test and helper function, then add tests for:
-- positive and negative identifier values, including checksum edge cases where applicable;
-- EndpointID, PartyIdentification/ID, and CompanyID separately, only where the official context selects them;
-- Invoice and CreditNote applicability;
-- exact schemeID matching and XML whitespace normalization as specified by the XPath;
-- fatal versus warning severity in the 2026-Q4 baseline;
-- exclusion cases proving that similar-looking values outside the assertion context are not checked.
-
-No common-rule implementation is considered complete until its rule-level tests and full CI pass on the same commit.
+The planned active PEPPOL-COMMON sequence through R057 is implemented. R048 remains retired and excluded. The next project activity is the agreed consolidated local audit and validation pass; this is separate from the completed rule-by-rule GitHub implementation and CI checks. Any future common-rule addition must be compared with its official Schematron context, test expression, severity, and Invoice/CreditNote scope, with positive, negative, and exclusion regression tests. No common-rule implementation is considered complete until its rule-level tests and full CI pass on the same source commit.
 
 ## Evidence
 
