@@ -349,8 +349,9 @@ published UBL Schematron. They do not infer domestic status from VAT prefixes.
 ### German domestic Peppol rules (November 2026)
 
 For detected Peppol BIS Billing 3.0 UBL Invoice and UBL CreditNote, the
-validator implements the fatal German domestic rules DE-R-001 through
-DE-R-016 and the non-blocking warning DE-R-017. The rules activate only when both the seller and buyer
+validator implements the fatal German domestic rules DE-R-001–DE-R-011
+and DE-R-014–DE-R-016, plus the later fatal rules detailed below and the
+non-blocking warning DE-R-017. The rules activate only when both the seller and buyer
 PostalAddress/Country/IdentificationCode values normalize to `DE`, matching
 the official `$supplierCountryIsDE` and `$customerCountryIsDE` Schematron
 variables. VAT identifier prefixes do not activate this condition.
@@ -613,8 +614,10 @@ and CreditNote:
 
 ### Italian Peppol national rules (selected UBL subset)
 
-For Peppol UBL Invoice and CreditNote with a seller postal-country code of
-`IT`, the following November 2026 rules are implemented:
+For Peppol UBL Invoice and CreditNote when the published supplier-country
+variable resolves to `IT`, the following November 2026 rules are implemented.
+That variable uses the seller VAT prefix, then the tax-representative VAT
+prefix, then the seller postal country:
 
 - **IT-R-001 (fatal):** each existing seller PartyTaxScheme whose normalized
   TaxScheme/ID is not `VAT` must have a CompanyID matching the published
