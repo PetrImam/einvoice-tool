@@ -5920,7 +5920,10 @@ fn is_peppol_r052_identifier(node: Node) -> bool {
     }
 
     let path_matches = match node.tag_name().name() {
-        "EndpointID" => parent.tag_name().name() == "Party",
+        "EndpointID" => {
+            parent.tag_name().name() == "Party"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        },
         "ID" => {
             parent.tag_name().name() == "PartyIdentification"
                 && parent.tag_name().namespace() == Some(CAC_NS)
@@ -15738,17 +15741,24 @@ mod peppol_common_rule_tests {
     }
 
     #[test]
-    fn peppol_common_r052_checks_exact_ten_ascii_digits_without_checksum() {
-        for valid in ["1234567890", "0000000000"] {
-            assert_eq!(valid.len(), 10);
-            assert!(valid.bytes().all(|byte| byte.is_ascii_digit()));
-        }
-        for invalid in ["123456789", "12345678901", "123456789A", " 123456789", "123456789 "] {
-            assert!(
-                invalid.len() != 10 || !invalid.bytes().all(|byte| byte.is_ascii_digit()),
-                "R052 must reject {invalid:?}"
+    fn peppol_common_r052_rejects_wrong_length_and_non_ascii_digits() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        for invalid in ["123456789", "12345678901", "12345678A0", "１２３４５６７８９０"] {
+            xml.insert_str(
+                seller_close,
+                &format!(r#"<cbc:EndpointID schemeID="0096">{invalid}</cbc:EndpointID>"#),
             );
         }
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R052"))
+                .count(),
+            4,
+            "R052 must reject wrong lengths and non-ASCII/non-numeric values: {report:?}"
+        );
     }
 
     #[test]
