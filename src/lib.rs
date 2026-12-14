@@ -5968,6 +5968,68 @@ fn is_peppol_r052_identifier(node: Node) -> bool {
     })
 }
 
+// PEPPOL-COMMON-R053 selects scheme 0198 on the same three supplier/customer identifier paths.
+fn is_peppol_r053_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0198")
+    {
+        return false;
+    }
+
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if !parent.is_element() {
+        return false;
+    }
+
+    let path_matches = match node.tag_name().name() {
+        "EndpointID" => {
+            parent.tag_name().name() == "Party" && parent.tag_name().namespace() == Some(CAC_NS)
+        }
+        "ID" => {
+            parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+                && parent.parent().is_some_and(|party| {
+                    party.is_element()
+                        && party.tag_name().name() == "Party"
+                        && party.tag_name().namespace() == Some(CAC_NS)
+                })
+        }
+        "CompanyID" => {
+            parent.tag_name().name() == "PartyTaxScheme"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+                && parent.parent().is_some_and(|party| {
+                    party.is_element()
+                        && party.tag_name().name() == "Party"
+                        && party.tag_name().namespace() == Some(CAC_NS)
+                })
+        }
+        _ => false,
+    };
+    if !path_matches {
+        return false;
+    }
+
+    let party = if node.tag_name().name() == "EndpointID" {
+        parent
+    } else if let Some(party) = parent.parent() {
+        party
+    } else {
+        return false;
+    };
+    party.parent().is_some_and(|party_group| {
+        party_group.is_element()
+            && party_group.tag_name().namespace() == Some(CAC_NS)
+            && matches!(
+                party_group.tag_name().name(),
+                "AccountingSupplierParty" | "AccountingCustomerParty"
+            )
+    })
+}
+
+
 // PEPPOL-COMMON-R050 selects the same three UBL identifier paths for scheme 0151.
 fn is_peppol_r050_identifier(node: Node) -> bool {
     if !node.is_element()
