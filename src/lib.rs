@@ -5369,8 +5369,12 @@ fn validate_document(root: Node) -> Vec<String> {
         // PEPPOL-EN16931 R221/R222 and R211/R212 (Invoice), or
         // R152/R153 and R142/R143 (CreditNote), require exactly one
         // PartyLegalEntity and exactly one RegistrationName in that group.
-        let (seller_legal_entity_rule, seller_registration_name_rule,
-             buyer_legal_entity_rule, buyer_registration_name_rule) = if is_credit_note {
+        let (
+            seller_legal_entity_rule,
+            seller_registration_name_rule,
+            buyer_legal_entity_rule,
+            buyer_registration_name_rule,
+        ) = if is_credit_note {
             ("R152", "R153", "R142", "R143")
         } else {
             ("R221", "R222", "R211", "R212")
