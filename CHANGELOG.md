@@ -5,6 +5,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- PEPPOL-COMMON-R050: fatal Australian Business Number validation for schemeID 0151 on EndpointID, PartyIdentification/ID, and CompanyID for UBL Invoice and CreditNote. Enforces exactly 11 ASCII digits and the official OpenPeppol weighted MOD-89 checksum; all GitHub CI jobs, KoSIT differential validation, and RustSec dependency audit passed.
 - Corrected the PEPPOL-COMMON inventory: historical R048 (schemeID 9906) is retired and absent from the active 2026-Q4 Billing Schematron; it is explicitly excluded from implementation to avoid false-positive warnings.
 - PEPPOL-COMMON-R049: fatal Swedish organization-number validation for schemeID 0007 on EndpointID, PartyIdentification/ID, and CompanyID for UBL Invoice and CreditNote. Exact ten-digit ASCII format and OpenPeppol Luhn check; local tests and all GitHub CI workflows passed.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R047: warning-only Italian Partita IVA validation for scheme 0211 on EndpointID, PartyIdentification/ID, and CompanyID, matching the official checkPIVAseIT helper for UBL Invoice and CreditNote.
