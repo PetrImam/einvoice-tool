@@ -197,30 +197,95 @@ also checked for Peppol Invoice and CreditNote documents:
   separately. Other exemption reason, national, and legal requirements remain
   outside this selected implementation scope.
 
+### PEPPOL-COMMON identifier rules
+
+The following November 2026 / 2026-Q4 UBL PEPPOL-COMMON rules are implemented.
+Fatal findings are blocking errors; warning findings are advisory and appear
+only in the detailed report. The scheme identifiers below are a concise
+index; the precise XML selector for each rule is not interchangeable with
+another rule using the same scheme.
+
+| Rule | Identifier / check summary | Severity |
+| --- | --- | --- |
+| R040 | 0088 — 13-digit GLN with GS1 check digit | Fatal |
+| R041 | 0192 — 9-digit Norwegian organization number with MOD-11 | Fatal |
+| R042 | 0184 — Danish CVR format (8 digits, optionally prefixed by DK) | Fatal |
+| R043 | 0208 — Belgian enterprise number format and MOD-97 | Fatal |
+| R044 | 0201 — Italian Codice IPA, 6 ASCII alphanumeric characters | Warning |
+| R045 | 0210 — Italian Codice Fiscale, official checkCF format predicate | Warning |
+| R046 | 9907 — Italian Codice Fiscale on EndpointID only | Warning |
+| R047 | 0211 — Italian VAT code, official checkPIVAseIT predicate | Warning |
+| R048 | 9906 — historical Italian Partita IVA rule; retired, not implemented | Inactive |
+| R049 | 0007 — 10-digit Swedish organization number and check digit | Fatal |
+| R050 | 0151 — 11-digit Australian Business Number and MOD-89 | Fatal |
+| R052 | 0096 — exactly 10 ASCII digits | Fatal |
+| R053 | 0198 — DK followed by exactly 8 ASCII digits | Fatal |
+| R054 | 0106 — exactly 8 ASCII digits after XML whitespace normalization | Fatal |
+| R055 | 0190 — exactly 20 ASCII digits after XML whitespace normalization | Fatal |
+| R056-1 | 9944 — NL + 9 digits + B + 2 digits | Fatal |
+| R056-2 | VAT PartyTaxScheme CompanyID beginning NL; Dutch VAT format | Fatal |
+| R057 | 0217 — exactly 12 ASCII digits after XML whitespace normalization | Fatal |
+| R058 | Luxembourg VAT identifier beginning LU; 8-digit body and MOD-89 | Warning |
+| R059 | 0240 — Luxembourg Matricule format and MOD-11/legal-form check | Warning |
+| R062 | Belgian VAT identifier in a VAT PartyTaxScheme; format and MOD-97 | Warning |
+
+R040–R043, R049–R050, and R052–R057 are blocking. R044–R047 and
+R058–R059/R062 are non-blocking in the 2026-Q4 baseline. R048 is retired:
+it is not an active assertion and must not be reported as a validation rule.
+
+Most common identifier rules apply to both UBL Invoice and UBL CreditNote,
+but their XPath contexts vary. For example, R046 selects EndpointID only;
+R056-2 and R058/R062 select VAT PartyTaxScheme CompanyID; R059 uses the
+document-wide schemeID=0240 context. R052/R053 deliberately do not normalize
+identifier whitespace, while other rules explicitly use XML normalize-space().
+The PEPPOL-COMMON audit records each rule's exact selector, normalization,
+format predicate, severity, and regression coverage.
+
 ### Warnings
 
-The detailed API emits the following non-blocking recommendations:
+Warnings are non-blocking and are returned by `validate_detailed()` and the
+CLI/WebAssembly detailed interfaces. They do not make
+`ValidationReport::is_valid()` false and do not cause CLI exit code 1.
+The legacy `validate()` API returns blocking findings only and omits warnings.
 
-- BR-DE-26: XRechnung corrected invoice (type code 384) without a root-level
-  BillingReference.
-- BR-DEX-02: XRechnung Extension parent/sub-invoice-line amount difference
-  in the supported Extension structure.
-- DE-R-026: Peppol UBL Invoice or CreditNote, type code 384, with German
-  seller and buyer postal countries, without a preceding invoice reference
-  (BG-3).
-- DE-R-017: Peppol UBL Invoice or CreditNote with both seller and buyer German postal countries, when BT-3 is outside 326, 380, 384, 389, 381, 875, 876, or 877.
-- SK-R-001: Peppol UBL Invoice only, type code 384, when the seller and buyer
-  country variables both resolve to SK using VAT-prefix-first fallback
-  semantics, without a root-level BillingReference (BG-3).
+Implemented warning-only rules include:
 
-The Peppol country rules are warnings in the November 2026 release and are
-not blocking validation errors. DE-R-026 uses both parties' postal-address
-countries and requires a BillingReference/InvoiceDocumentReference pair.
-SK-R-001 applies only to Invoice and uses seller VAT prefix, then tax
-representative VAT prefix, then seller postal country; buyer VAT prefix, then
-buyer postal country. Its test requires a root-level BillingReference. Warnings do not make a report invalid and do not
-cause the CLI to return exit code 1. Other recommendation-level and warning
-rules are not yet implemented.
+- **PEPPOL-COMMON:** R044 (Italian Codice IPA, scheme 0201), R045 (Italian
+  Codice Fiscale, scheme 0210), R046 (Italian Codice Fiscale, scheme 9907 on
+  EndpointID only), R047 (Italian VAT code, scheme 0211), R058 (Luxembourg
+  VAT identifier), R059 (Luxembourg Matricule, scheme 0240), and R062
+  (Belgian VAT identifier). Their exact identifier paths and PartyTaxScheme
+  conditions differ; see the common-rule audit. R048 is retired and emits no
+  finding.
+- **XRechnung:** BR-DE-26 for corrected Invoice type code 384 without a
+  root-level BillingReference; BR-DEX-02 for a mismatch between an Extension
+  parent line amount and the sum of its direct SubInvoiceLine children.
+  These warnings are Invoice-only and profile-specific.
+- **Germany:** DE-R-017 (document type code recommendation), DE-R-019 and
+  DE-R-020 (IBAN recommendations for payment means 58 and 59), DE-R-027
+  (seller telephone format), DE-R-028 (seller email format), and DE-R-026
+  (preceding invoice reference for domestic corrected documents). These
+  checks use their published German Peppol UBL contexts; DE-R-026 applies
+  to Invoice and CreditNote with both postal countries DE.
+- **Greece:** GR-S-008-1 recommends exactly one invoice URL reference for a
+  Greek seller whose postal country is GR; GR-S-011 recommends exactly one
+  valid seller VAT CompanyID under a VAT TaxScheme.
+- **Iceland:** IS-R-001 recommends document type code 380 or 381 for an
+  Icelandic seller.
+- **Norway:** NO-R-002 recommends the supplier PartyTaxScheme entry
+  `TaxScheme/ID=TAX` and `CompanyID=Foretaksregisteret`.
+- **Slovakia:** SK-R-001 recommends a preceding invoice reference for a
+  domestic corrected Invoice (type code 384); SK-R-002 through SK-R-007
+  recommend seller and buyer street, city, and postal-zone elements for
+  domestic Invoice and CreditNote.
+- **Sweden:** SE-R-007 and SE-R-008 recommend numeric Plusgiro/Bankgiro
+  account identifiers; SE-R-009 and SE-R-010 recommend the corresponding
+  account identifier lengths.
+
+The published November 2026 UBL Schematron assertions SE-R-011 and SE-R-012
+are `false()`; they are intentionally inactive and do not emit warnings.
+Warning rules are recommendations, not evidence that every national
+requirement has been implemented.
 
 ## XML safety and resource limits
 
@@ -248,15 +313,7 @@ conformance. In particular, a fixture named as a negative mutation can still
 be ACCEPTABLE when the official XRechnung scenario applies a non-blocking
 severity override to the relevant rule.
 
-## Not currently implemented
-
-- Full EN 16931, XRechnung, or Peppol BIS Billing rule coverage.
-- Complete validation of all external code lists and VAT exemption reasons.
-- All national CIUS rules and national VAT deviations.
-- Factur-X / ZUGFeRD CII syntax.
-- KSeF FA(3).
-- A certification or conformance guarantee.
-
+## Additional implemented national and Peppol rules
 
 ### Peppol party postal-address checks
 
@@ -553,3 +610,57 @@ and CreditNote:
   XML Schema date in the 10-character `YYYY-MM-DD` form.
 - **IS-R-009:** an EINDAGI reference requires root DueDate.
 - **IS-R-010:** EINDAGI date must be the same as or later than DueDate.
+
+### Italian Peppol national rules (selected UBL subset)
+
+For Peppol UBL Invoice and CreditNote with a seller postal-country code of
+`IT`, the following November 2026 rules are implemented:
+
+- **IT-R-001 (fatal):** each existing seller PartyTaxScheme whose normalized
+  TaxScheme/ID is not `VAT` must have a CompanyID matching the published
+  normalized 11–16 character uppercase ASCII alphanumeric expression.
+  VAT PartyTaxScheme groups are excluded from this assertion.
+- **IT-R-002 / IT-R-003 / IT-R-004 (fatal):** the seller PostalAddress must
+  contain StreetName, CityName, and PostalZone elements respectively.
+  These are element-presence checks; an empty element satisfies the
+  corresponding published assertion.
+
+These are selected Italian rules, not complete Italian CIUS or tax-law
+validation.
+
+### Swedish Peppol national rules (selected UBL subset)
+
+For Peppol UBL Invoice and CreditNote, the following Swedish rules are
+implemented in the November 2026 baseline:
+
+- **SE-R-001 / SE-R-002 (fatal):** for a seller whose postal country is
+  `SE`, VAT PartyTaxScheme CompanyID values are checked for the `SE`
+  prefix, normalized length, and numeric national portion.
+- **SE-R-003 / SE-R-004 / SE-R-013 (fatal):** for an existing seller
+  PartyLegalEntity/CompanyID in Swedish seller context, separate assertions
+  check numeric content, normalized length of 10, and the official Swedish
+  organization-number Luhn check digit.
+- **SE-R-005 (fatal):** when a Swedish seller has a legal CompanyID, each
+  non-VAT PartyTaxScheme CompanyID must normalize case-insensitively to
+  `GODKÄND FÖR F-SKATT`.
+- **SE-R-006 (fatal):** applies to domestic Swedish transactions when seller
+  and buyer postal countries are `SE` and the seller VAT identifier starts
+  with `SE`. UBL VAT category S rates must be 6, 12, or 25.
+- **SE-R-007 / SE-R-008 (warning):** recommend numeric account identifiers
+  for PaymentMeansCode 30 with Plusgiro / Bankgiro branch identifiers.
+- **SE-R-009 / SE-R-010 (warning):** recommend the published account
+  identifier lengths for the corresponding Bankgiro / Plusgiro contexts.
+- **SE-R-011 / SE-R-012:** intentionally inactive; the official UBL
+  Schematron assertions are `false()` and produce no findings.
+
+The country and document contexts above are rule-specific. This selected
+subset is not complete Swedish CIUS conformance.
+
+## Not currently implemented
+
+- Full EN 16931, XRechnung, or Peppol BIS Billing rule coverage.
+- Complete validation of all external code lists and VAT exemption reasons.
+- All national CIUS rules and national VAT deviations.
+- Factur-X / ZUGFeRD CII syntax.
+- KSeF FA(3).
+- A certification or conformance guarantee.
