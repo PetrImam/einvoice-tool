@@ -3934,7 +3934,18 @@ fn validate_xrechnung_mandatory_fields(
 /// detailed report. Malformed XML is returned as `Err`.
 pub fn validate(text: &str) -> Result<Vec<String>, String> {
     let document = parse_document(text)?;
-    Ok(validate_document(document.root_element()))
+    let root = document.root_element();
+    let mut errors = validate_document(root);
+
+    // Keep the compatibility API aligned with the detailed API for all
+    // blocking PEPPOL-COMMON findings. Warnings remain detailed-only.
+    errors.extend(
+        collect_peppol_common_errors(root)
+            .into_iter()
+            .map(|issue| issue.message),
+    );
+
+    Ok(errors)
 }
 
 fn is_skonto_integer(value: &str) -> bool {
