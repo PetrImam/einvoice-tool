@@ -18,7 +18,7 @@ an explicit result and the release scope is approved.
 - [ ] Run stable and MSRV CI, Clippy, rustdoc, package verification, WASM
       compilation, KoSIT differential validation, and RustSec audit on the
       exact release commit.
-- [ ] Verify the packaged crate contains only intended files and licenses.
+- [ ] Verify the packaged crate contains only intended files and licenses on the exact release commit.
 - [ ] Review README, usage guide, validation scope, and CHANGELOG for
       consistency with the shipped implementation.
 - [ ] Decide whether to publish a library crate, CLI binaries, browser demo,
@@ -29,14 +29,22 @@ an explicit result and the release scope is approved.
 - [ ] Record known limitations and the absence of full EN 16931/XRechnung/
       Peppol certification unless independently established.
 
+## Completed release controls
+
+- All third-party GitHub Actions in the CI, KoSIT, security-audit, and Pages
+  workflows are pinned to verified immutable commit SHAs. Weekly Dependabot
+  updates are enabled; every proposed pin update must be reviewed and CI rerun
+  before merging.
+- The current development-branch CI verifies the Cargo archive file and
+  license boundary, tests the unpacked crate, and compiles a downstream
+  consumer against the packaged public API. Repeat these checks on the exact
+  release commit before treating the release gate as complete.
+
 ## Current release blockers
 
 - The validator intentionally implements only a selected subset of the
   standards; broad rule coverage and complete external code-list validation
   remain incomplete.
-- All GitHub Actions workflow references, including Pages deployment, are
-  pinned to immutable commit SHAs. Dependabot is configured to propose updates;
-  every proposed pin update must be reviewed and CI rerun before merging.
 - There has not been a formal independent security audit or certification.
 - A release artifact and distribution strategy has not yet been selected.
 
