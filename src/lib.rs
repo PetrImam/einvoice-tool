@@ -5860,6 +5860,14 @@ fn is_peppol_r045_identifier(node: Node) -> bool {
     }
 }
 
+// PEPPOL-COMMON-R046 selects only cbc:EndpointID with schemeID 9907.
+fn is_peppol_r046_endpoint(node: Node) -> bool {
+    node.is_element()
+        && node.tag_name().namespace() == Some(CBC_NS)
+        && node.tag_name().name() == "EndpointID"
+        && node.attribute("schemeID") == Some("9907")
+}
+
 // OpenPeppol u:checkCodiceIPA accepts exactly six ASCII letters or digits.
 fn is_valid_codice_ipa(value: &str) -> bool {
     value.len() == 6 && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
@@ -6146,6 +6154,24 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                 code: Some("PEPPOL-COMMON-R045".to_string()),
                 message: format!(
                     "PEPPOL-COMMON-R045: Codice Fiscale {value:?} не соответствует формату u:checkCF"
+                ),
+            });
+        }
+    }
+
+    // PEPPOL-COMMON-R046: Codice Fiscale format warning for scheme 9907.
+    // Unlike R045, the official context selects EndpointID only.
+    for endpoint in root
+        .descendants()
+        .filter(|node| is_peppol_r046_endpoint(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(endpoint));
+        if !is_valid_codice_fiscale(&value) {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("PEPPOL-COMMON-R046".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R046: Codice Fiscale {value:?} не соответствует формату u:checkCF"
                 ),
             });
         }
@@ -15087,6 +15113,77 @@ mod peppol_common_rule_tests {
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R045")),
             "The official context selects CompanyID without a PartyTaxScheme restriction"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r046_checks_endpoint_id_only_on_invoice_and_credit_note_as_warning() {
+        for (document_type, mut xml) in [
+            ("Invoice", peppol_invoice()),
+            ("CreditNote", peppol_credit_note()),
+        ] {
+            let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+            xml.insert_str(
+                seller_close,
+                r#"<cbc:EndpointID schemeID="9907">1234567890A</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="9907">bad</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID="9907">bad</cbc:CompanyID></cac:PartyLegalEntity>"#,
+            );
+
+            let report = validate_detailed(&xml).unwrap();
+            assert_eq!(
+                report
+                    .warnings()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R046"))
+                    .count(),
+                1,
+                "{document_type} must warn only for EndpointID: {report:?}"
+            );
+            assert!(
+                !report
+                    .errors()
+                    .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R046")),
+                "R046 must remain warning-only for {document_type}: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r046_reuses_check_cf_and_normalizes_xml_whitespace() {
+        for value in ["12345678901", "RSSMRA85T10A562S"] {
+            assert!(is_valid_codice_fiscale(value));
+        }
+
+        let mut valid_xml = peppol_invoice();
+        let seller_close = valid_xml.find("</cac:Party>").expect("seller Party exists");
+        valid_xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="9907"> 	12345678901
+ </cbc:EndpointID>"#,
+        );
+        let valid_report = validate_detailed(&valid_xml).unwrap();
+        assert!(
+            !valid_report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R046")),
+            "R046 must use normalize-space() before checkCF: {valid_report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r046_ignores_other_schemes_and_non_endpoint_contexts() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="0210">bad</cbc:EndpointID><cbc:EndpointID schemeID="9906">bad</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="9907">bad</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID="9907">bad</cbc:CompanyID></cac:PartyLegalEntity>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R046")),
+            "R046 must select only EndpointID with schemeID 9907: {report:?}"
         );
     }
 
