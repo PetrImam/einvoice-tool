@@ -16551,12 +16551,18 @@ mod peppol_common_rule_tests {
 
             let report = validate_detailed(&xml).unwrap();
             assert_eq!(
-                report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")).count(),
+                report
+                    .errors()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2"))
+                    .count(),
                 2,
                 "{document_type}: seller and customer VAT CompanyID values starting with NL must be checked: {report:?}"
             );
             assert_eq!(
-                report.warnings().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")).count(),
+                report
+                    .warnings()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2"))
+                    .count(),
                 0,
                 "R056-2 is fatal: {report:?}"
             );
@@ -16573,7 +16579,10 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert!(
-            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")),
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")),
             "R056-2 accepts any value in the exact format and applies XML normalize-space() to CompanyID and TaxScheme/ID: {report:?}"
         );
     }
@@ -16588,7 +16597,10 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert_eq!(
-            report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")).count(),
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2"))
+                .count(),
             1,
             "only the malformed NL-prefixed CompanyID in a VAT PartyTaxScheme is selected: {report:?}"
         );
