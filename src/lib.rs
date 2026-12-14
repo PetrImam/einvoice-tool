@@ -9573,10 +9573,8 @@ mod tests {
         };
 
         // Seller PartyIdentification is repeatable (0..n).
-        let seller_two = add_seller_identification(
-            add_seller_identification(invoice.clone(), "0088"),
-            "SEPA",
-        );
+        let seller_two =
+            add_seller_identification(add_seller_identification(invoice.clone(), "0088"), "SEPA");
         let errors = validate(&seller_two).unwrap();
         assert!(
             !errors.iter().any(|error| {
@@ -9588,10 +9586,8 @@ mod tests {
         );
 
         // Buyer PartyIdentification is limited to zero or one group.
-        let buyer_two = add_buyer_identification(
-            add_buyer_identification(invoice.clone(), "0088"),
-            "9906",
-        );
+        let buyer_two =
+            add_buyer_identification(add_buyer_identification(invoice.clone(), "0088"), "9906");
         let errors = validate(&buyer_two).unwrap();
         assert!(
             errors.iter().any(|error| {
