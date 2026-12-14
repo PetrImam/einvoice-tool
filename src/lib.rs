@@ -5841,9 +5841,63 @@ fn is_peppol_r044_identifier(node: Node) -> bool {
     }
 }
 
+fn is_peppol_r045_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0210")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
 // OpenPeppol u:checkCodiceIPA accepts exactly six ASCII letters or digits.
 fn is_valid_codice_ipa(value: &str) -> bool {
     value.len() == 6 && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+// PEPPOL-COMMON-R045 mirrors the official XPath u:checkCF and u:checkCF16
+// functions. The upstream 16-character predicate does not check a checksum.
+fn is_valid_codice_fiscale(value: &str) -> bool {
+    match value.chars().count() {
+        11 => is_xpath_integer_castable(value),
+        16 => is_valid_codice_fiscale_16(value),
+        _ => false,
+    }
+}
+
+fn is_valid_codice_fiscale_16(value: &str) -> bool {
+    let chars: Vec<char> = value.chars().collect();
+    chars.len() == 16
+        && chars[..6].iter().all(|character| character.is_ascii_alphabetic())
+        && is_xpath_integer_castable(&chars[6..8].iter().collect::<String>())
+        && chars[8].is_ascii_alphabetic()
+        && is_xpath_integer_castable(&chars[9..11].iter().collect::<String>())
+        // The upstream chars 12-14 check is castable as xs:string; since the
+        // substring is already a string, that predicate imposes no restriction.
+        && is_xpath_integer_castable(&chars[14..15].iter().collect::<String>())
+        && chars[15].is_ascii_alphabetic()
+}
+
+// XPath castable as xs:integer uses XML Schema whitespace collapse and an
+// optional sign followed by one or more ASCII decimal digits.
+fn is_xpath_integer_castable(value: &str) -> bool {
+    let collapsed = normalize_xml_space(value);
+    let digits = collapsed
+        .strip_prefix('+')
+        .or_else(|| collapsed.strip_prefix('-'))
+        .unwrap_or(&collapsed);
+
+    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 // PEPPOL-COMMON-R040: GS1 Global Location Number (GLN), scheme 0088.
@@ -6074,6 +6128,24 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                 code: Some("PEPPOL-COMMON-R044".to_string()),
                 message: format!(
                     "PEPPOL-COMMON-R044: IPA Code {value:?} должен содержать ровно 6 ASCII букв или цифр"
+                ),
+            });
+        }
+    }
+
+    // PEPPOL-COMMON-R045: Codice Fiscale format warning for scheme 0210.
+    // Normalize the value exactly as the official normalize-space() call does.
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r045_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        if !is_valid_codice_fiscale(&value) {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("PEPPOL-COMMON-R045".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R045: Codice Fiscale {value:?} не соответствует формату u:checkCF"
                 ),
             });
         }
@@ -14864,6 +14936,157 @@ mod peppol_common_rule_tests {
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R044")),
             "The Schematron context selects CompanyID without a PartyTaxScheme restriction"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r045_reproduces_official_check_cf_formats() {
+        for value in [
+            "12345678901",
+            "+1234567890",
+            "-1234567890",
+            "RSSMRA85T10A562S",
+            "RSSMRA85T10A562A",
+            "rssmra85t10a562s",
+            "ABCDEF+1A23XYZ4Q",
+            "ABCDEF 1A23XYZ4Q",
+            "RSSMRA85T10!@#2S",
+        ] {
+            assert!(
+                is_valid_codice_fiscale(value),
+                "official checkCF should accept {value:?}"
+            );
+        }
+
+        for value in [
+            "1234567890",
+            "1234567890A",
+            "１２３４５６７８９０１",
+            "RSSMRA85T10A562",
+            "RSSMRA85T10A562Sx",
+            "123MRA85T10A562S",
+            "RSSMRA8AT10A562S",
+            "RSSMRA85110A562S",
+            "RSSMRA85T1AA562S",
+            "RSSMRA85T10A56AS",
+            "RSSMRA85T10A5621",
+        ] {
+            assert!(
+                !is_valid_codice_fiscale(value),
+                "official checkCF should reject {value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r045_uses_xml_normalize_space_and_preserves_nbsp() {
+        let xml_whitespace = normalize_xml_space(" \t12345678901\r\n ");
+        assert_eq!(xml_whitespace, "12345678901");
+        assert!(is_valid_codice_fiscale(&xml_whitespace));
+
+        let nbsp_value = "\u{00A0}12345678901\u{00A0}";
+        let normalized_nbsp = normalize_xml_space(nbsp_value);
+        assert_eq!(normalized_nbsp, nbsp_value);
+        assert!(!is_valid_codice_fiscale(&normalized_nbsp));
+
+        // NBSP is not XML whitespace. It remains at position 12, where the
+        // upstream castable-as-xs:string predicate accepts any string value.
+        let nbsp_in_unconstrained_positions = "RSSMRA85T10\u{00A0}!#2S";
+        assert!(is_valid_codice_fiscale(nbsp_in_unconstrained_positions));
+
+        let mut valid_xml = peppol_invoice();
+        let seller_close = valid_xml.find("</cac:Party>").expect("seller Party exists");
+        valid_xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0210\"> \t12345678901\r\n </cbc:EndpointID>",
+        );
+        let valid_report = validate_detailed(&valid_xml).unwrap();
+        assert!(
+            !valid_report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R045")),
+            "normalize-space XML whitespace should be accepted: {valid_report:?}"
+        );
+
+        let mut invalid_xml = peppol_invoice();
+        let seller_close = invalid_xml
+            .find("</cac:Party>")
+            .expect("seller Party exists");
+        invalid_xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0210\">\u{00A0}12345678901\u{00A0}</cbc:EndpointID>",
+        );
+        let nbsp_report = validate_detailed(&invalid_xml).unwrap();
+        assert!(
+            nbsp_report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R045")),
+            "NBSP must not be stripped by normalize-space(): {nbsp_report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r045_checks_three_contexts_on_invoice_and_credit_note_as_warning() {
+        for (document_type, mut xml) in [
+            ("Invoice", peppol_invoice()),
+            ("CreditNote", peppol_credit_note()),
+        ] {
+            let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+            xml.insert_str(
+                seller_close,
+                "<cbc:EndpointID schemeID=\"0210\">1234567890A</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0210\">RSSMRA85T10A5621</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0210\">bad</cbc:CompanyID></cac:PartyLegalEntity>",
+            );
+
+            let report = validate_detailed(&xml).unwrap();
+            assert_eq!(
+                report
+                    .warnings()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R045"))
+                    .count(),
+                3,
+                "{document_type} must warn for EndpointID, PartyIdentification/ID, and CompanyID: {report:?}"
+            );
+            assert!(
+                !report
+                    .errors()
+                    .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R045")),
+                "R045 must remain warning-only for {document_type}: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r045_ignores_other_schemes_and_unmatched_ids() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0201\">bad!</cbc:EndpointID><cbc:ID schemeID=\"0210\">bad</cbc:ID><cac:PartyIdentification><cbc:ID schemeID=\"0201\">bad</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0201\">bad</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R045")),
+            "R045 must ignore other schemes and ID outside PartyIdentification: {report:?}"
+        );
+
+        let mut selected_company_id = xml;
+        let seller_close = selected_company_id
+            .find("</cac:Party>")
+            .expect("seller Party exists");
+        selected_company_id.insert_str(
+            seller_close,
+            "<cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0210\">bad</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let selected_report = validate_detailed(&selected_company_id).unwrap();
+        assert!(
+            selected_report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R045")),
+            "The official context selects CompanyID without a PartyTaxScheme restriction"
         );
     }
 

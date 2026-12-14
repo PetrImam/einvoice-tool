@@ -17,7 +17,7 @@ A rule is marked implemented only when the project has been checked for the publ
 | R042 | schemeID 0184 on the same three paths; Danish CVR format (DK + 8 digits or 8 digits) | Fatal | Implemented. Tests cover both exact accepted formats, invalid length/characters/case/whitespace, all three contexts, Invoice/CreditNote, fatal severity, and exclusion of other schemes/contexts. |
 | R043 | schemeID 0208 on the same three paths; 10 ASCII digits, starts 0 or 1, Belgian MOD-97 | Fatal | Implemented. Reuses the Belgian MOD-97 checksum with R062; tests cover both allowed first digits, checksum/format failures, all three contexts, Invoice/CreditNote, fatal severity, XML whitespace normalization, and exclusions. |
 | R044 | schemeID 0201 on `cbc:EndpointID`, `cac:PartyIdentification/cbc:ID`, or `cbc:CompanyID`; exactly 6 ASCII letters or digits after XML `normalize-space()` | Warning | Implemented. Tests cover all three official contexts on Invoice and CreditNote, accepted/rejected formats, whitespace normalization, warning-only severity, and exclusion of other schemes and non-matching IDs. |
-| R045 | schemeID 0210 on the same three paths; Italian Codice Fiscale check | Warning | Not yet demonstrated. |
+| R045 | schemeID 0210 on EndpointID, PartyIdentification/ID, or CompanyID; official checkCF accepts 11 characters castable as xs:integer or 16 characters matching its positional predicates, with no checksum | Warning | Implemented. Tests cover integer castability, position failures, differing final letters, XML whitespace/NBSP, all three contexts on Invoice and CreditNote, warning-only severity, and exclusions. |
 | R046 | schemeID 9907 on EndpointID only; Italian Codice Fiscale check | Warning | Not yet demonstrated. |
 | R047 | schemeID 0211 on the same three paths; Italian Partita IVA check | Warning | Not yet demonstrated. |
 | R048 | schemeID 9906 on EndpointID only; Italian Partita IVA check | Warning | Not yet demonstrated. |
@@ -45,6 +45,12 @@ The implementation follows the published UBL assertion context exactly: `cbc:End
 ## R044 implementation notes
 
 The November 2026 UBL Schematron context is `cbc:EndpointID[@schemeID='0201'] | cac:PartyIdentification/cbc:ID[@schemeID='0201'] | cbc:CompanyID[@schemeID='0201']`. It applies to both Invoice and CreditNote. In particular, the `CompanyID` branch is not restricted to `PartyTaxScheme`, and the `ID` branch is restricted to `PartyIdentification`. The test is `u:checkCodiceIPA(normalize-space())`; the published helper accepts exactly six ASCII alphanumeric characters, without a checksum. The rule has Warning severity, so invalid values are reported without blocking validation. The separate `PEPPOL-EN16931-R044` price-level allowance assertion is unrelated.
+
+## R045 implementation notes
+
+R045 validates Italian Codice Fiscale values using schemeID 0210. Its context includes EndpointID, PartyIdentification/ID, and CompanyID on both UBL Invoice and CreditNote. The official checkCF accepts values of length 11 when they are castable as xs:integer, or length 16 when they satisfy checkCF16: positions 1–6 are ASCII letters, 7–8 are castable as xs:integer, position 9 is an ASCII letter, 10–11 are castable as xs:integer, positions 12–14 use the upstream castable-as-xs:string predicate (which imposes no character restriction), position 15 is castable as xs:integer, and position 16 is an ASCII letter. Integer castability follows XML Schema lexical rules, including optional signs and whitespace collapse. The rule does not validate a checksum; different final Latin letters pass when the other predicates pass.
+
+R045 is the Codice Fiscale rule for schemeID 0210. It is separate from R044 (Codice IPA, schemeID 0201) and R046 (Codice Fiscale for EndpointID only, schemeID 9907). R045 findings are Warning severity and do not block validation.
 
 ## R042 implementation notes
 
