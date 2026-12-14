@@ -10189,7 +10189,9 @@ mod tests {
                 for element in ["Name", "Telephone", "ElectronicMail"] {
                     let duplicate_child = insert_contact(
                         &base_xml,
-                        &format!("<cac:Contact><cbc:{element}>one</cbc:{element}><cbc:{element}>two</cbc:{element}></cac:Contact>"),
+                        &format!(
+                            "<cac:Contact><cbc:{element}>one</cbc:{element}><cbc:{element}>two</cbc:{element}></cac:Contact>"
+                        ),
                     );
                     let errors = validate(&duplicate_child).unwrap();
                     assert!(
@@ -10211,12 +10213,31 @@ mod tests {
                 );
                 let errors = validate(&extension_children).unwrap();
                 assert!(
+                    !errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:Contact"))
+                    }),
+                    "{document_kind} {party_label} foreign/nested Contact children must not create cardinality errors: {errors:?}"
+                );
+
+                // Only direct CBC children count toward the 0..1 limit.
+                let direct_and_nested = insert_contact(
+                    &base_xml,
+                    "<cac:Contact><cbc:Name>one</cbc:Name><ext:Wrapper xmlns:ext=\"urn:example:extension\"><cbc:Name>Nested</cbc:Name></ext:Wrapper></cac:Contact>",
+                );
+                let direct_and_nested = insert_contact(
+                    &direct_and_nested,
+                    "<cac:Contact><cbc:Name>two</cbc:Name></cac:Contact>",
+                );
+                let errors = validate(&direct_and_nested).unwrap();
+                assert!(
                     errors.iter().any(|error| {
                         error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                            && error.contains(&format!("{party_label}/cac:Contact #1"))
-                            && error.contains("cbc:Name")
+                            && error.contains(&format!("{party_label}/cac:Contact"))
+                            && error.contains("не более одной группы")
+                            && error.contains("найдено 2")
                     }),
-                    "{document_kind} {party_label} foreign/nested Contact children must not count: {errors:?}"
+                    "{document_kind} {party_label} duplicate direct Contact groups must be rejected regardless of nested children: {errors:?}"
                 );
             }
         }
