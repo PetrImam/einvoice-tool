@@ -19360,4 +19360,113 @@ mod peppol_common_rule_tests {
         );
         assert!(!has_r058_warning(&xml), "non-VAT TaxScheme is outside R058");
     }
+    #[test]
+    fn peppol_party_postal_address_and_country_cardinality_is_checked() {
+        let valid = r#"<cac:Party xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PostalAddress><cbc:StreetName>Main Street</cbc:StreetName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:Party>"#;
+        let validate_party = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_party_postal_address_cardinality(
+                document.root_element(),
+                "Seller",
+                "R225",
+                "R227",
+                "R228",
+                &mut errors,
+            );
+            errors
+        };
+
+        assert!(
+            validate_party(valid).is_empty(),
+            "one PostalAddress, Country, and IdentificationCode must pass"
+        );
+
+        let missing_address = r#"<cac:Party xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"/>"#;
+        assert!(
+            validate_party(missing_address)
+                .iter()
+                .any(|error| error.contains("R225") && error.contains("found 0")),
+            "missing PostalAddress must be rejected"
+        );
+
+        let duplicate_address = valid.replace(
+            "</cac:Party>",
+            "<cac:PostalAddress><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:Party>",
+        );
+        assert!(
+            validate_party(&duplicate_address)
+                .iter()
+                .any(|error| error.contains("R225") && error.contains("found 2")),
+            "duplicate PostalAddress must be rejected"
+        );
+
+        let missing_country = valid.replace(
+            "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>",
+            "",
+        );
+        assert!(
+            validate_party(&missing_country)
+                .iter()
+                .any(|error| error.contains("R227") && error.contains("found 0")),
+            "missing Country must be rejected"
+        );
+
+        let duplicate_country = valid.replace(
+            "</cac:PostalAddress>",
+            "<cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+        );
+        assert!(
+            validate_party(&duplicate_country)
+                .iter()
+                .any(|error| error.contains("R227") && error.contains("found 2")),
+            "duplicate Country must be rejected"
+        );
+
+        let missing_country_code = valid.replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "",
+        );
+        assert!(
+            validate_party(&missing_country_code)
+                .iter()
+                .any(|error| error.contains("R228") && error.contains("found 0")),
+            "missing IdentificationCode must be rejected"
+        );
+
+        let duplicate_country_code = valid.replace(
+            "</cac:Country>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
+        );
+        assert!(
+            validate_party(&duplicate_country_code)
+                .iter()
+                .any(|error| error.contains("R228") && error.contains("found 2")),
+            "duplicate IdentificationCode must be rejected"
+        );
+
+        let duplicate_optional_field = valid.replace(
+            "</cac:PostalAddress>",
+            "<cbc:StreetName>Second Street</cbc:StreetName></cac:PostalAddress>",
+        );
+        assert!(
+            validate_party(&duplicate_optional_field)
+                .iter()
+                .any(|error| error.contains("PostalAddress") && error.contains("cbc:StreetName")),
+            "duplicate optional address fields must be rejected"
+        );
+
+        let invalid_address_line = valid.replace(
+            "</cac:PostalAddress>",
+            "<cac:AddressLine><cbc:Other>not a Line</cbc:Other></cac:AddressLine></cac:PostalAddress>",
+        );
+        assert!(
+            validate_party(&invalid_address_line)
+                .iter()
+                .any(|error| error.contains("AddressLine") && error.contains("cbc:Line")),
+            "AddressLine without one direct CBC Line must be rejected"
+        );
+    }
+
+
 }
