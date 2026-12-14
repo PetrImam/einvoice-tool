@@ -13091,7 +13091,7 @@ mod peppol_danish_rules_tests {
             .map(|offset| group_start + offset + "</cac:PartyLegalEntity>".len())
             .expect("first PartyLegalEntity must remain");
         let scheme_attribute = scheme
-            .map(|value| format!(" schemeID=\\"{value}\\""))
+            .map(|value| format!(" schemeID=\"{value}\""))
             .unwrap_or_default();
         let second = format!(
             "<cac:PartyLegalEntity><cbc:CompanyID{scheme_attribute}>12345678</cbc:CompanyID></cac:PartyLegalEntity>"
