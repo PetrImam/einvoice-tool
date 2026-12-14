@@ -5963,7 +5963,7 @@ fn is_peppol_r052_identifier(node: Node) -> bool {
 }
 
 // PEPPOL-COMMON-R054 selects scheme 0106 on the three published supplier/customer identifier paths.
-fn is_peppol_r052_identifier(node: Node) -> bool {
+fn is_peppol_r054_identifier(node: Node) -> bool {
     if !node.is_element()
         || node.tag_name().namespace() != Some(CBC_NS)
         || node.attribute("schemeID") != Some("0106")
