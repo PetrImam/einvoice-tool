@@ -9775,6 +9775,72 @@ mod tests {
     }
 
     #[test]
+    fn peppol_party_tax_scheme_roles_are_validated_for_seller_and_buyer() {
+        let invoice =
+            peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE");
+        let extra_vat = "<cac:PartyTaxScheme><cbc:CompanyID>FR123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
+        let extra_tax = "<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
+
+        // A single Seller tax registration identifier is permitted without a VAT group.
+        let seller_tax_only = invoice.replacen("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>TAX</cbc:ID>", 1);
+        let errors = validate(&seller_tax_only).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "a single non-VAT Seller tax registration group is permitted: {errors:?}"
+        );
+
+        // If both Seller groups are present, one must be VAT and one non-VAT.
+        let seller_vat_and_tax = invoice.replacen(
+            "</cac:PartyTaxScheme>",
+            &format!("</cac:PartyTaxScheme>{extra_tax}"),
+            1,
+        );
+        let errors = validate(&seller_vat_and_tax).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "Seller may provide one VAT and one tax registration group: {errors:?}"
+        );
+
+        let seller_two_vat = invoice.replacen(
+            "</cac:PartyTaxScheme>",
+            &format!("</cac:PartyTaxScheme>{extra_vat}"),
+            1,
+        );
+        let errors = validate(&seller_two_vat).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "two Seller VAT groups must be rejected: {errors:?}"
+        );
+
+        let seller_two_tax = invoice
+            .replacen("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>TAX</cbc:ID>", 1)
+            .replacen(
+                "</cac:PartyTaxScheme>",
+                &format!("</cac:PartyTaxScheme>{extra_tax}"),
+                1,
+            );
+        let errors = validate(&seller_two_tax).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "two Seller tax registration groups must be rejected: {errors:?}"
+        );
+
+        // Buyer PartyTaxScheme is specifically the VAT identifier group.
+        let (before_buyer, buyer_xml) = invoice
+            .split_once("<cac:AccountingCustomerParty>")
+            .expect("buyer wrapper must exist");
+        let buyer_wrong_scheme = format!(
+            "{before_buyer}<cac:AccountingCustomerParty>{}",
+            buyer_xml.replacen("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>TAX</cbc:ID>", 1)
+        );
+        let errors = validate(&buyer_wrong_scheme).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "Buyer non-VAT tax scheme must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
     fn peppol_party_tax_scheme_group_cardinality_respects_seller_and_buyer_limits() {
         let extra_tax_scheme = "<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
         let invoice =
