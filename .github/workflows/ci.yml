@@ -18,6 +18,11 @@ jobs:
       - run: cargo clippy --all-targets --locked
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
       - run: cargo package --locked
+      - name: Test unpacked published package
+        run: |
+          mkdir -p target/package-unpacked
+          tar -xzf target/package/einvoice-tool-0.1.0.crate -C target/package-unpacked
+          cargo test --manifest-path target/package-unpacked/einvoice-tool-0.1.0/Cargo.toml
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo check --lib --target wasm32-unknown-unknown --locked
 
