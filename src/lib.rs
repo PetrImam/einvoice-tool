@@ -9911,8 +9911,9 @@ mod tests {
 
         for (description, xml, rule) in cases {
             let errors = validate(&xml).unwrap();
+            let expected = format!("PEPPOL-EN16931-{rule}");
             assert!(
-                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                errors.iter().any(|error| error.contains(expected.as_str())),
                 "{description} must trigger {rule}: {errors:?}"
             );
         }
