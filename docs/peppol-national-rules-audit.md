@@ -17,7 +17,7 @@ Primary references:
 
 ## Current implementation found in `src/lib.rs`
 
-Initial source-audit revision: `ba9893a7b28fb54bd1c6d32b82f280a0e2423ae2`. Last reconciled against source revision `d62eccb48e3ba849fa9de7130363b4661781c3ab`; the status table below is maintained as later implementation stages are completed:
+The table summarizes the selected national-rule families present in the implementation at the audit baseline. Detailed country sections below preserve each rule's published scope and severity.
 
 | Rule | Current status | Scope / notes |
 |---|---|---|
@@ -69,7 +69,8 @@ Primary rule references:
 | DE-R-022 | Fatal | Implemented for German domestic Peppol UBL Invoice/CreditNote: duplicate filenames on embedded supporting documents are rejected case-insensitively. Specification discrepancy: the prose says case-insensitive, but the published 2026-Q4 Schematron XPath uses plain string equality without case folding (and therefore appears case-sensitive under XPath 2.0 codepoint collation); implementation follows the explicit rule text. External references without an embedded filename are ignored. |
 | DE-R-023-1–DE-R-025-2 | Fatal | Implemented for German domestic Peppol UBL Invoice/CreditNote. Per each PaymentMeans: codes 30/58 require PayeeFinancialAccount and forbid CardAccount/PaymentMandate; codes 48/54/55 require CardAccount and forbid PayeeFinancialAccount/PaymentMandate; code 59 requires PaymentMandate and forbids PayeeFinancialAccount/CardAccount. BT-81 is normalized for XML whitespace. |
 | DE-R-026 | Warning | Implemented; see baseline table. |
- after XML `normalize-space`. Invoice and CreditNote. |
+| DE-R-027 | Warning | Implemented as a non-blocking warning for German domestic UBL Invoice/CreditNote when the existing seller Contact telephone contains fewer than three ASCII digits after XML whitespace normalization. |
+| DE-R-028 | Warning | Implemented as a non-blocking warning for German domestic UBL Invoice/CreditNote when the existing seller Contact email does not satisfy the published email-shape check: one non-empty local part, exactly one `@`, and a domain with at least two non-empty dot-separated labels; XML whitespace is normalized and embedded spaces are rejected. |
 | DE-R-030 | Fatal | Implemented: when any direct-debit PaymentMandate is present, require a PartyIdentification/ID with `schemeID="SEPA"` on the seller Party or PayeeParty. This follows the published node-presence assertion. Invoice and CreditNote. |
 | DE-R-031 | Fatal | Implemented: when any direct-debit PaymentMandate is present, require PaymentMandate/PayerFinancialAccount/ID. This follows the published node-presence assertion (element presence, not non-empty text). Invoice and CreditNote. |
 | DE-R-T02 | Fatal | Implemented: every external document location URI in German domestic Peppol UBL Invoice/CreditNote must match the published absolute-URL scheme expression after XML whitespace normalization. |
