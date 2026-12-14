@@ -9992,6 +9992,72 @@ mod tests {
     }
 
     #[test]
+    fn peppol_duplicate_party_legal_entities_each_enforce_company_id_cardinality() {
+        for (xml, document_kind, seller_rule, buyer_rule) in [
+            (
+                peppol_invoice_with_endpoint_ids(true, true),
+                "Invoice",
+                "R221",
+                "R211",
+            ),
+            (
+                as_peppol_credit_note(VALID_CREDIT_NOTE),
+                "CreditNote",
+                "R152",
+                "R142",
+            ),
+        ] {
+            for (account_name, party_label, legal_entity_rule) in [
+                ("AccountingSupplierParty", "Seller", seller_rule),
+                ("AccountingCustomerParty", "Buyer", buyer_rule),
+            ] {
+                let account_start = xml
+                    .find(&format!("<cac:{account_name}>"))
+                    .expect("fixture must contain accounting party");
+                let account_end = xml[account_start..]
+                    .find(&format!("</cac:{account_name}>"))
+                    .map(|offset| account_start + offset)
+                    .expect("accounting party must be closed");
+                let party_close = xml[account_start..account_end]
+                    .find("</cac:Party>")
+                    .map(|offset| account_start + offset)
+                    .expect("accounting party must contain Party");
+
+                let duplicate_legal_entity = concat!(
+                    "<cac:PartyLegalEntity>",
+                    "<cbc:RegistrationName>Second legal entity</cbc:RegistrationName>",
+                    "<cbc:CompanyID schemeID=\"0002\">123456</cbc:CompanyID>",
+                    "<cbc:CompanyID schemeID=\"0002\">654321</cbc:CompanyID>",
+                    "</cac:PartyLegalEntity>"
+                );
+                let mut duplicate_groups = xml.clone();
+                duplicate_groups.insert_str(party_close, duplicate_legal_entity);
+
+                let errors = validate(&duplicate_groups).unwrap();
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("PEPPOL-EN16931-{legal_entity_rule}"))
+                            && error.contains("exactly one cac:PartyLegalEntity")
+                            && error.contains("found 2")
+                    }),
+                    "{document_kind} {party_label} duplicate PartyLegalEntity must be rejected: {errors:?}"
+                );
+                assert!(
+                    errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!(
+                                "{party_label}/cac:PartyLegalEntity #2"
+                            ))
+                            && error.contains("at most one cbc:CompanyID")
+                            && error.contains("found 2")
+                    }),
+                    "{document_kind} {party_label} second PartyLegalEntity CompanyID cardinality must be checked: {errors:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn peppol_party_identification_cardinality_respects_party_context() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
         let add_seller_identification = |xml: String, scheme: &str| {
