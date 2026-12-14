@@ -9745,10 +9745,22 @@ mod tests {
             ("AccountingSupplierParty", "Seller", "R221", "R222"),
             ("AccountingCustomerParty", "Buyer", "R211", "R212"),
         ] {
-            let duplicate_group = invoice.replacen(
-                "</cac:PartyLegalEntity>",
-                "</cac:PartyLegalEntity><cac:PartyLegalEntity><cbc:RegistrationName>Duplicate</cbc:RegistrationName></cac:PartyLegalEntity>",
-                1,
+            let account_start = invoice
+                .find(&format!("<cac:{account_name}>"))
+                .expect("fixture must contain accounting party");
+            let account_end = invoice[account_start..]
+                .find(&format!("</cac:{account_name}>"))
+                .map(|offset| account_start + offset)
+                .expect("accounting party must be closed");
+            let entity_close = invoice[account_start..account_end]
+                .find("</cac:PartyLegalEntity>")
+                .map(|offset| account_start + offset + "</cac:PartyLegalEntity>".len())
+                .expect("party must contain PartyLegalEntity");
+
+            let mut duplicate_group = invoice.clone();
+            duplicate_group.insert_str(
+                entity_close,
+                "<cac:PartyLegalEntity><cbc:RegistrationName>Duplicate</cbc:RegistrationName></cac:PartyLegalEntity>",
             );
             let errors = validate(&duplicate_group).unwrap();
             assert!(
@@ -9758,24 +9770,18 @@ mod tests {
                 "duplicate {party_label} PartyLegalEntity must be rejected: {errors:?}"
             );
 
-            let account_start = invoice
-                .find(&format!("<cac:{account_name}>"))
-                .expect("fixture must contain accounting party");
-            let legal_entity_start = invoice[account_start..]
-                .find("<cac:PartyLegalEntity>")
-                .map(|offset| account_start + offset)
-                .expect("party must contain PartyLegalEntity");
-            let registration_name_start = invoice[legal_entity_start..]
+            let name_start = invoice[account_start..account_end]
                 .find("<cbc:RegistrationName>")
-                .map(|offset| legal_entity_start + offset)
+                .map(|offset| account_start + offset)
                 .expect("PartyLegalEntity must contain RegistrationName");
-            let registration_name_end = invoice[registration_name_start..]
+            let name_end = invoice[name_start..account_end]
                 .find("</cbc:RegistrationName>")
-                .map(|offset| registration_name_start + offset + "</cbc:RegistrationName>".len())
+                .map(|offset| name_start + offset + "</cbc:RegistrationName>".len())
                 .expect("RegistrationName must be closed");
+
             let mut duplicate_name = invoice.clone();
-            let original_name = &invoice[registration_name_start..registration_name_end];
-            duplicate_name.insert_str(registration_name_end, original_name);
+            let original_name = &invoice[name_start..name_end];
+            duplicate_name.insert_str(name_end, original_name);
             let errors = validate(&duplicate_name).unwrap();
             assert!(
                 errors.iter().any(|error| error.contains(name_rule)
@@ -9785,7 +9791,7 @@ mod tests {
             );
 
             let mut missing_name = invoice.clone();
-            missing_name.replace_range(registration_name_start..registration_name_end, "");
+            missing_name.replace_range(name_start..name_end, "");
             let errors = validate(&missing_name).unwrap();
             assert!(
                 errors.iter().any(|error| error.contains(name_rule)
@@ -9800,31 +9806,47 @@ mod tests {
             ("AccountingSupplierParty", "R152", "R153"),
             ("AccountingCustomerParty", "R142", "R143"),
         ] {
-            let duplicate = credit_note.replacen(
-                "</cac:PartyLegalEntity>",
-                "</cac:PartyLegalEntity><cac:PartyLegalEntity><cbc:RegistrationName>Duplicate</cbc:RegistrationName></cac:PartyLegalEntity>",
-                1,
+            let account_start = credit_note
+                .find(&format!("<cac:{account_name}>"))
+                .expect("CreditNote fixture must contain accounting party");
+            let account_end = credit_note[account_start..]
+                .find(&format!("</cac:{account_name}>"))
+                .map(|offset| account_start + offset)
+                .expect("CreditNote accounting party must be closed");
+            let entity_close = credit_note[account_start..account_end]
+                .find("</cac:PartyLegalEntity>")
+                .map(|offset| account_start + offset + "</cac:PartyLegalEntity>".len())
+                .expect("CreditNote party must contain PartyLegalEntity");
+
+            let mut duplicate_group = credit_note.clone();
+            duplicate_group.insert_str(
+                entity_close,
+                "<cac:PartyLegalEntity><cbc:RegistrationName>Duplicate</cbc:RegistrationName></cac:PartyLegalEntity>",
             );
-            let errors = validate(&duplicate).unwrap();
+            let errors = validate(&duplicate_group).unwrap();
             assert!(
                 errors.iter().any(|error| error.contains(legal_rule)
-                    && error.contains("exactly one cac:PartyLegalEntity")),
+                    && error.contains("exactly one cac:PartyLegalEntity")
+                    && error.contains("found 2")),
                 "CreditNote {account_name} PartyLegalEntity cardinality must be checked: {errors:?}"
             );
 
-            let missing_name = credit_note.replacen(
-                "<cbc:RegistrationName>",
-                "<cbc:RegistrationName>",
-                1,
-            ).replacen(
-                "</cbc:RegistrationName>",
-                "</cbc:RegistrationName><cbc:RegistrationName>Duplicate</cbc:RegistrationName>",
-                1,
-            );
-            let errors = validate(&missing_name).unwrap();
+            let name_start = credit_note[account_start..account_end]
+                .find("<cbc:RegistrationName>")
+                .map(|offset| account_start + offset)
+                .expect("CreditNote PartyLegalEntity must contain RegistrationName");
+            let name_end = credit_note[name_start..account_end]
+                .find("</cbc:RegistrationName>")
+                .map(|offset| name_start + offset + "</cbc:RegistrationName>".len())
+                .expect("CreditNote RegistrationName must be closed");
+            let mut duplicate_name = credit_note.clone();
+            let original_name = &credit_note[name_start..name_end];
+            duplicate_name.insert_str(name_end, original_name);
+            let errors = validate(&duplicate_name).unwrap();
             assert!(
                 errors.iter().any(|error| error.contains(name_rule)
-                    && error.contains("exactly one cbc:RegistrationName")),
+                    && error.contains("exactly one cbc:RegistrationName")
+                    && error.contains("found 2")),
                 "CreditNote {account_name} RegistrationName cardinality must be checked: {errors:?}"
             );
         }
