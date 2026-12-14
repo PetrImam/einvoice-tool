@@ -114,6 +114,10 @@ The active PEPPOL-COMMON rules in the 2026-Q4 UBL scope are implemented; histori
 
 The agreed next project activity is the consolidated local audit and validation pass, followed by the broader supportability and release-readiness review.
 
+## Architecture audit — repeated PartyLegalEntity groups
+
+UBL 2.1 permits multiple `cac:PartyLegalEntity` groups within `cac:Party`. Validation paths that used `find_path` for a single group could therefore miss a `cbc:CompanyID` in a later group. The implementation now gathers all direct `CompanyID` children across the party's legal-entity groups for the Danish DK-R-002, DK-R-014, and DK-R-017 checks, the Icelandic IS-R-002/IS-R-004 identifier checks, and buyer legal-registration-ID presence used by conditional VAT checks. The Danish regression coverage places the identifier only in the second `PartyLegalEntity` group and verifies required-presence and scheme validation. This is a targeted structural correction; it does not add a blanket cardinality restriction to a repeatable UBL group.
+
 ## Evidence
 
 - OpenPeppol BIS Billing 3.1.0, November 2026 release notes: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/release-notes/
