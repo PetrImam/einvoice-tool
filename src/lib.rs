@@ -5216,6 +5216,47 @@ fn validate_party_identification_cardinality(
     }
 }
 
+fn validate_party_legal_entity_cardinality(
+    party: Node,
+    party_label: &str,
+    legal_entity_rule: &str,
+    registration_name_rule: &str,
+    errors: &mut Vec<String>,
+) {
+    let legal_entities: Vec<Node> = party
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyLegalEntity"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    if legal_entities.len() != 1 {
+        errors.push(format!(
+            "PEPPOL-EN16931-{legal_entity_rule}: {party_label} MUST contain exactly one cac:PartyLegalEntity; found {}",
+            legal_entities.len()
+        ));
+    }
+
+    for (index, legal_entity) in legal_entities.iter().enumerate() {
+        let registration_names = legal_entity
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "RegistrationName"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if registration_names != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{registration_name_rule}: {party_label}/cac:PartyLegalEntity #{} MUST contain exactly one cbc:RegistrationName; found {registration_names}",
+                index + 1
+            ));
+        }
+    }
+}
+
 fn validate_document(root: Node) -> Vec<String> {
     let is_invoice =
         root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
@@ -5325,6 +5366,34 @@ fn validate_document(root: Node) -> Vec<String> {
         &profile,
         ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
     ) {
+        // PEPPOL-EN16931 R221/R222 and R211/R212 (Invoice), or
+        // R152/R153 and R142/R143 (CreditNote), require exactly one
+        // PartyLegalEntity and exactly one RegistrationName in that group.
+        let (seller_legal_entity_rule, seller_registration_name_rule,
+             buyer_legal_entity_rule, buyer_registration_name_rule) = if is_credit_note {
+            ("R152", "R153", "R142", "R143")
+        } else {
+            ("R221", "R222", "R211", "R212")
+        };
+        if let Some(seller) = find_path(root, &["AccountingSupplierParty", "Party"]) {
+            validate_party_legal_entity_cardinality(
+                seller,
+                "Seller",
+                seller_legal_entity_rule,
+                seller_registration_name_rule,
+                &mut errors,
+            );
+        }
+        if let Some(buyer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
+            validate_party_legal_entity_cardinality(
+                buyer,
+                "Buyer",
+                buyer_legal_entity_rule,
+                buyer_registration_name_rule,
+                &mut errors,
+            );
+        }
+
         // Peppol BIS narrows UBL PartyIdentification cardinality by context:
         // Seller 0..n, Buyer 0..1, and PayeeParty 0..1. Each supplied group
         // must contain exactly one cbc:ID.
@@ -9666,6 +9735,99 @@ mod tests {
                 .any(|error| error.contains("PEPPOL-EN16931-R213")),
             "buyer CompanyID cardinality must be checked: {errors:?}"
         );
+    }
+
+    #[test]
+    fn peppol_party_legal_entity_and_registration_name_cardinality_are_enforced() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+
+        for (account_name, party_label, legal_rule, name_rule) in [
+            ("AccountingSupplierParty", "Seller", "R221", "R222"),
+            ("AccountingCustomerParty", "Buyer", "R211", "R212"),
+        ] {
+            let duplicate_group = invoice.replacen(
+                "</cac:PartyLegalEntity>",
+                "</cac:PartyLegalEntity><cac:PartyLegalEntity><cbc:RegistrationName>Duplicate</cbc:RegistrationName></cac:PartyLegalEntity>",
+                1,
+            );
+            let errors = validate(&duplicate_group).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(legal_rule)
+                    && error.contains("exactly one cac:PartyLegalEntity")
+                    && error.contains("found 2")),
+                "duplicate {party_label} PartyLegalEntity must be rejected: {errors:?}"
+            );
+
+            let account_start = invoice
+                .find(&format!("<cac:{account_name}>"))
+                .expect("fixture must contain accounting party");
+            let legal_entity_start = invoice[account_start..]
+                .find("<cac:PartyLegalEntity>")
+                .map(|offset| account_start + offset)
+                .expect("party must contain PartyLegalEntity");
+            let registration_name_start = invoice[legal_entity_start..]
+                .find("<cbc:RegistrationName>")
+                .map(|offset| legal_entity_start + offset)
+                .expect("PartyLegalEntity must contain RegistrationName");
+            let registration_name_end = invoice[registration_name_start..]
+                .find("</cbc:RegistrationName>")
+                .map(|offset| registration_name_start + offset + "</cbc:RegistrationName>".len())
+                .expect("RegistrationName must be closed");
+            let mut duplicate_name = invoice.clone();
+            let original_name = &invoice[registration_name_start..registration_name_end];
+            duplicate_name.insert_str(registration_name_end, original_name);
+            let errors = validate(&duplicate_name).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(name_rule)
+                    && error.contains("exactly one cbc:RegistrationName")
+                    && error.contains("found 2")),
+                "duplicate {party_label} RegistrationName must be rejected: {errors:?}"
+            );
+
+            let mut missing_name = invoice.clone();
+            missing_name.replace_range(registration_name_start..registration_name_end, "");
+            let errors = validate(&missing_name).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(name_rule)
+                    && error.contains("exactly one cbc:RegistrationName")
+                    && error.contains("found 0")),
+                "missing {party_label} RegistrationName must be rejected: {errors:?}"
+            );
+        }
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        for (account_name, legal_rule, name_rule) in [
+            ("AccountingSupplierParty", "R152", "R153"),
+            ("AccountingCustomerParty", "R142", "R143"),
+        ] {
+            let duplicate = credit_note.replacen(
+                "</cac:PartyLegalEntity>",
+                "</cac:PartyLegalEntity><cac:PartyLegalEntity><cbc:RegistrationName>Duplicate</cbc:RegistrationName></cac:PartyLegalEntity>",
+                1,
+            );
+            let errors = validate(&duplicate).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(legal_rule)
+                    && error.contains("exactly one cac:PartyLegalEntity")),
+                "CreditNote {account_name} PartyLegalEntity cardinality must be checked: {errors:?}"
+            );
+
+            let missing_name = credit_note.replacen(
+                "<cbc:RegistrationName>",
+                "<cbc:RegistrationName>",
+                1,
+            ).replacen(
+                "</cbc:RegistrationName>",
+                "</cbc:RegistrationName><cbc:RegistrationName>Duplicate</cbc:RegistrationName>",
+                1,
+            );
+            let errors = validate(&missing_name).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(name_rule)
+                    && error.contains("exactly one cbc:RegistrationName")),
+                "CreditNote {account_name} RegistrationName cardinality must be checked: {errors:?}"
+            );
+        }
     }
 
     #[test]
