@@ -9921,9 +9921,11 @@ mod tests {
                 // Zero CompanyID is valid: the element is optional.
                 let errors = validate(&base_xml).unwrap();
                 assert!(
-                    !errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains("PartyLegalEntity")
-                        && error.contains("CompanyID")),
+                    !errors
+                        .iter()
+                        .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains("PartyLegalEntity")
+                            && error.contains("CompanyID")),
                     "{document_kind} {party_label} may omit CompanyID: {errors:?}"
                 );
 
@@ -9940,9 +9942,11 @@ mod tests {
                 );
                 let errors = validate(&one_company_id).unwrap();
                 assert!(
-                    !errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains("PartyLegalEntity")
-                        && error.contains("CompanyID")),
+                    !errors
+                        .iter()
+                        .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains("PartyLegalEntity")
+                            && error.contains("CompanyID")),
                     "{document_kind} {party_label} may have one CompanyID: {errors:?}"
                 );
 
@@ -9958,10 +9962,12 @@ mod tests {
                 );
                 let errors = validate(&duplicate_company_id).unwrap();
                 assert!(
-                    errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains(&format!("{party_label}/cac:PartyLegalEntity"))
-                        && error.contains("at most one cbc:CompanyID")
-                        && error.contains("found 2")),
+                    errors
+                        .iter()
+                        .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:PartyLegalEntity"))
+                            && error.contains("at most one cbc:CompanyID")
+                            && error.contains("found 2")),
                     "{document_kind} {party_label} duplicate CompanyID must be rejected: {errors:?}"
                 );
 
@@ -9974,9 +9980,11 @@ mod tests {
                 );
                 let errors = validate(&extension_company_ids).unwrap();
                 assert!(
-                    !errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains("PartyLegalEntity")
-                        && error.contains("CompanyID")),
+                    !errors
+                        .iter()
+                        .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains("PartyLegalEntity")
+                            && error.contains("CompanyID")),
                     "{document_kind} {party_label} extension/nested CompanyID must be ignored: {errors:?}"
                 );
             }
