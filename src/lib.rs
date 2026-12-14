@@ -294,9 +294,13 @@ fn extract_money(node: Node) -> Option<Money> {
 fn validate_duplicate_monetary_elements(root: Node, errors: &mut Vec<String>) {
     for parent in root.descendants().filter(|node| node.is_element()) {
         let mut seen = std::collections::HashSet::new();
-        for child in parent.children().filter(|node| node.is_element()) {
+        for child in parent.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().namespace() == Some(CBC_NS)
+                && node.tag_name().name().ends_with("Amount")
+        }) {
             let name = child.tag_name().name();
-            if name.ends_with("Amount") && !seen.insert((child.tag_name().namespace(), name)) {
+            if !seen.insert(name) {
                 errors.push(format!(
                     "{}: повторяется денежный элемент {name}",
                     parent.tag_name().name()
@@ -349,10 +353,11 @@ fn validate_currency_attributes(
         }
     }
 
-    for node in root
-        .descendants()
-        .filter(|node| node.is_element() && node.tag_name().name().ends_with("Amount"))
-    {
+    for node in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CBC_NS)
+            && node.tag_name().name().ends_with("Amount")
+    }) {
         let element_name = node.tag_name().name();
         let Some(currency) = node.attribute("currencyID") else {
             errors.push(format!(
@@ -10124,6 +10129,67 @@ mod tests {
             errors
                 .iter()
                 .any(|error| error.contains("отсутствует обязательный атрибут currencyID"))
+        );
+    }
+
+    #[test]
+    fn foreign_extension_amounts_are_ignored_by_currency_validation() {
+        let xml = VALID
+            .replace(
+                "xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">",
+                concat!(
+                    "xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\" ",
+                    "xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\" ",
+                    "xmlns:vendor=\"urn:example:vendor-extension\">"
+                ),
+            )
+            .replace(
+                "<cbc:CustomizationID>",
+                concat!(
+                    "<ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent>",
+                    "<vendor:Amount>opaque extension value</vendor:Amount>",
+                    "</ext:ExtensionContent></ext:UBLExtension></ext:UBLExtensions>",
+                    "<cbc:CustomizationID>"
+                ),
+            );
+
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("отсутствует обязательный атрибут currencyID")),
+            "foreign extension Amount elements must not be treated as UBL monetary amounts: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn duplicate_foreign_extension_amounts_are_ignored() {
+        let xml = VALID
+            .replace(
+                "xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">",
+                concat!(
+                    "xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\" ",
+                    "xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\" ",
+                    "xmlns:vendor=\"urn:example:vendor-extension\">"
+                ),
+            )
+            .replace(
+                "<cbc:CustomizationID>",
+                concat!(
+                    "<ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent>",
+                    "<vendor:CustomAmount currencyID=\"EUR\">one</vendor:CustomAmount>",
+                    "<vendor:CustomAmount currencyID=\"EUR\">two</vendor:CustomAmount>",
+                    "</ext:ExtensionContent></ext:UBLExtension></ext:UBLExtensions>",
+                    "<cbc:CustomizationID>"
+                ),
+            );
+
+        let errors = validate(&xml).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("повторяется денежный элемент CustomAmount")),
+            "foreign extension amounts must not be included in UBL duplicate checks: {errors:?}"
         );
     }
 
