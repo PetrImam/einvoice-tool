@@ -16003,7 +16003,6 @@ mod peppol_common_rule_tests {
         );
     }
 
-
     #[test]
     fn peppol_common_r054_rejects_wrong_length_and_non_ascii_digits() {
         let mut xml = peppol_invoice();
@@ -16016,7 +16015,10 @@ mod peppol_common_rule_tests {
         }
         let report = validate_detailed(&xml).unwrap();
         assert_eq!(
-            report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054")).count(),
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054"))
+                .count(),
             4,
             "R054 must reject wrong lengths and non-ASCII/non-numeric values: {report:?}"
         );
@@ -16034,17 +16036,27 @@ mod peppol_common_rule_tests {
             let customer_close = xml
                 .find("</cac:Party>")
                 .map(|first| first + "</cac:Party>".len())
-                .and_then(|start| xml[start..].find("</cac:Party>").map(|offset| start + offset))
+                .and_then(|start| {
+                    xml[start..]
+                        .find("</cac:Party>")
+                        .map(|offset| start + offset)
+                })
                 .expect("customer Party exists");
             xml.insert_str(customer_close, identifiers);
             let report = validate_detailed(&xml).unwrap();
             assert_eq!(
-                report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054")).count(),
+                report
+                    .errors()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054"))
+                    .count(),
                 6,
                 "{document_type} must reject invalid values in all three official paths: {report:?}"
             );
             assert_eq!(
-                report.warnings().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054")).count(),
+                report
+                    .warnings()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054"))
+                    .count(),
                 0,
                 "R054 must be fatal: {report:?}"
             );
@@ -16061,13 +16073,17 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert!(
-            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054")),
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054")),
             "R054 must normalize leading/trailing XML whitespace and accept any eight digits: {report:?}"
         );
     }
 
     #[test]
-    fn peppol_common_r054_normalizes_outer_space_but_rejects_internal_space_and_ignores_unmatched_paths() {
+    fn peppol_common_r054_normalizes_outer_space_but_rejects_internal_space_and_ignores_unmatched_paths()
+    {
         let mut xml = peppol_invoice();
         let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
         xml.insert_str(
