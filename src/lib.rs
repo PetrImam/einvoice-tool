@@ -5254,6 +5254,25 @@ fn validate_party_legal_entity_cardinality(
                 index + 1
             ));
         }
+
+        // Peppol BIS Billing 2026-Q4 defines PartyLegalEntity/CompanyID
+        // as optional with cardinality 0..1 for both Seller and Buyer.
+        // Count only direct cbc:CompanyID children; similarly named extension
+        // elements and nested descendants are outside this context.
+        let company_ids = legal_entity
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "CompanyID"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if company_ids > 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyLegalEntity #{} MUST contain at most one cbc:CompanyID; found {company_ids}",
+                index + 1
+            ));
+        }
     }
 }
 
@@ -9853,6 +9872,89 @@ mod tests {
                     && error.contains("found 2")),
                 "CreditNote {account_name} RegistrationName cardinality must be checked: {errors:?}"
             );
+        }
+    }
+
+    #[test]
+    fn peppol_party_legal_entity_company_id_is_optional_but_not_repeatable() {
+        for (xml, document_kind) in [
+            (peppol_invoice_with_endpoint_ids(true, true), "Invoice"),
+            (as_peppol_credit_note(VALID_CREDIT_NOTE), "CreditNote"),
+        ] {
+            for (account_name, party_label) in [
+                ("AccountingSupplierParty", "Seller"),
+                ("AccountingCustomerParty", "Buyer"),
+            ] {
+                let account_start = xml
+                    .find(&format!("<cac:{account_name}>"))
+                    .expect("fixture must contain accounting party");
+                let entity_start = xml[account_start..]
+                    .find("<cac:PartyLegalEntity>")
+                    .map(|offset| account_start + offset)
+                    .expect("party must contain PartyLegalEntity");
+                let entity_end = xml[entity_start..]
+                    .find("</cac:PartyLegalEntity>")
+                    .map(|offset| entity_start + offset)
+                    .expect("PartyLegalEntity must be closed");
+
+                // Zero CompanyID is valid: the element is optional.
+                let without_company_id = xml.clone();
+                let errors = validate(&without_company_id).unwrap();
+                assert!(
+                    !errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains("PartyLegalEntity")
+                        && error.contains("CompanyID")),
+                    "{document_kind} {party_label} may omit CompanyID: {errors:?}"
+                );
+
+                // One direct CBC CompanyID is valid.
+                let mut one_company_id = xml.clone();
+                one_company_id.insert_str(
+                    entity_end,
+                    "<cbc:CompanyID schemeID=\"0002\">123456</cbc:CompanyID>",
+                );
+                let errors = validate(&one_company_id).unwrap();
+                assert!(
+                    !errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains("PartyLegalEntity")
+                        && error.contains("CompanyID")),
+                    "{document_kind} {party_label} may have one CompanyID: {errors:?}"
+                );
+
+                // Two direct CBC CompanyID children violate the 0..1 limit.
+                let mut duplicate_company_id = one_company_id.clone();
+                let insertion = duplicate_company_id[entity_start..]
+                    .find("</cac:PartyLegalEntity>")
+                    .map(|offset| entity_start + offset)
+                    .expect("PartyLegalEntity must be closed");
+                duplicate_company_id.insert_str(
+                    insertion,
+                    "<cbc:CompanyID schemeID=\"0002\">654321</cbc:CompanyID>",
+                );
+                let errors = validate(&duplicate_company_id).unwrap();
+                assert!(
+                    errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains(&format!("{party_label}/cac:PartyLegalEntity"))
+                        && error.contains("at most one cbc:CompanyID")
+                        && error.contains("found 2")),
+                    "{document_kind} {party_label} duplicate CompanyID must be rejected: {errors:?}"
+                );
+
+                // Same local name in another namespace, and a nested CBC
+                // descendant, are not direct cbc:CompanyID children.
+                let mut extension_company_ids = xml.clone();
+                extension_company_ids.insert_str(
+                    entity_end,
+                    "<ext:CompanyID xmlns:ext=\"urn:example:extension\">EXT</ext:CompanyID><ext:Wrapper xmlns:ext=\"urn:example:extension\"><cbc:CompanyID>NESTED</cbc:CompanyID></ext:Wrapper>",
+                );
+                let errors = validate(&extension_company_ids).unwrap();
+                assert!(
+                    !errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains("PartyLegalEntity")
+                        && error.contains("CompanyID")),
+                    "{document_kind} {party_label} extension/nested CompanyID must be ignored: {errors:?}"
+                );
+            }
         }
     }
 
