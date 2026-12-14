@@ -9548,7 +9548,7 @@ mod tests {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
         let add_seller_identification = |xml: String, scheme: &str| {
             let identification = format!(
-                "<cac:PartyIdentification><cbc:ID schemeID=\\"{scheme}\\">SELLER-ID</cbc:ID></cac:PartyIdentification>"
+                "<cac:PartyIdentification><cbc:ID schemeID=\"{scheme}\">SELLER-ID</cbc:ID></cac:PartyIdentification>"
             );
             xml.replacen(
                 "<cac:PostalAddress>",
@@ -9558,7 +9558,7 @@ mod tests {
         };
         let add_buyer_identification = |xml: String, scheme: &str| {
             let identification = format!(
-                "<cac:PartyIdentification><cbc:ID schemeID=\\"{scheme}\\">BUYER-ID</cbc:ID></cac:PartyIdentification>"
+                "<cac:PartyIdentification><cbc:ID schemeID=\"{scheme}\">BUYER-ID</cbc:ID></cac:PartyIdentification>"
             );
             let customer_start = xml
                 .find("<cac:AccountingCustomerParty>")
