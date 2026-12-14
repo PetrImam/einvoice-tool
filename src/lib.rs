@@ -14778,7 +14778,7 @@ mod peppol_icelandic_rule_tests {
         xml.replacen(
             "</cac:PartyLegalEntity>",
             &format!(
-                "<cbc:CompanyID schemeID=\"{scheme_id}\">1234567890</cbc:CompanyID></cac:PartyLegalEntity>"
+                "</cac:PartyLegalEntity><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"{scheme_id}\">1234567890</cbc:CompanyID></cac:PartyLegalEntity>"
             ),
             1,
         )
@@ -14790,12 +14790,14 @@ mod peppol_icelandic_rule_tests {
             .expect("fixture must contain buyer");
         let insertion = xml[buyer_start..]
             .find("</cac:PartyLegalEntity>")
-            .map(|offset| buyer_start + offset)
+            .map(|offset| buyer_start + offset + "</cac:PartyLegalEntity>".len())
             .expect("buyer PartyLegalEntity must exist");
         let mut result = xml;
         result.insert_str(
             insertion,
-            &format!("<cbc:CompanyID schemeID=\"{scheme_id}\">1234567890</cbc:CompanyID>"),
+            &format!(
+                "<cac:PartyLegalEntity><cbc:CompanyID schemeID=\"{scheme_id}\">1234567890</cbc:CompanyID></cac:PartyLegalEntity>"
+            ),
         );
         result
     }
