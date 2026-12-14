@@ -6084,6 +6084,54 @@ fn is_peppol_r055_identifier(node: Node) -> bool {
     })
 }
 
+// PEPPOL-COMMON-R056-2 selects NL-prefixed CompanyID values in VAT PartyTaxScheme
+// groups belonging to the supplier or customer Party, after XML normalize-space().
+fn is_peppol_r056_2_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.tag_name().name() != "CompanyID"
+    {
+        return false;
+    }
+
+    let value = normalize_xml_space(&xml_node_string_value(node));
+    if !value.starts_with("NL") {
+        return false;
+    }
+
+    let Some(tax_scheme_group) = node.parent() else {
+        return false;
+    };
+    if !tax_scheme_group.is_element()
+        || tax_scheme_group.tag_name().name() != "PartyTaxScheme"
+        || tax_scheme_group.tag_name().namespace() != Some(CAC_NS)
+    {
+        return false;
+    }
+
+    let is_vat_scheme = child(tax_scheme_group, "TaxScheme")
+        .and_then(|scheme| child(scheme, "ID"))
+        .map(xml_node_string_value)
+        .is_some_and(|value| normalize_xml_space(&value) == "VAT");
+    if !is_vat_scheme {
+        return false;
+    }
+
+    tax_scheme_group.parent().is_some_and(|party| {
+        party.is_element()
+            && party.tag_name().name() == "Party"
+            && party.tag_name().namespace() == Some(CAC_NS)
+            && party.parent().is_some_and(|party_group| {
+                party_group.is_element()
+                    && party_group.tag_name().namespace() == Some(CAC_NS)
+                    && matches!(
+                        party_group.tag_name().name(),
+                        "AccountingSupplierParty" | "AccountingCustomerParty"
+                    )
+            })
+    })
+}
+
 // PEPPOL-COMMON-R056-1 selects scheme 9944 on the three published supplier/customer identifier paths.
 fn is_peppol_r056_1_identifier(node: Node) -> bool {
     if !node.is_element()
@@ -6570,6 +6618,30 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 code: Some("PEPPOL-COMMON-R056-1".to_string()),
                 message: format!(
                     "PEPPOL-COMMON-R056-1: нидерландский VAT number {value:?} должен иметь формат NL и 9 цифр, B и 2 цифры"
+                ),
+            });
+        }
+    }
+
+    // PEPPOL-COMMON-R056-2: VAT PartyTaxScheme CompanyID values beginning with NL.
+    // The context and test both use XML normalize-space(); the assertion is fatal.
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r056_2_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        let bytes = value.as_bytes();
+        let valid = bytes.len() == 14
+            && bytes.starts_with(b"NL")
+            && bytes[2..11].iter().all(u8::is_ascii_digit)
+            && bytes[11] == b'B'
+            && bytes[12..14].iter().all(u8::is_ascii_digit);
+        if !valid {
+            errors.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: Some("PEPPOL-COMMON-R056-2".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R056-2: нидерландский VAT number {value:?} должен иметь формат NL и 9 цифр, B и 2 цифры"
                 ),
             });
         }
@@ -16457,6 +16529,69 @@ mod peppol_common_rule_tests {
                 "R056-1 must be fatal: {report:?}"
             );
         }
+    }
+
+    #[test]
+    fn peppol_common_r056_2_checks_vat_party_tax_scheme_on_invoice_and_credit_note_as_fatal() {
+        for (document_type, mut xml) in [
+            ("Invoice", peppol_invoice()),
+            ("CreditNote", peppol_credit_note()),
+        ] {
+            let invalid_vat_group = r#"<cac:PartyTaxScheme><cbc:CompanyID>NL12345678B12</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>"#;
+            let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+            xml.insert_str(seller_close, invalid_vat_group);
+            let customer_start = xml
+                .find("<cac:AccountingCustomerParty>")
+                .expect("customer party group exists");
+            let customer_close = xml[customer_start..]
+                .find("</cac:Party>")
+                .map(|offset| customer_start + offset)
+                .expect("customer Party exists");
+            xml.insert_str(customer_close, invalid_vat_group);
+
+            let report = validate_detailed(&xml).unwrap();
+            assert_eq!(
+                report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")).count(),
+                2,
+                "{document_type}: seller and customer VAT CompanyID values starting with NL must be checked: {report:?}"
+            );
+            assert_eq!(
+                report.warnings().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")).count(),
+                0,
+                "R056-2 is fatal: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r056_2_accepts_exact_format_and_normalizes_xml_whitespace() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cac:PartyTaxScheme><cbc:CompanyID> &#x9;NL000000000B00 </cbc:CompanyID><cac:TaxScheme><cbc:ID> VAT </cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")),
+            "R056-2 accepts any value in the exact format and applies XML normalize-space() to CompanyID and TaxScheme/ID: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r056_2_rejects_bad_nl_values_but_ignores_non_nl_and_non_vat_contexts() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cac:PartyTaxScheme><cbc:CompanyID>NL123456789B1</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>NL123456789B12</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity><cbc:CompanyID>NL123456789B1</cbc:CompanyID></cac:PartyLegalEntity>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R056-2")).count(),
+            1,
+            "only the malformed NL-prefixed CompanyID in a VAT PartyTaxScheme is selected: {report:?}"
+        );
     }
 
     #[test]
