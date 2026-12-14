@@ -3331,6 +3331,21 @@ fn validate_peppol_vat_identifiers(
             })
             .collect();
 
+        // Peppol BIS narrows the UBL PartyTaxScheme repetition:
+        // Seller permits 0..2 groups, while Buyer permits 0..1.
+        // Validate the party-level limit in addition to each group's children.
+        let max_groups = if account_name == "AccountingSupplierParty" {
+            2
+        } else {
+            1
+        };
+        if groups.len() > max_groups {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:{account_name}/cac:Party/cac:PartyTaxScheme допускается не более {max_groups} групп; найдено {}",
+                groups.len()
+            ));
+        }
+
         for (index, group) in groups.iter().enumerate() {
             let tax_schemes: Vec<Node> = group
                 .children()
@@ -9464,6 +9479,82 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R213")),
             "buyer CompanyID cardinality must be checked: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_party_tax_scheme_group_cardinality_respects_seller_and_buyer_limits() {
+        let extra_tax_scheme = "<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
+        let invoice =
+            peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE");
+
+        // Seller allows two PartyTaxScheme groups (VAT + tax registration).
+        let seller_two = invoice.replacen(
+            "</cac:PartyTaxScheme>",
+            &format!("</cac:PartyTaxScheme>{extra_tax_scheme}"),
+            1,
+        );
+        let errors = validate(&seller_two).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingSupplierParty")
+                    && error.contains("PartyTaxScheme")
+            }),
+            "two seller PartyTaxScheme groups are permitted: {errors:?}"
+        );
+
+        let seller_three = invoice.replacen(
+            "</cac:PartyTaxScheme>",
+            &format!("</cac:PartyTaxScheme>{extra_tax_scheme}{extra_tax_scheme}"),
+            1,
+        );
+        let errors = validate(&seller_three).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingSupplierParty")
+                    && error.contains("PartyTaxScheme")
+                    && error.contains("не более 2")
+            }),
+            "more than two seller PartyTaxScheme groups must be rejected: {errors:?}"
+        );
+
+        // Buyer permits only one PartyTaxScheme group.
+        let buyer_two = invoice.replacen(
+            "<cac:PartyLegalEntity>\\n        <cbc:RegistrationName>Kunde AG",
+            &format!(
+                "{extra_tax_scheme}\\n      <cac:PartyLegalEntity>\\n        <cbc:RegistrationName>Kunde AG"
+            ),
+            1,
+        );
+        let errors = validate(&buyer_two).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingCustomerParty")
+                    && error.contains("PartyTaxScheme")
+                    && error.contains("не более 1")
+            }),
+            "more than one buyer PartyTaxScheme group must be rejected: {errors:?}"
+        );
+
+        // The same seller limit applies to CreditNote.
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let credit_note_three = credit_note.replacen(
+            "</cac:PartyTaxScheme>",
+            &format!("</cac:PartyTaxScheme>{extra_tax_scheme}{extra_tax_scheme}"),
+            1,
+        );
+        let errors = validate(&credit_note_three).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingSupplierParty")
+                    && error.contains("PartyTaxScheme")
+                    && error.contains("не более 2")
+            }),
+            "CreditNote must enforce the seller PartyTaxScheme limit: {errors:?}"
         );
     }
 
