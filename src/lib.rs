@@ -5922,7 +5922,7 @@ fn is_peppol_r052_identifier(node: Node) -> bool {
     let path_matches = match node.tag_name().name() {
         "EndpointID" => {
             parent.tag_name().name() == "Party" && parent.tag_name().namespace() == Some(CAC_NS)
-        },
+        }
         "ID" => {
             parent.tag_name().name() == "PartyIdentification"
                 && parent.tag_name().namespace() == Some(CAC_NS)
