@@ -15481,7 +15481,10 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert!(
-            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
             "R049 must ignore other schemes and ID outside PartyIdentification: {report:?}"
         );
     }
