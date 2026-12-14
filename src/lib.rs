@@ -9851,6 +9851,73 @@ mod tests {
     }
 
     #[test]
+    fn peppol_credit_note_party_tax_scheme_roles_are_validated_for_seller_and_buyer() {
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let extra_vat = "<cac:PartyTaxScheme><cbc:CompanyID>FR123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
+        let extra_tax = "<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
+
+        let seller_vat_and_tax = credit_note.replacen(
+            "</cac:PartyTaxScheme>",
+            &format!("</cac:PartyTaxScheme>{extra_tax}"),
+            1,
+        );
+        let errors = validate(&seller_vat_and_tax).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "CreditNote Seller may provide one VAT and one tax registration group: {errors:?}"
+        );
+
+        let seller_two_vat = credit_note.replacen(
+            "</cac:PartyTaxScheme>",
+            &format!("</cac:PartyTaxScheme>{extra_vat}"),
+            1,
+        );
+        let errors = validate(&seller_two_vat).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "two CreditNote Seller VAT groups must be rejected: {errors:?}"
+        );
+
+        let seller_two_tax = credit_note
+            .replacen("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>TAX</cbc:ID>", 1)
+            .replacen(
+                "</cac:PartyTaxScheme>",
+                &format!("</cac:PartyTaxScheme>{extra_tax}"),
+                1,
+            );
+        let errors = validate(&seller_two_tax).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "two CreditNote Seller tax registration groups must be rejected: {errors:?}"
+        );
+
+        let (before_buyer, buyer_xml) = credit_note
+            .split_once("<cac:AccountingCustomerParty>")
+            .expect("CreditNote buyer wrapper must exist");
+        let buyer_with_non_vat_scheme = format!(
+            "{before_buyer}<cac:AccountingCustomerParty>{}",
+            buyer_xml.replacen(
+                "<cac:PartyLegalEntity>",
+                &format!("{extra_tax}<cac:PartyLegalEntity>"),
+                1,
+            )
+        );
+        let errors = validate(&buyer_with_non_vat_scheme).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            "CreditNote Buyer non-VAT tax scheme must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
     fn peppol_party_tax_scheme_group_cardinality_respects_seller_and_buyer_limits() {
         let extra_tax_scheme = "<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
         let invoice =
