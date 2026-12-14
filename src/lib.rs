@@ -5680,8 +5680,10 @@ fn extract_rule_code(message: &str) -> Option<String> {
     if candidate.starts_with("BR-")
         || candidate.starts_with("PEPPOL-")
         || (candidate.starts_with("DE-R-")
-            && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
-            && candidate.len() > 5)
+            && candidate.len() > 5
+            && candidate[5..]
+                .split('-')
+                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())))
         || (candidate.starts_with("DE-R-T")
             && candidate[6..].bytes().all(|byte| byte.is_ascii_digit())
             && candidate.len() > 6)
@@ -9770,6 +9772,24 @@ mod tests {
             extract_rule_code("R205: missing credit note type"),
             Some("R205".to_string())
         );
+        for code in [
+            "DE-R-023-1",
+            "DE-R-023-2",
+            "DE-R-024-1",
+            "DE-R-024-2",
+            "DE-R-025-1",
+            "DE-R-025-2",
+            "DE-R-023",
+            "DE-R-T02",
+        ] {
+            assert_eq!(
+                extract_rule_code(&format!("{code}: German rule violation")),
+                Some(code.to_string()),
+                "the parser must preserve the complete German rule identifier"
+            );
+        }
+        assert_eq!(extract_rule_code("DE-R-023-"), None);
+        assert_eq!(extract_rule_code("DE-R-023-X"), None);
         assert_eq!(extract_rule_code("Generic validation error"), None);
     }
 
