@@ -36,13 +36,15 @@ national CIUS is implemented.
 | Factur-X / ZUGFeRD (CII) | Not supported |
 | Polish KSeF FA(3) | Not supported |
 
-Profile detection uses the BT-24 CustomizationID and BT-23 ProfileID pair.
-Identifier text is trimmed for surrounding whitespace and otherwise matched
-against supported values. Unsupported, missing, duplicate, and mismatched
-identifiers are distinguished. The currently recognized Peppol Billing
-business-process identifiers include Billing 01, Billing with Response, and
-the two temporary French regulated and non-regulated process identifiers
-listed in the November 2026 rule release.
+Profile detection reads both BT-24 (CustomizationID) and BT-23
+(ProfileID). Surrounding whitespace is trimmed. The CustomizationID is matched
+against the supported syntax/profile identifiers; for generic EN 16931 and
+XRechnung profiles, a non-empty ProfileID is required but its value is not
+restricted to a fixed allowlist. Peppol Billing additionally checks ProfileID
+against its approved process identifiers: Billing 01, Billing with Response,
+and the two temporary French regulated and non-regulated identifiers listed
+in the November 2026 rule release. Missing, duplicate, unsupported, and
+mismatched identifiers are distinguished.
 
 ## What is checked
 
