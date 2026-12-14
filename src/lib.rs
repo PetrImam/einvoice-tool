@@ -9955,6 +9955,20 @@ mod tests {
                     base_xml.replace_range(start..end, "");
                 }
 
+                let insert_party_name = |source: &str, group: &str| {
+                    let party_end = source[party_start..]
+                        .find("</cac:Party>")
+                        .map(|offset| party_start + offset)
+                        .expect("Party must be closed");
+                    let insertion = source[party_start..party_end]
+                        .find("<cac:PostalAddress>")
+                        .map(|offset| party_start + offset)
+                        .expect("Party must contain PostalAddress");
+                    let mut result = source.to_owned();
+                    result.insert_str(insertion, group);
+                    result
+                };
+
                 // PartyName is optional (0..1).
                 let errors = validate(&base_xml).unwrap();
                 assert!(
@@ -9966,10 +9980,9 @@ mod tests {
                 );
 
                 // One group with one direct CBC Name is valid.
-                let one_name = base_xml.replacen(
-                    "<cac:PostalAddress>",
-                    "<cac:PartyName><cbc:Name>Trading name</cbc:Name></cac:PartyName><cac:PostalAddress>",
-                    1,
+                let one_name = insert_party_name(
+                    &base_xml,
+                    "<cac:PartyName><cbc:Name>Trading name</cbc:Name></cac:PartyName>",
                 );
                 let errors = validate(&one_name).unwrap();
                 assert!(
@@ -9981,10 +9994,9 @@ mod tests {
                 );
 
                 // A second direct PartyName group violates the 0..1 limit.
-                let duplicate_groups = one_name.replacen(
-                    "<cac:PostalAddress>",
-                    "<cac:PartyName><cbc:Name>Second trading name</cbc:Name></cac:PartyName><cac:PostalAddress>",
-                    1,
+                let duplicate_groups = insert_party_name(
+                    &one_name,
+                    "<cac:PartyName><cbc:Name>Second trading name</cbc:Name></cac:PartyName>",
                 );
                 let errors = validate(&duplicate_groups).unwrap();
                 assert!(
@@ -9998,11 +10010,7 @@ mod tests {
                 );
 
                 // A supplied PartyName must contain exactly one direct CBC Name.
-                let missing_name = base_xml.replacen(
-                    "<cac:PostalAddress>",
-                    "<cac:PartyName/><cac:PostalAddress>",
-                    1,
-                );
+                let missing_name = insert_party_name(&base_xml, "<cac:PartyName/>");
                 let errors = validate(&missing_name).unwrap();
                 assert!(
                     errors.iter().any(|error| {
@@ -10014,10 +10022,9 @@ mod tests {
                     "{document_kind} {party_label} PartyName without Name must be rejected: {errors:?}"
                 );
 
-                let duplicate_names = base_xml.replacen(
-                    "<cac:PostalAddress>",
-                    "<cac:PartyName><cbc:Name>One</cbc:Name><cbc:Name>Two</cbc:Name></cac:PartyName><cac:PostalAddress>",
-                    1,
+                let duplicate_names = insert_party_name(
+                    &base_xml,
+                    "<cac:PartyName><cbc:Name>One</cbc:Name><cbc:Name>Two</cbc:Name></cac:PartyName>",
                 );
                 let errors = validate(&duplicate_names).unwrap();
                 assert!(
@@ -10031,10 +10038,9 @@ mod tests {
                 );
 
                 // Foreign-namespace and nested Name elements are not direct CBC children.
-                let extension_name = base_xml.replacen(
-                    "<cac:PostalAddress>",
-                    "<cac:PartyName><ext:Name xmlns:ext=\"urn:example:extension\">Extension</ext:Name><ext:Wrapper xmlns:ext=\"urn:example:extension\"><cbc:Name>Nested</cbc:Name></ext:Wrapper></cac:PartyName><cac:PostalAddress>",
-                    1,
+                let extension_name = insert_party_name(
+                    &base_xml,
+                    "<cac:PartyName><ext:Name xmlns:ext=\"urn:example:extension\">Extension</ext:Name><ext:Wrapper xmlns:ext=\"urn:example:extension\"><cbc:Name>Nested</cbc:Name></ext:Wrapper></cac:PartyName>",
                 );
                 let errors = validate(&extension_name).unwrap();
                 assert!(
