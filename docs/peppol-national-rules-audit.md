@@ -32,7 +32,48 @@ The table summarizes the selected national-rule families present in the implemen
 | SE-R-007–SE-R-010 | Implemented | Warnings; UBL Invoice and CreditNote; PaymentMeansCode 30 with the matching Plusgiro/Bankgiro branch ID; numeric and length recommendations. |
 | SE-R-011–SE-R-012 | Intentionally inactive | Official November 2026 UBL Schematron assertions are `false()`; no findings are emitted and no local heuristic is substituted. |
 | SE-R-013 | Implemented | Fatal; UBL Invoice and CreditNote. For each existing seller PartyLegalEntity/CompanyID in Swedish supplier context, the 10-character organization number must pass the published Swedish Luhn check; SE-R-003 numeric and SE-R-004 length checks remain separate assertions. |
-| IT-R-001–IT-R-004 | Implemented | Fatal; Peppol UBL Invoice and CreditNote for an Italian supplier country variable. IT-R-001 validates every non-VAT seller PartyTaxScheme CompanyID against the normalized `^[A-Z0-9]{11,16}$` expression; IT-R-002–IT-R-004 require StreetName, CityName, and PostalZone elements (element presence, so empty elements satisfy the published assertions). |
+| IT-R-001–IT-R-004 | Implemented | Fatal; Peppol UBL Invoice and CreditNote for an Italian supplier country variable. IT-R-001 validates every non-VAT seller PartyTaxScheme CompanyID against the normalized `^[A-Z0-9]{11,16}# Peppol national-rules audit — November 2026
+
+## Audit baseline
+
+- Repository: `PetrImam/einvoice-tool`
+- Branch: `feature/peppol-country-type-rules`
+- Implementation source audit baseline: `9b71e908bd8d74104da4f8f673cf2aee35aa88a2` (the subsequent commits in this cleanup stage change audit documentation only).
+- Reference release: Peppol BIS Billing 3.1.0 / 2026-Q4, published 2026-11-23.
+- Syntax covered by this audit: Peppol UBL Invoice and UBL CreditNote. Rules explicitly limited to Invoice remain Invoice-only.
+- This is an implementation inventory, not a claim of national CIUS completeness or legal/tax compliance.
+
+Primary references:
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/bis/
+- https://docs.peppol.eu/poacc/billing/3.0/national-rules/
+- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/release-notes/
+
+## Current implementation found in `src/lib.rs`
+
+The table summarizes the selected national-rule families present in the implementation at the audit baseline. Detailed country sections below preserve each rule's published scope and severity.
+
+| Rule | Current status | Scope / notes |
+|---|---|---|
+| DK-R-002–DK-R-006 | Implemented | Fatal; Peppol UBL. DK-R-002 requires seller CompanyID when the seller postal country is exactly DK (Invoice/CreditNote); DK-R-003 checks TST classification version, DK-R-004 validates ZZZ non-VAT reason syntax, and DK-R-005/006 check allowed payment codes and bank/registration identifiers in DK/DK Invoice context. |
+| DE-R-001–DE-R-009 | Implemented | Fatal; Peppol UBL Invoice and CreditNote; both seller and buyer postal-address countries DE. Checks PaymentMeans, seller Contact, seller city/postal code/contact fields, and buyer city/postal code. |
+| DE-R-026 | Implemented | Warning; UBL Invoice and CreditNote; both postal countries DE; type code 384 without preceding invoice reference. |
+| SK-R-001 | Implemented | Warning; UBL Invoice only; type code 384; seller/buyer country variables resolve SK using the official VAT-prefix-first fallback. |
+| SK-R-002–SK-R-007 | Implemented | Warnings; UBL Invoice and CreditNote; both postal countries SK; seller/buyer street, city, and postal code. |
+| SE-R-001–SE-R-004 | Implemented | Fatal; UBL Invoice and CreditNote. Swedish supplier postal country; VAT number shape and seller legal registration number numeric/length checks. |
+| SE-R-005 | Implemented | Fatal; UBL Invoice and CreditNote. Non-VAT Seller tax registration identifier must normalize to `GODKÄND FÖR F-SKATT` when the seller has a legal CompanyID. |
+| SE-R-006 | Implemented | Fatal; UBL Invoice and CreditNote; domestic Swedish seller/buyer only, seller VAT prefix SE, category S only, rates 6/12/25. |
+| SE-R-007–SE-R-010 | Implemented | Warnings; UBL Invoice and CreditNote; PaymentMeansCode 30 with the matching Plusgiro/Bankgiro branch ID; numeric and length recommendations. |
+| SE-R-011–SE-R-012 | Intentionally inactive | Official November 2026 UBL Schematron assertions are `false()`; no findings are emitted and no local heuristic is substituted. |
+| SE-R-013 | Implemented | Fatal; UBL Invoice and CreditNote. For each existing seller PartyLegalEntity/CompanyID in Swedish supplier context, the 10-character organization number must pass the published Swedish Luhn check; SE-R-003 numeric and SE-R-004 length checks remain separate assertions. |
+ expression; IT-R-002–IT-R-004 require StreetName, CityName, and PostalZone elements (element presence, so empty elements satisfy the published assertions). |
+| DK-R-007–DK-R-011, DK-R-013–DK-R-014, DK-R-016–DK-R-017 | Implemented | Fatal; additional Danish UBL payment, identifier-scheme, and domestic CreditNote checks. Invoice-only payment assertions remain Invoice-only; country and document contexts are rule-specific. |
+| GR-R-001-1–GR-R-001-4, GR-R-001-6–GR-R-001-7, GR-R-002–GR-R-006, GR-R-008-2–GR-R-008-3, GR-R-009–GR-R-010 | Implemented | Fatal; selected Greek sender, invoice-ID, VAT, party-name, and document-reference assertions for UBL Invoice/CreditNote. Removed GR-R-001-5 is not implemented. |
+| GR-S-008-1, GR-S-011 | Implemented | Warnings; Greek invoice-URL and seller VAT-identifier recommendations. |
+| IS-R-001–IS-R-010 | Implemented | Selected Icelandic UBL rules; IS-R-001 is a warning, remaining listed rules are fatal, with contexts and conditions preserved individually. |
+| NL-R-001–NL-R-009 | Implemented | Fatal; selected Dutch supplier/buyer/tax-representative address, identifier, CreditNote reference, payment-means, and order-reference checks. |
+| NO-R-001 | Implemented | Fatal; Norwegian VAT identifier format and MOD-11 validation when the selected CompanyID begins with NO. |
+| NO-R-002 | Implemented | Warning; Norwegian Foretaksregisteret recommendation. |
 
 ## Sweden (SE)
 
