@@ -5921,8 +5921,7 @@ fn is_peppol_r052_identifier(node: Node) -> bool {
 
     let path_matches = match node.tag_name().name() {
         "EndpointID" => {
-            parent.tag_name().name() == "Party"
-                && parent.tag_name().namespace() == Some(CAC_NS)
+            parent.tag_name().name() == "Party" && parent.tag_name().namespace() == Some(CAC_NS)
         },
         "ID" => {
             parent.tag_name().name() == "PartyIdentification"
@@ -15744,7 +15743,12 @@ mod peppol_common_rule_tests {
     fn peppol_common_r052_rejects_wrong_length_and_non_ascii_digits() {
         let mut xml = peppol_invoice();
         let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
-        for invalid in ["123456789", "12345678901", "12345678A0", "１２３４５６７８９０"] {
+        for invalid in [
+            "123456789",
+            "12345678901",
+            "12345678A0",
+            "１２３４５６７８９０",
+        ] {
             xml.insert_str(
                 seller_close,
                 &format!(r#"<cbc:EndpointID schemeID="0096">{invalid}</cbc:EndpointID>"#),
