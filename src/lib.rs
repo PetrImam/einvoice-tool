@@ -3332,6 +3332,9 @@ fn validate_peppol_vat_identifiers(
             ));
         }
 
+        let mut seller_vat_groups = 0usize;
+        let mut seller_tax_registration_groups = 0usize;
+
         for (index, group) in groups.iter().enumerate() {
             let tax_schemes: Vec<Node> = group
                 .children()
@@ -3381,9 +3384,32 @@ fn validate_peppol_vat_identifiers(
                 ));
             }
 
-            let is_vat_scheme = tax_schemes.len() == 1
-                && optional_text(tax_schemes[0], &["ID"])
-                    .is_some_and(|value| value.eq_ignore_ascii_case("VAT"));
+            let scheme_id = if tax_schemes.len() == 1 {
+                optional_text(tax_schemes[0], &["ID"])
+            } else {
+                None
+            };
+            let is_vat_scheme = scheme_id.as_deref() == Some("VAT");
+
+            if account_name == "AccountingSupplierParty" {
+                if let Some(value) = scheme_id.as_deref() {
+                    if value == "VAT" {
+                        seller_vat_groups += 1;
+                    } else {
+                        seller_tax_registration_groups += 1;
+                    }
+                }
+            } else if account_name == "AccountingCustomerParty"
+                && !tax_schemes.is_empty()
+                && scheme_id.is_some()
+                && !is_vat_scheme
+            {
+                errors.push(format!(
+                    "PEPPOL-STRUCTURE-SEMANTICS: у {label} PartyTaxScheme TaxScheme/ID должен быть VAT; найдено {}",
+                    scheme_id.as_deref().unwrap_or_default()
+                ));
+            }
+
             if is_vat_scheme {
                 for company_id in company_ids {
                     if let Some(value) = company_id.text() {
@@ -3391,6 +3417,19 @@ fn validate_peppol_vat_identifiers(
                     }
                 }
             }
+        }
+
+        // The Seller may provide BT-31 (VAT identifier), BT-32 (tax
+        // registration identifier), or both. If both groups are supplied,
+        // exactly one must use VAT and the other must use a non-VAT scheme.
+        if account_name == "AccountingSupplierParty"
+            && groups.len() == 2
+            && seller_vat_groups + seller_tax_registration_groups == 2
+            && (seller_vat_groups != 1 || seller_tax_registration_groups != 1)
+        {
+            errors.push(
+                "PEPPOL-STRUCTURE-SEMANTICS: две группы Seller PartyTaxScheme должны представлять ровно один VAT identifier и один tax registration identifier".to_string()
+            );
         }
     }
 
