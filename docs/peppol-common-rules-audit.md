@@ -118,6 +118,28 @@ The agreed next project activity is the consolidated local audit and validation 
 
 UBL 2.1 permits multiple `cac:PartyLegalEntity` groups within `cac:Party`. Validation paths that used `find_path` for a single group could therefore miss a `cbc:CompanyID` in a later group. The implementation now gathers all direct `CompanyID` children across the party's legal-entity groups for the Danish DK-R-002, DK-R-014, and DK-R-017 checks, the Icelandic IS-R-002/IS-R-004 identifier checks, and buyer legal-registration-ID presence used by conditional VAT checks. The Danish regression coverage places the identifier only in the second `PartyLegalEntity` group and verifies required-presence and scheme validation. This is a targeted structural correction; it does not add a blanket cardinality restriction to a repeatable UBL group.
 
+## Architecture audit — PartyTaxScheme cardinality
+
+The November 2026 Peppol BIS Billing syntax narrows the UBL 2.1 repeatable
+`cac:PartyTaxScheme` group by party context: Seller permits 0..2 groups,
+Buyer permits 0..1, and TaxRepresentativeParty requires exactly one. The
+validator already checked the required `CompanyID` and `TaxScheme/ID`
+children of each supplied Seller/Buyer group and already enforced exactly one
+tax-scheme group for a tax representative, but it did not enforce the
+Seller/Buyer group-level upper bounds.
+
+The validator now rejects more than two Seller groups or more than one Buyer
+group with `UBL-STRUCTURE-CARDINALITY`. It continues to validate each
+supplied group's required children, and does not reject the valid Seller
+two-group case (VAT identifier plus tax registration identifier). Regression
+coverage checks the Seller 0..2 boundary, Seller overflow, Buyer overflow,
+and the Seller limit for both Invoice and CreditNote.
+
+Official November 2026 syntax references:
+- Seller: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-invoice/cac-AccountingSupplierParty/cac-Party/cac-PartyTaxScheme/
+- Buyer: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-invoice/cac-AccountingCustomerParty/cac-Party/cac-PartyTaxScheme/
+- Tax representative: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-invoice/cac-TaxRepresentativeParty/cac-PartyTaxScheme/
+
 ## Evidence
 
 - OpenPeppol BIS Billing 3.1.0, November 2026 release notes: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/release-notes/
