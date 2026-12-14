@@ -9548,11 +9548,36 @@ mod tests {
     #[test]
     fn peppol_party_identification_cardinality_respects_party_context() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
+        let add_seller_identification = |xml: String, scheme: &str| {
+            let identification = format!(
+                "<cac:PartyIdentification><cbc:ID schemeID=\\"{scheme}\\">SELLER-ID</cbc:ID></cac:PartyIdentification>"
+            );
+            xml.replacen(
+                "<cac:PostalAddress>",
+                &format!("{identification}<cac:PostalAddress>"),
+                1,
+            )
+        };
+        let add_buyer_identification = |xml: String, scheme: &str| {
+            let identification = format!(
+                "<cac:PartyIdentification><cbc:ID schemeID=\\"{scheme}\\">BUYER-ID</cbc:ID></cac:PartyIdentification>"
+            );
+            let customer_start = xml
+                .find("<cac:AccountingCustomerParty>")
+                .expect("fixture must contain AccountingCustomerParty");
+            let insertion = xml[customer_start..]
+                .find("<cac:PostalAddress>")
+                .map(|offset| customer_start + offset)
+                .expect("buyer PostalAddress must exist");
+            let mut result = xml;
+            result.insert_str(insertion, &identification);
+            result
+        };
 
         // Seller PartyIdentification is repeatable (0..n).
-        let seller_two = add_seller_party_identification(
-            add_seller_party_identification(invoice.clone(), Some("0088")),
-            Some("SEPA"),
+        let seller_two = add_seller_identification(
+            add_seller_identification(invoice.clone(), "0088"),
+            "SEPA",
         );
         let errors = validate(&seller_two).unwrap();
         assert!(
@@ -9565,9 +9590,9 @@ mod tests {
         );
 
         // Buyer PartyIdentification is limited to zero or one group.
-        let buyer_two = add_buyer_party_identification(
-            add_buyer_party_identification(invoice.clone(), Some("0088")),
-            Some("9906"),
+        let buyer_two = add_buyer_identification(
+            add_buyer_identification(invoice.clone(), "0088"),
+            "9906",
         );
         let errors = validate(&buyer_two).unwrap();
         assert!(
