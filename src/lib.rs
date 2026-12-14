@@ -16082,7 +16082,7 @@ mod peppol_common_rule_tests {
     }
 
     #[test]
-    fn peppol_common_r054_normalizes_outer_space_but_rejects_internal_space_and_ignores_unmatched_paths()
+    fn peppol_common_r054_whitespace_and_context_scope
     {
         let mut xml = peppol_invoice();
         let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
@@ -16092,12 +16092,18 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert_eq!(
-            report.errors().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054")).count(),
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054"))
+                .count(),
             1,
             "R054 must accept outer whitespace, reject internal whitespace, and ignore unmatched contexts and schemes: {report:?}"
         );
         assert_eq!(
-            report.warnings().filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054")).count(),
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R054"))
+                .count(),
             0,
             "R054 violations must be fatal: {report:?}"
         );
