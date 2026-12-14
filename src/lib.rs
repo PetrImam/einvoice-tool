@@ -16082,8 +16082,7 @@ mod peppol_common_rule_tests {
     }
 
     #[test]
-    fn peppol_common_r054_whitespace_and_context_scope()
-    {
+    fn peppol_common_r054_whitespace_and_context_scope() {
         let mut xml = peppol_invoice();
         let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
         xml.insert_str(
