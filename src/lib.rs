@@ -9845,6 +9845,80 @@ mod tests {
     }
 
     #[test]
+    fn peppol_credit_note_tax_representative_checks_all_credit_note_rule_contexts() {
+        let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
+        let base = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("</CreditNote>", &format!("{representative}</CreditNote>"));
+
+        let errors = validate(&base).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                ["R193", "R194", "R195", "R196", "R197", "R199", "R200"]
+                    .iter()
+                    .any(|rule| error.contains(rule))
+                    || error.starts_with("BR-56:")
+            }),
+            "complete CreditNote tax representative must pass its rule set: {errors:?}"
+        );
+
+        let cases = [
+            (
+                "missing PartyName",
+                base.replace("<cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName>", ""),
+                "R193",
+            ),
+            (
+                "duplicate PartyTaxScheme",
+                base.replace(
+                    "</cac:PartyTaxScheme></cac:TaxRepresentativeParty>",
+                    "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>",
+                ),
+                "R194",
+            ),
+            (
+                "missing TaxScheme ID",
+                base.replace("<cbc:ID>VAT</cbc:ID>", ""),
+                "R195",
+            ),
+            (
+                "missing CompanyID",
+                base.replace("<cbc:CompanyID>FR932874294</cbc:CompanyID>", ""),
+                "R196",
+            ),
+            (
+                "missing PostalAddress",
+                base.replace("<cac:PostalAddress>", "<cac:RemovedPostalAddress>")
+                    .replace("</cac:PostalAddress>", "</cac:RemovedPostalAddress>"),
+                "R197",
+            ),
+            (
+                "missing Country",
+                base.replace(
+                    "<cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
+                    "",
+                ),
+                "R199",
+            ),
+            (
+                "missing country IdentificationCode",
+                base.replace(
+                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+                    "",
+                ),
+                "R200",
+            ),
+        ];
+
+        for (description, xml, rule) in cases {
+            let errors = validate(&xml).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "{description} must trigger {rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_credit_note_party_tax_scheme_company_id_is_required_when_group_is_present() {
         let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
             .replace("<cbc:CompanyID>DE 123456789</cbc:CompanyID>", "");
