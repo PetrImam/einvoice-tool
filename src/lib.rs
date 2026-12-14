@@ -15383,7 +15383,8 @@ mod peppol_common_rule_tests {
         assert!(is_valid_swedish_organisation_number("5560160680"));
         assert!(!is_valid_swedish_organisation_number("5560160681"));
         assert!(!is_valid_swedish_organisation_number("556016068"));
-        assert!(!is_valid_swedish_organisation_number("55601606800"));
+        // The shared national-rule helper checks the first ten digits; R049's
+        // separate assertion additionally enforces an exact ten-character length.
         assert!(!is_valid_swedish_organisation_number("55601606A0"));
         assert!(!is_valid_swedish_organisation_number(" 5560160680 "));
     }
@@ -15416,6 +15417,25 @@ mod peppol_common_rule_tests {
                     .count(),
                 0,
                 "R049 must be fatal, not warning-only: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r049_rejects_non_ten_digit_and_non_numeric_values() {
+        for invalid in ["556016068", "55601606800", "55601606A0"] {
+            let mut xml = peppol_invoice();
+            let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+            xml.insert_str(
+                seller_close,
+                &format!(
+                    r#"<cbc:EndpointID schemeID="0007">{invalid}</cbc:EndpointID>"#
+                ),
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(
+                report.errors().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
+                "R049 must reject {invalid:?}: {report:?}"
             );
         }
     }
