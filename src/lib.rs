@@ -5901,13 +5901,7 @@ fn is_peppol_r047_identifier(node: Node) -> bool {
     }
 }
 
-// PEPPOL-COMMON-R052 selects scheme 0096 only on the three party identifier
-// paths published by OpenPeppol: Party/EndpointID, Party/PartyIdentification/ID,
-// and Party/PartyTaxScheme/CompanyID, for supplier and customer parties.
-
-// PEPPOL-COMMON-R053 selects scheme 0198 only on the three party identifier
-// paths published by OpenPeppol: Party/EndpointID, Party/PartyIdentification/ID,
-// and Party/PartyTaxScheme/CompanyID, for supplier and customer parties.
+// PEPPOL-COMMON-R052 selects scheme 0096 on the three published supplier/customer identifier paths.
 fn is_peppol_r052_identifier(node: Node) -> bool {
     if !node.is_element()
         || node.tag_name().namespace() != Some(CBC_NS)
