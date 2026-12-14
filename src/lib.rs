@@ -9522,9 +9522,9 @@ mod tests {
 
         // Buyer permits only one PartyTaxScheme group.
         let buyer_two = invoice.replacen(
-            "<cac:PartyLegalEntity>\\n        <cbc:RegistrationName>Kunde AG",
+            "<cac:PartyLegalEntity>\n        <cbc:RegistrationName>Kunde AG",
             &format!(
-                "{extra_tax_scheme}\\n      <cac:PartyLegalEntity>\\n        <cbc:RegistrationName>Kunde AG"
+                "{extra_tax_scheme}\n      <cac:PartyLegalEntity>\n        <cbc:RegistrationName>Kunde AG"
             ),
             1,
         );
