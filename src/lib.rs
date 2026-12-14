@@ -4496,6 +4496,28 @@ fn is_xpath_numeric_value(value: &str) -> bool {
     integer_is_valid && fraction_is_valid && has_digit
 }
 
+// Mirrors the official OpenPeppol u:abn helper for an 11-digit Australian ABN.
+fn is_valid_australian_business_number(value: &str) -> bool {
+    let digits = value.as_bytes();
+    if digits.len() != 11 || !digits.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+
+    const WEIGHTS: [i32; 11] = [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
+    let weighted_sum: i32 = digits
+        .iter()
+        .zip(WEIGHTS)
+        .enumerate()
+        .map(|(index, (digit, weight))| {
+            let digit = i32::from(*digit - b'0');
+            let adjusted = if index == 0 { digit - 1 } else { digit };
+            adjusted * weight
+        })
+        .sum();
+
+    weighted_sum.rem_euclid(89) == 0
+}
+
 fn is_valid_swedish_organisation_number(value: &str) -> bool {
     // Exact logic of OpenPeppol u:checkSEOrgnr in the UBL Schematron:
     // numeric input, first nine digits as the main part, tenth as check digit.
@@ -5879,6 +5901,26 @@ fn is_peppol_r047_identifier(node: Node) -> bool {
     }
 }
 
+// PEPPOL-COMMON-R050 selects the same three UBL identifier paths for scheme 0151.
+fn is_peppol_r050_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0151")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
 // PEPPOL-COMMON-R049 selects the same three UBL identifier paths for scheme 0007.
 fn is_peppol_r049_identifier(node: Node) -> bool {
     if !node.is_element()
@@ -6103,6 +6145,25 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
         && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
     if !is_invoice && !is_credit_note {
         return errors;
+    }
+
+    // PEPPOL-COMMON-R050: Australian Business Number, scheme 0151.
+    // The official assertion normalizes XML whitespace, requires exactly
+    // eleven ASCII digits, and applies the OpenPeppol weighted modulo-89 check.
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r050_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        if !is_valid_australian_business_number(&value) {
+            errors.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: Some("PEPPOL-COMMON-R050".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R050: австралийский ABN {value:?} должен содержать ровно 11 цифр и иметь корректную контрольную сумму MOD-89"
+                ),
+            });
+        }
     }
 
     // PEPPOL-COMMON-R049: Swedish organization number, scheme 0007.
@@ -15486,6 +15547,112 @@ mod peppol_common_rule_tests {
                 .iter()
                 .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
             "R049 must ignore other schemes and ID outside PartyIdentification: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r050_reproduces_official_australian_abn_mod89_check() {
+        assert!(is_valid_australian_business_number("51824753556"));
+        assert!(is_valid_australian_business_number("53004085616"));
+        assert!(!is_valid_australian_business_number("51824753557"));
+        assert!(!is_valid_australian_business_number("01824753556"));
+        assert!(!is_valid_australian_business_number("5182475355"));
+        assert!(!is_valid_australian_business_number("5182475355A"));
+        assert!(!is_valid_australian_business_number(" 51824753556 "));
+    }
+
+    #[test]
+    fn peppol_common_r050_checks_all_three_contexts_on_invoice_and_credit_note_as_fatal() {
+        for (document_type, mut xml) in [
+            ("Invoice", peppol_invoice()),
+            ("CreditNote", peppol_credit_note()),
+        ] {
+            let identifiers = r#"<cbc:EndpointID schemeID="0151">51824753557</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0151">51824753557</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID="0151">51824753557</cbc:CompanyID></cac:PartyLegalEntity>"#;
+            let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+            xml.insert_str(seller_close, identifiers);
+            let customer_close = xml
+                .find("</cac:Party>")
+                .map(|first| first + "</cac:Party>".len())
+                .and_then(|start| {
+                    xml[start..]
+                        .find("</cac:Party>")
+                        .map(|offset| start + offset)
+                })
+                .expect("customer Party exists");
+            xml.insert_str(customer_close, identifiers);
+
+            let report = validate_detailed(&xml).unwrap();
+            assert_eq!(
+                report
+                    .errors()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R050"))
+                    .count(),
+                6,
+                "{document_type} must reject invalid ABNs in all three official contexts: {report:?}"
+            );
+            assert_eq!(
+                report
+                    .warnings()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R050"))
+                    .count(),
+                0,
+                "R050 must be fatal, not warning-only: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r050_accepts_valid_abns_and_normalizes_xml_whitespace() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0151\"> \t51824753556\r\n </cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0151\">53004085616</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0151\">51824753556</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R050")),
+            "valid ABNs, including XML whitespace around the value, must pass: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r050_rejects_wrong_length_non_numeric_and_bad_checksum_values() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="0151">5182475355</cbc:EndpointID><cbc:EndpointID schemeID="0151">5182475355A</cbc:EndpointID><cbc:EndpointID schemeID="0151">51824753557</cbc:EndpointID>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R050"))
+                .count(),
+            3,
+            "R050 must reject wrong length, non-numeric input, and invalid MOD-89 checksum: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r050_ignores_other_schemes_and_unmatched_identifier_paths() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="0211">51824753557</cbc:EndpointID><cac:AccountingContact><cbc:ID schemeID="0151">51824753557</cbc:ID></cac:AccountingContact>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R050")),
+            "R050 must ignore other schemes and ID outside PartyIdentification: {report:?}"
         );
     }
 
