@@ -1306,15 +1306,9 @@ fn validate_peppol_icelandic_rules(
 
     // IS-R-002: any seller legal CompanyID with schemeID 0196 satisfies
     // the published existence + attribute assertion.
-    let seller_has_kennitala =
-        find_path(supplier, &["PartyLegalEntity"]).is_some_and(|legal_entity| {
-            legal_entity.children().any(|node| {
-                node.is_element()
-                    && node.tag_name().name() == "CompanyID"
-                    && node.tag_name().namespace() == Some(CBC_NS)
-                    && node.attribute("schemeID") == Some("0196")
-            })
-        });
+    let seller_has_kennitala = party_legal_entity_company_ids(supplier)
+        .iter()
+        .any(|company_id| company_id.attribute("schemeID") == Some("0196"));
     if !seller_has_kennitala {
         errors.push(
             "IS-R-002: seljanda þarf að fylgja íslensk kennitala með schemeID=0196".to_string(),
@@ -1333,15 +1327,9 @@ fn validate_peppol_icelandic_rules(
 
     if let Some(customer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
         if customer_country(customer).as_deref() == Some("IS") {
-            let buyer_has_kennitala =
-                find_path(customer, &["PartyLegalEntity"]).is_some_and(|legal_entity| {
-                    legal_entity.children().any(|node| {
-                        node.is_element()
-                            && node.tag_name().name() == "CompanyID"
-                            && node.tag_name().namespace() == Some(CBC_NS)
-                            && node.attribute("schemeID") == Some("0196")
-                    })
-                });
+            let buyer_has_kennitala = party_legal_entity_company_ids(customer)
+                .iter()
+                .any(|company_id| company_id.attribute("schemeID") == Some("0196"));
             if !buyer_has_kennitala {
                 errors.push(
                     "IS-R-004: við íslenskan kaupanda þarf að fylgja kennitala með schemeID=0196"
@@ -1646,6 +1634,18 @@ fn validate_invoice_type_code(root: Node, profile: &ProfileDetection, errors: &m
             validate_peppol_invoice_type_country_restrictions(root, code, errors);
         }
     }
+}
+
+fn party_legal_entity_company_ids(party: Node) -> Vec<Node> {
+    party
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyLegalEntity"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .filter_map(|legal_entity| child(legal_entity, "CompanyID"))
+        .collect()
 }
 
 fn party_vat_country_prefix(party: Node) -> Option<String> {
@@ -3596,17 +3596,8 @@ fn peppol_tax_representative_has_vat_id(root: Node) -> bool {
 }
 
 fn peppol_buyer_has_legal_registration_id(root: Node) -> bool {
-    find_path(
-        root,
-        &["AccountingCustomerParty", "Party", "PartyLegalEntity"],
-    )
-    .is_some_and(|entity| {
-        entity.children().any(|node| {
-            node.is_element()
-                && node.tag_name().name() == "CompanyID"
-                && node.tag_name().namespace() == Some(CBC_NS)
-        })
-    })
+    find_path(root, &["AccountingCustomerParty", "Party"])
+        .is_some_and(|party| !party_legal_entity_company_ids(party).is_empty())
 }
 
 fn peppol_category_is_vat(category: Node, expected_code: &str) -> bool {
@@ -4788,18 +4779,11 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
 
     // DK-R-002: seller legal registration identifier is required whenever
     // the Danish supplier country variable is DK, even for cross-border buyers.
-    let seller_cvr = find_path(
-        root,
-        &[
-            "AccountingSupplierParty",
-            "Party",
-            "PartyLegalEntity",
-            "CompanyID",
-        ],
-    )
-    .and_then(|node| node.text())
-    .map(normalize_xml_space)
-    .unwrap_or_default();
+    let seller_cvr = find_path(root, &["AccountingSupplierParty", "Party"])
+        .and_then(|party| party_legal_entity_company_ids(party).into_iter().next())
+        .and_then(|node| node.text())
+        .map(normalize_xml_space)
+        .unwrap_or_default();
     if danish_supplier && seller_cvr.is_empty() {
         errors.push(
             "DK-R-002: для датского поставщика требуется CVR в PartyLegalEntity/CompanyID"
@@ -4811,15 +4795,9 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
     // The rule uses the seller-country variable only and also applies when
     // the buyer is outside Denmark or the buyer party is absent.
     if danish_supplier {
-        if let Some(company_id) = find_path(
-            root,
-            &[
-                "AccountingSupplierParty",
-                "Party",
-                "PartyLegalEntity",
-                "CompanyID",
-            ],
-        ) {
+        if let Some(company_id) = find_path(root, &["AccountingSupplierParty", "Party"])
+            .and_then(|party| party_legal_entity_company_ids(party).into_iter().next())
+        {
             let scheme_id = company_id
                 .attribute("schemeID")
                 .map(normalize_xml_space)
@@ -4867,7 +4845,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
 
         // DK-R-017: if the buyer CompanyID exists in a DK/DK transaction,
         // its schemeID must normalize to exactly 0184.
-        if let Some(company_id) = find_path(customer, &["PartyLegalEntity", "CompanyID"]) {
+        if let Some(company_id) = party_legal_entity_company_ids(customer).into_iter().next() {
             let scheme_id = company_id
                 .attribute("schemeID")
                 .map(normalize_xml_space)
