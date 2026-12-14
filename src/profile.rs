@@ -41,12 +41,14 @@ const PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID: &str = "urn:peppol:bis:billing_wi
 const PEPPOL_FRANCE_REGULATED_PROFILE_ID: &str = "urn:peppol:france:billing:regulated";
 const PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID: &str = "urn:peppol:france:billing:non-regulated";
 
-/// Identifies a supported UBL profile using exact BT-24 and BT-23 values.
+/// Identifies a supported UBL profile from its BT-24 and BT-23 values.
 ///
-/// Whitespace around XML text values is ignored, but identifiers are otherwise
-/// compared exactly. XRechnung allows its business-process identifier to be
-/// selected by the applicable process; Peppol Billing 3.0 accepts the standard billing identifiers and the two
-/// temporary French national process identifiers introduced for the November 2026 release.
+/// Surrounding whitespace is trimmed. For generic EN 16931 and XRechnung,
+/// the CustomizationID selects the profile and any non-empty ProfileID is
+/// accepted. Peppol Billing 3.0 additionally requires ProfileID to match one
+/// of its supported process identifiers, including the two temporary French
+/// regulated and non-regulated identifiers introduced for the November 2026
+/// release.
 pub fn detect_profile(
     customization_id: Option<&str>,
     profile_id: Option<&str>,
