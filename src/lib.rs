@@ -10045,9 +10045,7 @@ mod tests {
                 assert!(
                     errors.iter().any(|error| {
                         error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                            && error.contains(&format!(
-                                "{party_label}/cac:PartyLegalEntity #2"
-                            ))
+                            && error.contains(&format!("{party_label}/cac:PartyLegalEntity #2"))
                             && error.contains("at most one cbc:CompanyID")
                             && error.contains("found 2")
                     }),
