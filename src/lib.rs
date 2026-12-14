@@ -1516,6 +1516,31 @@ fn validate_peppol_greek_invoice_id_rules(
     }
 }
 
+fn profile_identifier_counts(root: Node) -> (usize, usize) {
+    let customization_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CustomizationID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+    let profile_id_count = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "ProfileID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .count();
+
+    (customization_id_count, profile_id_count)
+}
+
+fn has_unambiguous_profile_identifiers(root: Node) -> bool {
+    profile_identifier_counts(root) == (1, 1)
+}
+
 fn optional_text(node: Node, path: &[&str]) -> Option<String> {
     find_path(node, path)
         .and_then(|value| value.text())
@@ -5161,22 +5186,7 @@ fn validate_document(root: Node) -> Vec<String> {
 
     let mut errors: Vec<String> = Vec::new();
 
-    let customization_id_count = root
-        .children()
-        .filter(|node| {
-            node.is_element()
-                && node.tag_name().name() == "CustomizationID"
-                && node.tag_name().namespace() == Some(CBC_NS)
-        })
-        .count();
-    let profile_id_count = root
-        .children()
-        .filter(|node| {
-            node.is_element()
-                && node.tag_name().name() == "ProfileID"
-                && node.tag_name().namespace() == Some(CBC_NS)
-        })
-        .count();
+    let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
 
     let customization_id = optional_text(root, &["CustomizationID"]);
     let profile_id = optional_text(root, &["ProfileID"]);
@@ -6557,6 +6567,9 @@ fn is_peppol_r040_identifier(node: Node) -> bool {
 
 fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
     let mut errors = Vec::new();
+    if !has_unambiguous_profile_identifiers(root) {
+        return errors;
+    }
     let customization_id = optional_text(root, &["CustomizationID"]);
     let profile_id = optional_text(root, &["ProfileID"]);
     if !matches!(
@@ -6833,6 +6846,9 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
 
 fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
     let mut warnings = Vec::new();
+    if !has_unambiguous_profile_identifiers(root) {
+        return warnings;
+    }
     let customization_id = optional_text(root, &["CustomizationID"]);
     let profile_id = optional_text(root, &["ProfileID"]);
     if !matches!(
@@ -7035,6 +7051,9 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
 
 fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue> {
     let mut warnings = Vec::new();
+    if !has_unambiguous_profile_identifiers(root) {
+        return warnings;
+    }
     let customization_id = optional_text(root, &["CustomizationID"]);
     let profile_id = optional_text(root, &["ProfileID"]);
     if !matches!(
@@ -7435,23 +7454,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
 
 fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
     let mut warnings = Vec::new();
-    let customization_id_count = root
-        .children()
-        .filter(|node| {
-            node.is_element()
-                && node.tag_name().name() == "CustomizationID"
-                && node.tag_name().namespace() == Some(CBC_NS)
-        })
-        .count();
-    let profile_id_count = root
-        .children()
-        .filter(|node| {
-            node.is_element()
-                && node.tag_name().name() == "ProfileID"
-                && node.tag_name().namespace() == Some(CBC_NS)
-        })
-        .count();
-    if customization_id_count != 1 || profile_id_count != 1 {
+    if !has_unambiguous_profile_identifiers(root) {
         return warnings;
     }
 
@@ -10272,6 +10275,59 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("TaxTotal: повторяется денежный элемент TaxAmount"))
         );
+    }
+
+    fn assert_ambiguous_profile_skips_peppol_collectors(xml: &str) {
+        let document = parse_document(xml).unwrap();
+        let root = document.root_element();
+
+        assert!(collect_peppol_common_errors(root).is_empty());
+        assert!(collect_peppol_common_warnings(root).is_empty());
+        assert!(collect_peppol_billing_reference_warnings(root).is_empty());
+
+        let report = validate_detailed(xml).unwrap();
+        assert!(
+            report.issues.iter().any(|issue| {
+                issue.message.contains("CustomizationID (BT-24) не должен повторяться")
+                    || issue.message.contains("ProfileID (BT-23) не должен повторяться")
+            }),
+            "the duplicate identifier must still be reported: {:#?}",
+            report.issues
+        );
+        assert!(
+            report.issues.iter().all(|issue| {
+                !issue.code.as_deref().is_some_and(|code| {
+                    code.starts_with("PEPPOL-COMMON-")
+                        || code.starts_with("NO-R-")
+                        || code.starts_with("GR-R-")
+                        || code.starts_with("GR-S-")
+                        || code.starts_with("IS-R-")
+                        || code.starts_with("DE-R-")
+                        || code.starts_with("SK-R-")
+                })
+            }),
+            "PEPPOL collectors must not run for an ambiguous profile: {:#?}",
+            report.issues
+        );
+    }
+
+    #[test]
+    fn duplicate_customization_id_disables_all_peppol_collectors() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "</cbc:CustomizationID>",
+                "</cbc:CustomizationID><cbc:CustomizationID>urn:example:second-profile</cbc:CustomizationID>",
+            );
+        assert_ambiguous_profile_skips_peppol_collectors(&xml);
+    }
+
+    #[test]
+    fn duplicate_profile_id_disables_all_peppol_collectors() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</cbc:ProfileID>",
+            "</cbc:ProfileID><cbc:ProfileID>urn:example:second-process</cbc:ProfileID>",
+        );
+        assert_ambiguous_profile_skips_peppol_collectors(&xml);
     }
 
     #[test]
