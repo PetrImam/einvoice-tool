@@ -5912,7 +5912,7 @@ fn is_valid_italian_vat_code(value: &str) -> bool {
         .iter()
         .enumerate()
         .map(|(index, digit)| {
-            let digit = (digit - b'0') as usize;
+            let digit = (*digit - b'0') as usize;
             if index % 2 == 1 {
                 (DOUBLED_DIGIT[digit] - b'0') as u32
             } else {
