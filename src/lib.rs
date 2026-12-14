@@ -17641,3 +17641,4 @@ mod peppol_common_rule_tests {
         assert!(!has_r058_warning(&xml), "non-VAT TaxScheme is outside R058");
     }
 }
+
