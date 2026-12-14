@@ -6023,6 +6023,67 @@ fn is_peppol_r054_identifier(node: Node) -> bool {
     })
 }
 
+// PEPPOL-COMMON-R055 selects scheme 0190 on the three published supplier/customer identifier paths.
+fn is_peppol_r055_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0190")
+    {
+        return false;
+    }
+
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if !parent.is_element() {
+        return false;
+    }
+
+    let path_matches = match node.tag_name().name() {
+        "EndpointID" => {
+            parent.tag_name().name() == "Party" && parent.tag_name().namespace() == Some(CAC_NS)
+        }
+        "ID" => {
+            parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+                && parent.parent().is_some_and(|party| {
+                    party.is_element()
+                        && party.tag_name().name() == "Party"
+                        && party.tag_name().namespace() == Some(CAC_NS)
+                })
+        }
+        "CompanyID" => {
+            parent.tag_name().name() == "PartyTaxScheme"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+                && parent.parent().is_some_and(|party| {
+                    party.is_element()
+                        && party.tag_name().name() == "Party"
+                        && party.tag_name().namespace() == Some(CAC_NS)
+                })
+        }
+        _ => false,
+    };
+    if !path_matches {
+        return false;
+    }
+
+    let party = if node.tag_name().name() == "EndpointID" {
+        parent
+    } else if let Some(party) = parent.parent() {
+        party
+    } else {
+        return false;
+    };
+    party.parent().is_some_and(|party_group| {
+        party_group.is_element()
+            && party_group.tag_name().namespace() == Some(CAC_NS)
+            && matches!(
+                party_group.tag_name().name(),
+                "AccountingSupplierParty" | "AccountingCustomerParty"
+            )
+    })
+}
+
 // PEPPOL-COMMON-R053 selects scheme 0198 on the same three supplier/customer identifier paths.
 fn is_peppol_r053_identifier(node: Node) -> bool {
     if !node.is_element()
@@ -6405,6 +6466,25 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 code: Some("PEPPOL-COMMON-R054".to_string()),
                 message: format!(
                     "PEPPOL-COMMON-R054: номер KVK {value:?} должен содержать ровно 8 цифр"
+                ),
+            });
+        }
+    }
+
+    // PEPPOL-COMMON-R055: Dutch organization identification number (OIN), scheme 0190.
+    // The published XPath applies normalize-space() and requires exactly twenty ASCII digits.
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r055_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        let valid = value.len() == 20 && value.bytes().all(|byte| byte.is_ascii_digit());
+        if !valid {
+            errors.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: Some("PEPPOL-COMMON-R055".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R055: нидерландский идентификационный номер организации OIN {value:?} должен содержать ровно 20 цифр"
                 ),
             });
         }
@@ -16105,6 +16185,116 @@ mod peppol_common_rule_tests {
                 .count(),
             0,
             "R054 violations must be fatal: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r055_rejects_wrong_length_and_non_ascii_digits() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        for invalid in [
+            "1234567890123456789",
+            "123456789012345678901",
+            "1234567890123456789A",
+            "１２３４５６７８９０１２３４５６７８９０",
+        ] {
+            xml.insert_str(
+                seller_close,
+                &format!(r#"<cbc:EndpointID schemeID="0190">{invalid}</cbc:EndpointID>"#),
+            );
+        }
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R055"))
+                .count(),
+            4,
+            "R055 must reject wrong lengths and non-ASCII/non-numeric values: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r055_checks_all_three_official_paths_on_invoice_and_credit_note_as_fatal() {
+        for (document_type, mut xml) in [
+            ("Invoice", peppol_invoice()),
+            ("CreditNote", peppol_credit_note()),
+        ] {
+            let identifiers = r#"<cbc:EndpointID schemeID="0190">1234567890123456789A</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0190">1234567890123456789A</cbc:ID></cac:PartyIdentification><cac:PartyTaxScheme><cbc:CompanyID schemeID="0190">1234567890123456789A</cbc:CompanyID></cac:PartyTaxScheme>"#;
+            let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+            xml.insert_str(seller_close, identifiers);
+            let customer_close = xml
+                .find("</cac:Party>")
+                .map(|first| first + "</cac:Party>".len())
+                .and_then(|start| {
+                    xml[start..]
+                        .find("</cac:Party>")
+                        .map(|offset| start + offset)
+                })
+                .expect("customer Party exists");
+            xml.insert_str(customer_close, identifiers);
+            let report = validate_detailed(&xml).unwrap();
+            assert_eq!(
+                report
+                    .errors()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R055"))
+                    .count(),
+                6,
+                "{document_type} must reject invalid values in all three official paths: {report:?}"
+            );
+            assert_eq!(
+                report
+                    .warnings()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R055"))
+                    .count(),
+                0,
+                "R055 must be fatal: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r055_accepts_twenty_digits_and_normalizes_xml_whitespace() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="0190">  00001234567890123456&#x9;</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0190">12345678901234567890</cbc:ID></cac:PartyIdentification><cac:PartyTaxScheme><cbc:CompanyID schemeID="0190">98765432109876543210</cbc:CompanyID></cac:PartyTaxScheme>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R055")),
+            "R055 must normalize leading/trailing XML whitespace and accept any twenty digits: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r055_whitespace_and_context_scope() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="0190"> 12345678901234567890 </cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0190">1234567890 1234567890</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID="0190">1234567890123456789A</cbc:CompanyID></cac:PartyLegalEntity><cac:AccountingContact><cbc:ID schemeID="0190">1234567890123456789A</cbc:ID></cac:AccountingContact><cbc:EndpointID schemeID="0106">1234567890123456789A</cbc:EndpointID>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .errors()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R055"))
+                .count(),
+            1,
+            "R055 must accept outer whitespace, reject internal whitespace, and ignore unmatched contexts and schemes: {report:?}"
+        );
+        assert_eq!(
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R055"))
+                .count(),
+            0,
+            "R055 violations must be fatal: {report:?}"
         );
     }
 
