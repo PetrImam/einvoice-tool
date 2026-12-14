@@ -10288,8 +10288,12 @@ mod tests {
         let report = validate_detailed(xml).unwrap();
         assert!(
             report.issues.iter().any(|issue| {
-                issue.message.contains("CustomizationID (BT-24) не должен повторяться")
-                    || issue.message.contains("ProfileID (BT-23) не должен повторяться")
+                issue
+                    .message
+                    .contains("CustomizationID (BT-24) не должен повторяться")
+                    || issue
+                        .message
+                        .contains("ProfileID (BT-23) не должен повторяться")
             }),
             "the duplicate identifier must still be reported: {:#?}",
             report.issues
