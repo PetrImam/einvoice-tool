@@ -3251,23 +3251,11 @@ fn validate_xrechnung_conditional_fields(
                     // BR-DE-30: creditor identifier (BT-90) is a PartyIdentification with schemeID=SEPA.
                     let seller_has_creditor_id = find_path(
                         root,
-                        &["AccountingSupplierParty", "Party", "PartyIdentification"],
+                        &["AccountingSupplierParty", "Party"],
                     )
-                    .is_some_and(|party_id| {
-                        child(party_id, "ID").is_some_and(|id| {
-                            id.attribute("schemeID") == Some("SEPA")
-                                && id.text().is_some_and(|value| !value.trim().is_empty())
-                        })
-                    });
+                    .is_some_and(has_peppol_sepa_party_identifier);
                     let payee_has_creditor_id =
-                        find_path(root, &["PayeeParty", "PartyIdentification"]).is_some_and(
-                            |party_id| {
-                                child(party_id, "ID").is_some_and(|id| {
-                                    id.attribute("schemeID") == Some("SEPA")
-                                        && id.text().is_some_and(|value| !value.trim().is_empty())
-                                })
-                            },
-                        );
+                        child(root, "PayeeParty").is_some_and(has_peppol_sepa_party_identifier);
                     if !seller_has_creditor_id && !payee_has_creditor_id {
                         errors.push(
                             "BR-DE-30: при DirectDebit (BG-19) требуется Bank assigned creditor identifier (BT-90) с schemeID=SEPA у продавца или получателя платежа".to_string(),
@@ -5149,6 +5137,48 @@ fn validate_peppol_german_party_address_rules(
     }
 }
 
+fn validate_party_identification_cardinality(
+    party: Node,
+    party_label: &str,
+    max_groups: Option<usize>,
+    errors: &mut Vec<String>,
+) {
+    let groups: Vec<Node> = party
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyIdentification"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    if let Some(max_groups) = max_groups {
+        if groups.len() > max_groups {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyIdentification допускается не более {max_groups} групп; найдено {}",
+                groups.len()
+            ));
+        }
+    }
+
+    for (index, group) in groups.iter().enumerate() {
+        let ids = group
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "ID"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if ids != 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyIdentification #{} должен содержать ровно один cbc:ID; найдено {ids}",
+                index + 1
+            ));
+        }
+    }
+}
+
 fn validate_document(root: Node) -> Vec<String> {
     let is_invoice =
         root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
@@ -5233,6 +5263,39 @@ fn validate_document(root: Node) -> Vec<String> {
     } else {
         detect_profile(customization_id.as_deref(), profile_id.as_deref())
     };
+    if matches!(
+        &profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
+        // Peppol BIS narrows UBL PartyIdentification cardinality by context:
+        // Seller 0..n, Buyer 0..1, and PayeeParty 0..1. Each supplied group
+        // must contain exactly one cbc:ID.
+        if let Some(seller) = find_path(root, &["AccountingSupplierParty", "Party"]) {
+            validate_party_identification_cardinality(
+                seller,
+                "cac:AccountingSupplierParty/cac:Party",
+                None,
+                &mut errors,
+            );
+        }
+        if let Some(buyer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
+            validate_party_identification_cardinality(
+                buyer,
+                "cac:AccountingCustomerParty/cac:Party",
+                Some(1),
+                &mut errors,
+            );
+        }
+        if let Some(payee) = child(root, "PayeeParty") {
+            validate_party_identification_cardinality(
+                payee,
+                "cac:PayeeParty",
+                Some(1),
+                &mut errors,
+            );
+        }
+    }
+
     match &profile {
         ProfileDetection::Detected(_) => {}
         ProfileDetection::MissingCustomizationId => errors
@@ -9479,6 +9542,87 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R213")),
             "buyer CompanyID cardinality must be checked: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_party_identification_cardinality_respects_party_context() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+
+        // Seller PartyIdentification is repeatable (0..n).
+        let seller_two = add_seller_party_identification(
+            add_seller_party_identification(invoice.clone(), Some("0088")),
+            Some("SEPA"),
+        );
+        let errors = validate(&seller_two).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingSupplierParty")
+                    && error.contains("PartyIdentification")
+            }),
+            "multiple Seller PartyIdentification groups are permitted: {errors:?}"
+        );
+
+        // Buyer PartyIdentification is limited to zero or one group.
+        let buyer_two = add_buyer_party_identification(
+            add_buyer_party_identification(invoice.clone(), Some("0088")),
+            Some("9906"),
+        );
+        let errors = validate(&buyer_two).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingCustomerParty")
+                    && error.contains("PartyIdentification")
+                    && error.contains("не более 1")
+            }),
+            "multiple Buyer PartyIdentification groups must be rejected: {errors:?}"
+        );
+
+        // Payee PartyIdentification is also limited to zero or one group.
+        let payee = "<cac:PayeeParty><cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification><cac:PartyIdentification><cbc:ID schemeID=\"0088\">4006381333932</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>Payee</cbc:Name></cac:PartyName></cac:PayeeParty>";
+        let payee_two = invoice.replacen("<cac:PaymentMeans>", &format!("{payee}<cac:PaymentMeans>"), 1);
+        let errors = validate(&payee_two).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("PayeeParty")
+                    && error.contains("PartyIdentification")
+                    && error.contains("не более 1")
+            }),
+            "multiple Payee PartyIdentification groups must be rejected: {errors:?}"
+        );
+
+        // Every PartyIdentification group must contain exactly one cbc:ID.
+        let missing_id = invoice.replacen(
+            "<cac:PostalAddress>",
+            "<cac:PartyIdentification/><cac:PostalAddress>",
+            1,
+        );
+        let errors = validate(&missing_id).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("PartyIdentification #1")
+                    && error.contains("ровно один cbc:ID")
+            }),
+            "PartyIdentification without ID must be rejected: {errors:?}"
+        );
+
+        let duplicate_id = invoice.replacen(
+            "<cac:PostalAddress>",
+            "<cac:PartyIdentification><cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID></cac:PartyIdentification><cac:PostalAddress>",
+            1,
+        );
+        let errors = validate(&duplicate_id).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("PartyIdentification #1")
+                    && error.contains("найдено 2")
+            }),
+            "PartyIdentification with multiple IDs must be rejected: {errors:?}"
         );
     }
 
