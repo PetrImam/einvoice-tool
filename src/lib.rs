@@ -5860,6 +5860,25 @@ fn is_peppol_r045_identifier(node: Node) -> bool {
     }
 }
 
+fn is_peppol_r047_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0211")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
 // PEPPOL-COMMON-R046 selects only cbc:EndpointID with schemeID 9907.
 fn is_peppol_r046_endpoint(node: Node) -> bool {
     node.is_element()
@@ -5871,6 +5890,38 @@ fn is_peppol_r046_endpoint(node: Node) -> bool {
 // OpenPeppol u:checkCodiceIPA accepts exactly six ASCII letters or digits.
 fn is_valid_codice_ipa(value: &str) -> bool {
     value.len() == 6 && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+// Mirrors OpenPeppol u:checkPIVAseIT: non-IT prefixes are accepted; IT/it
+// values must contain an 11-digit Partita IVA with a valid modulo-10 check.
+fn is_valid_italian_vat_code(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if !bytes.starts_with(b"IT") && !bytes.starts_with(b"it") {
+        return true;
+    }
+
+    let Some(number) = bytes.get(2..) else {
+        return false;
+    };
+    if number.len() != 11 || !number.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+
+    const DOUBLED_DIGIT: &[u8; 10] = b"0246813579";
+    let sum: u32 = number
+        .iter()
+        .enumerate()
+        .map(|(index, digit)| {
+            let digit = (digit - b'0') as usize;
+            if index % 2 == 1 {
+                (DOUBLED_DIGIT[digit] - b'0') as u32
+            } else {
+                digit as u32
+            }
+        })
+        .sum();
+
+    sum % 10 == 0
 }
 
 // PEPPOL-COMMON-R045 mirrors the official XPath u:checkCF and u:checkCF16
@@ -6172,6 +6223,25 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                 code: Some("PEPPOL-COMMON-R046".to_string()),
                 message: format!(
                     "PEPPOL-COMMON-R046: Codice Fiscale {value:?} не соответствует формату u:checkCF"
+                ),
+            });
+        }
+    }
+
+    // PEPPOL-COMMON-R047: Italian Partita IVA warning for scheme 0211.
+    // The official context selects EndpointID, PartyIdentification/ID, and
+    // CompanyID; checkPIVAseIT intentionally accepts non-IT-prefixed values.
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r047_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        if !is_valid_italian_vat_code(&value) {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("PEPPOL-COMMON-R047".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R047: Italian VAT Code {value:?} не соответствует формату u:checkPIVAseIT"
                 ),
             });
         }
@@ -15184,6 +15254,85 @@ mod peppol_common_rule_tests {
                 .iter()
                 .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R046")),
             "R046 must select only EndpointID with schemeID 9907: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r047_reproduces_official_check_piva_se_it() {
+        assert!(is_valid_italian_vat_code("IT12345678903"));
+        assert!(is_valid_italian_vat_code("it12345678903"));
+        assert!(!is_valid_italian_vat_code("IT12345678904"));
+        assert!(!is_valid_italian_vat_code("IT1234567890"));
+        assert!(!is_valid_italian_vat_code("IT1234567890A"));
+        // The published helper returns true for values without an IT/it prefix.
+        assert!(is_valid_italian_vat_code("DE123"));
+        assert!(is_valid_italian_vat_code("iT12345678904"));
+    }
+
+    #[test]
+    fn peppol_common_r047_checks_three_identifier_contexts_on_invoice_and_credit_note_as_warning() {
+        for (document_type, mut xml) in [
+            ("Invoice", peppol_invoice()),
+            ("CreditNote", peppol_credit_note()),
+        ] {
+            let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+            xml.insert_str(
+                seller_close,
+                r#"<cbc:EndpointID schemeID="0211">IT12345678904</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0211">IT12345678904</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID="0211">IT12345678904</cbc:CompanyID></cac:PartyLegalEntity>"#,
+            );
+
+            let report = validate_detailed(&xml).unwrap();
+            assert_eq!(
+                report
+                    .warnings()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R047"))
+                    .count(),
+                3,
+                "{document_type} must warn for all three official contexts: {report:?}"
+            );
+            assert!(
+                !report
+                    .errors()
+                    .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R047")),
+                "R047 must remain warning-only for {document_type}: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r047_normalizes_xml_whitespace_and_accepts_non_italian_prefixes() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="0211">  IT12345678903
+ </cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0211">DE-not-an-Italian-number</cbc:ID></cac:PartyIdentification>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R047")),
+            "R047 must normalize outer XML whitespace and preserve the official non-IT bypass: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r047_ignores_other_schemes_and_unmatched_identifier_paths() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="0210">IT12345678904</cbc:EndpointID><cbc:EndpointID schemeID="9906">IT12345678904</cbc:EndpointID><cac:AccountingContact><cbc:ID schemeID="0211">IT12345678904</cbc:ID></cac:AccountingContact>"#,
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R047")),
+            "R047 must ignore other schemes and ID outside PartyIdentification: {report:?}"
         );
     }
 
