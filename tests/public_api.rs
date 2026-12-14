@@ -72,7 +72,10 @@ fn legacy_api_includes_fatal_peppol_common_errors() {
 
     let legacy_errors = validate(&xml).unwrap();
     let report = validate_detailed(&xml).unwrap();
-    let detailed_errors: Vec<&str> = report.errors().map(|issue| issue.message.as_str()).collect();
+    let detailed_errors: Vec<&str> = report
+        .errors()
+        .map(|issue| issue.message.as_str())
+        .collect();
     let legacy_messages: Vec<&str> = legacy_errors.iter().map(String::as_str).collect();
 
     assert!(legacy_errors
