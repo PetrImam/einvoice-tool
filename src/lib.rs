@@ -19423,10 +19423,8 @@ mod peppol_common_rule_tests {
             "duplicate Country must be rejected"
         );
 
-        let missing_country_code = valid.replace(
-            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
-            "",
-        );
+        let missing_country_code =
+            valid.replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "");
         assert!(
             validate_party(&missing_country_code)
                 .iter()
@@ -19467,6 +19465,4 @@ mod peppol_common_rule_tests {
             "AddressLine without one direct CBC Line must be rejected"
         );
     }
-
-
 }
