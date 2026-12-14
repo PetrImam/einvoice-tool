@@ -3,7 +3,7 @@ use einvoice_tool::{
     detect_profile, validate, validate_detailed, validate_js,
 };
 
-const VALID_INVOICE: &str = include_str!("../test.xml");
+const VALID_INVOICE: &str = include_str!(concat!(env!("OUT_DIR"), "/test.xml"));
 
 #[test]
 fn public_profile_detection_types_and_function_are_accessible() {

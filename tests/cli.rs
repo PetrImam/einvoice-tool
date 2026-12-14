@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_FILE_ID: AtomicU64 = AtomicU64::new(0);
 
+const VALID_INVOICE: &str = include_str!(concat!(env!("OUT_DIR"), "/test.xml"));
+
 fn write_temp_xml(contents: &str) -> PathBuf {
     let id = NEXT_FILE_ID.fetch_add(1, Ordering::Relaxed);
     let path =
@@ -22,7 +24,7 @@ fn run_cli(args: &[&str]) -> Output {
 
 #[test]
 fn cli_returns_zero_for_valid_invoice() {
-    let xml = include_str!("../test.xml");
+    let xml = VALID_INVOICE;
     let path = write_temp_xml(xml);
     let output = run_cli(&[path.to_str().unwrap()]);
     let _ = fs::remove_file(path);
@@ -33,7 +35,7 @@ fn cli_returns_zero_for_valid_invoice() {
 
 #[test]
 fn cli_returns_zero_for_warning_only_document() {
-    let xml = include_str!("../test.xml").replace(
+    let xml = VALID_INVOICE.replace(
         "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
         "<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>",
     );
@@ -49,7 +51,7 @@ fn cli_returns_zero_for_warning_only_document() {
 
 #[test]
 fn cli_returns_one_for_blocking_validation_errors() {
-    let xml = include_str!("../test.xml").replace(
+    let xml = VALID_INVOICE.replace(
         "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
         "",
     );

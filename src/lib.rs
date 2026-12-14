@@ -5820,6 +5820,32 @@ fn is_peppol_r059_identifier(node: Node) -> bool {
     }
 }
 
+// PEPPOL-COMMON-R044's Schematron context selects EndpointID and CompanyID
+// directly, and ID only when it is a PartyIdentification child.
+fn is_peppol_r044_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0201")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
+// OpenPeppol u:checkCodiceIPA accepts exactly six ASCII letters or digits.
+fn is_valid_codice_ipa(value: &str) -> bool {
+    value.len() == 6 && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
 // PEPPOL-COMMON-R040: GS1 Global Location Number (GLN), scheme 0088.
 fn is_valid_gln(value: &str) -> bool {
     let value = normalize_xml_space(value);
@@ -6032,6 +6058,25 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
         && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
     if !is_invoice && !is_credit_note {
         return warnings;
+    }
+
+    // PEPPOL-COMMON-R044: Italian IPA identifiers are advisory in the
+    // November 2026 release. Match the complete Schematron context union
+    // before applying normalize-space() and the six-character format check.
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r044_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        if !is_valid_codice_ipa(&value) {
+            warnings.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: Some("PEPPOL-COMMON-R044".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R044: IPA Code {value:?} должен содержать ровно 6 ASCII букв или цифр"
+                ),
+            });
+        }
     }
 
     // R058 applies to seller, buyer, and tax-representative VAT identifiers
@@ -6727,12 +6772,24 @@ pub fn validate_js(text: &str) -> String {
 }
 
 #[cfg(test)]
+macro_rules! test_fixture {
+    ($name:ident, "../test.xml") => {
+        const $name: &str = include_str!(concat!(env!("OUT_DIR"), "/test.xml"));
+    };
+    ($name:ident, "../tests/fixtures/kosit/derived-credit-note-01.xml") => {
+        const $name: &str = include_str!(concat!(env!("OUT_DIR"), "/derived-credit-note-01.xml"));
+    };
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    const VALID: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn as_peppol_invoice(xml: &str) -> String {
         xml.replace(
@@ -7919,7 +7976,7 @@ mod tests {
 
     #[test]
     fn peppol_r002_rejects_multiple_document_notes_on_credit_note_outside_germany() {
-        let xml = include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml")
+        let xml = include_str!(concat!(env!("OUT_DIR"), "/derived-credit-note-01.xml"))
             .replace(
                 "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
                 "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
@@ -10202,9 +10259,11 @@ fn fmt_i64_boundaries() {
 mod peppol_reference_period_tests {
     use super::*;
 
-    const VALID: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn as_peppol_invoice(xml: &str) -> String {
         xml.replace(
@@ -10426,7 +10485,7 @@ mod peppol_reference_period_tests {
 mod xrechnung_extension_fields_tests {
     use super::*;
 
-    const VALID: &str = include_str!("../test.xml");
+    test_fixture!(VALID, "../test.xml");
     const STANDARD_ID: &str =
         "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
     const EXTENSION_ID: &str = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
@@ -10572,7 +10631,7 @@ mod xrechnung_extension_fields_tests {
 mod xrechnung_conditional_fields_tests {
     use super::*;
 
-    const VALID_XRECHNUNG: &str = include_str!("../test.xml");
+    test_fixture!(VALID_XRECHNUNG, "../test.xml");
 
     #[test]
     fn delivery_address_requires_city_and_postcode() {
@@ -10726,7 +10785,7 @@ mod xrechnung_conditional_fields_tests {
 mod xrechnung_mandatory_fields_tests {
     use super::*;
 
-    const VALID_XRECHNUNG: &str = include_str!("../test.xml");
+    test_fixture!(VALID_XRECHNUNG, "../test.xml");
 
     #[test]
     fn complete_xrechnung_standard_mandatory_fields_pass() {
@@ -10965,9 +11024,11 @@ mod kosit_derived_negative_fixture_tests {
 mod credit_note_tests {
     use super::*;
 
-    const VALID: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn as_peppol_invoice(xml: &str) -> String {
         xml.replace(
@@ -11532,9 +11593,11 @@ mod credit_note_tests {
 mod peppol_german_contact_and_direct_debit_rule_tests {
     use super::*;
 
-    const VALID_XRECHNUNG: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_XRECHNUNG, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn german_peppol_credit_note() -> String {
         VALID_CREDIT_NOTE.replace(
@@ -11842,9 +11905,11 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
 mod peppol_danish_rules_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn danish_peppol_invoice() -> String {
         VALID_INVOICE
@@ -12568,9 +12633,11 @@ mod peppol_danish_rules_tests {
 mod peppol_greek_supplier_rule_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn greek_peppol_invoice() -> String {
         VALID_INVOICE
@@ -13266,9 +13333,11 @@ mod peppol_greek_supplier_rule_tests {
 mod peppol_greek_invoice_id_rule_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     const GREEK_INVOICE_ID: &str = "123456783|10/12/2026|1|4|A|B";
     const GREEK_CREDIT_NOTE_ID: &str = "123456783|04/04/2016|1|4|A|B";
@@ -13458,9 +13527,11 @@ mod peppol_greek_invoice_id_rule_tests {
 mod peppol_icelandic_rule_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn icelandic_peppol_invoice() -> String {
         let mut xml = VALID_INVOICE
@@ -13819,9 +13890,11 @@ mod peppol_icelandic_rule_tests {
 mod peppol_italian_rule_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn italian_peppol_invoice() -> String {
         let mut xml = VALID_INVOICE
@@ -13993,9 +14066,11 @@ mod peppol_italian_rule_tests {
 mod peppol_netherlands_rule_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn dutch_peppol_invoice() -> String {
         VALID_INVOICE
@@ -14234,9 +14309,11 @@ mod peppol_netherlands_rule_tests {
 mod peppol_swedish_rule_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn swedish_peppol_invoice() -> String {
         let mut xml = VALID_INVOICE
@@ -14496,9 +14573,11 @@ mod peppol_swedish_rule_tests {
 mod peppol_norwegian_rule_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn norwegian_peppol_invoice() -> String {
         VALID_INVOICE
@@ -14620,9 +14699,11 @@ mod peppol_norwegian_rule_tests {
 mod peppol_common_rule_tests {
     use super::*;
 
-    const VALID_INVOICE: &str = include_str!("../test.xml");
-    const VALID_CREDIT_NOTE: &str =
-        include_str!("../tests/fixtures/kosit/derived-credit-note-01.xml");
+    test_fixture!(VALID_INVOICE, "../test.xml");
+    test_fixture!(
+        VALID_CREDIT_NOTE,
+        "../tests/fixtures/kosit/derived-credit-note-01.xml"
+    );
 
     fn peppol_invoice() -> String {
         VALID_INVOICE.replace(
@@ -14657,6 +14738,133 @@ mod peppol_common_rule_tests {
             .unwrap()
             .warnings()
             .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R062"))
+    }
+
+    #[test]
+    fn peppol_common_r044_accepts_six_ascii_alphanumeric_characters() {
+        for value in ["ABC123", "ab0123", "A1B2C3", "  Ab1234  "] {
+            let normalized = normalize_xml_space(value);
+            assert!(is_valid_codice_ipa(&normalized), "{value:?}");
+        }
+
+        for value in [
+            "",
+            "ABCDE",
+            "ABCDEFG",
+            "ABC-12",
+            "AB 123",
+            "ÄBC123",
+            "１２３４５６",
+        ] {
+            let normalized = normalize_xml_space(value);
+            assert!(!is_valid_codice_ipa(&normalized), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn peppol_common_r044_preserves_nbsp_but_normalizes_xml_whitespace() {
+        let xml_whitespace_value = normalize_xml_space(" \tABC123\r\n ");
+        assert_eq!(xml_whitespace_value, "ABC123");
+        assert!(is_valid_codice_ipa(&xml_whitespace_value));
+
+        let nbsp_value = "\u{00A0}ABC123\u{00A0}";
+        let normalized_nbsp_value = normalize_xml_space(nbsp_value);
+        assert_eq!(normalized_nbsp_value, nbsp_value);
+        assert!(!is_valid_codice_ipa(&normalized_nbsp_value));
+    }
+
+    #[test]
+    fn peppol_common_r044_checks_three_contexts_on_invoice_as_warning() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0201\">bad!</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0201\">ABCDE</cbc:ID></cac:PartyIdentification><cac:PartyTaxScheme><cbc:CompanyID schemeID=\"0201\">ABCDEFG</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+        );
+
+        let report = validate_detailed(&xml).unwrap();
+        assert_eq!(
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R044"))
+                .count(),
+            3,
+            "EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID must be checked"
+        );
+        assert!(
+            !report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R044")),
+            "R044 must remain warning-only"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r044_applies_to_credit_note_and_accepts_normalized_values() {
+        let mut invalid = peppol_credit_note();
+        let seller_close = invalid.find("</cac:Party>").expect("seller Party exists");
+        invalid.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0201\">IPA-1</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0201\">ABCDE</cbc:ID></cac:PartyIdentification><cac:PartyTaxScheme><cbc:CompanyID schemeID=\"0201\">ABCDEFG</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+        );
+        let report = validate_detailed(&invalid).unwrap();
+        assert_eq!(
+            report
+                .warnings()
+                .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R044"))
+                .count(),
+            3,
+            "CreditNote must check all three official contexts: {report:?}"
+        );
+
+        let mut valid = peppol_credit_note();
+        let seller_close = valid.find("</cac:Party>").expect("seller Party exists");
+        valid.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0201\"> \tAb12c3\n </cbc:EndpointID>",
+        );
+        let report = validate_detailed(&valid).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R044")),
+            "XML normalize-space and lowercase ASCII letters must be accepted: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r044_ignores_other_schemes_and_contexts() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0202\">BAD!</cbc:EndpointID><cbc:ID schemeID=\"0201\">BAD!</cbc:ID>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R044")),
+            "R044 must ignore other schemes and IDs outside PartyIdentification: {report:?}"
+        );
+
+        let mut selected_company_id = xml;
+        let seller_close = selected_company_id
+            .find("</cac:Party>")
+            .expect("seller Party exists");
+        selected_company_id.insert_str(
+            seller_close,
+            "<cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0201\">BAD!</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let selected_report = validate_detailed(&selected_company_id).unwrap();
+        assert!(
+            selected_report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R044")),
+            "The Schematron context selects CompanyID without a PartyTaxScheme restriction"
+        );
     }
 
     #[test]
