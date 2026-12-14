@@ -1636,7 +1636,7 @@ fn validate_invoice_type_code(root: Node, profile: &ProfileDetection, errors: &m
     }
 }
 
-fn party_legal_entity_company_ids(party: Node) -> Vec<Node> {
+fn party_legal_entity_company_ids<'a, 'i>(party: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
     party
         .children()
         .filter(|node| {
