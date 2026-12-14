@@ -5216,6 +5216,43 @@ fn validate_party_identification_cardinality(
     }
 }
 
+fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
+    let contacts: Vec<Node> = party
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "Contact"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    if contacts.len() > 1 {
+        errors.push(format!(
+            "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:Contact допускается не более одной группы; найдено {}",
+            contacts.len()
+        ));
+    }
+
+    for (index, contact) in contacts.iter().enumerate() {
+        for element in ["Name", "Telephone", "ElectronicMail"] {
+            let count = contact
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:Contact #{} допускает не более одного cbc:{element}; найдено {count}",
+                    index + 1
+                ));
+            }
+        }
+    }
+}
+
 fn validate_party_name_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let groups: Vec<Node> = party
         .children()
@@ -5435,6 +5472,7 @@ fn validate_document(root: Node) -> Vec<String> {
         };
         if let Some(seller) = find_path(root, &["AccountingSupplierParty", "Party"]) {
             validate_party_name_cardinality(seller, "Seller", &mut errors);
+            validate_party_contact_cardinality(seller, "Seller", &mut errors);
             validate_party_legal_entity_cardinality(
                 seller,
                 "Seller",
@@ -5445,6 +5483,7 @@ fn validate_document(root: Node) -> Vec<String> {
         }
         if let Some(buyer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
             validate_party_name_cardinality(buyer, "Buyer", &mut errors);
+            validate_party_contact_cardinality(buyer, "Buyer", &mut errors);
             validate_party_legal_entity_cardinality(
                 buyer,
                 "Buyer",
@@ -10046,6 +10085,138 @@ mod tests {
                             && error.contains("найдено 0")
                     }),
                     "{document_kind} {party_label} extension/nested Name must not satisfy direct Name cardinality: {errors:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn peppol_party_contact_cardinality_is_checked_for_seller_and_buyer() {
+        for (xml, document_kind) in [
+            (peppol_invoice_with_endpoint_ids(true, true), "Invoice"),
+            (as_peppol_credit_note(VALID_CREDIT_NOTE), "CreditNote"),
+        ] {
+            for (account_name, party_label) in [
+                ("AccountingSupplierParty", "Seller"),
+                ("AccountingCustomerParty", "Buyer"),
+            ] {
+                let account_start = xml
+                    .find(&format!("<cac:{account_name}>"))
+                    .expect("fixture must contain accounting party");
+                let party_start = xml[account_start..]
+                    .find("<cac:Party>")
+                    .map(|offset| account_start + offset)
+                    .expect("accounting party must contain Party");
+                let party_end = xml[party_start..]
+                    .find("</cac:Party>")
+                    .map(|offset| party_start + offset)
+                    .expect("Party must be closed")
+                    + "</cac:Party>".len();
+
+                // Normalize the fixture to zero direct Contact groups.
+                let mut base_xml = xml.clone();
+                loop {
+                    let party_end = base_xml[party_start..]
+                        .find("</cac:Party>")
+                        .map(|offset| party_start + offset)
+                        .expect("Party must be closed");
+                    let contact_start = base_xml[party_start..party_end]
+                        .find("<cac:Contact>")
+                        .map(|offset| party_start + offset);
+                    let Some(contact_start) = contact_start else {
+                        break;
+                    };
+                    let contact_end = base_xml[contact_start..party_end]
+                        .find("</cac:Contact>")
+                        .map(|offset| contact_start + offset + "</cac:Contact>".len())
+                        .expect("Contact must be closed");
+                    base_xml.replace_range(contact_start..contact_end, "");
+                }
+
+                let insert_contact = |source: &str, group: &str| {
+                    let current_party_end = source[party_start..]
+                        .find("</cac:Party>")
+                        .map(|offset| party_start + offset)
+                        .expect("Party must be closed");
+                    let insertion = source[party_start..current_party_end]
+                        .find("<cac:PostalAddress>")
+                        .map(|offset| party_start + offset)
+                        .expect("Party must contain PostalAddress");
+                    let mut result = source.to_owned();
+                    result.insert_str(insertion, group);
+                    result
+                };
+
+                // Contact and all its business terms are optional (0..1).
+                let errors = validate(&base_xml).unwrap();
+                assert!(
+                    !errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:Contact"))
+                    }),
+                    "{document_kind} {party_label} may omit Contact: {errors:?}"
+                );
+
+                // One Contact with any subset of the optional children is valid.
+                let one_contact = insert_contact(
+                    &base_xml,
+                    "<cac:Contact><cbc:Name>Contact person</cbc:Name><cbc:Telephone>12345</cbc:Telephone><cbc:ElectronicMail>contact@example.test</cbc:ElectronicMail></cac:Contact>",
+                );
+                let errors = validate(&one_contact).unwrap();
+                assert!(
+                    !errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:Contact"))
+                    }),
+                    "{document_kind} {party_label} one valid Contact must pass: {errors:?}"
+                );
+
+                let duplicate_contact = insert_contact(
+                    &one_contact,
+                    "<cac:Contact><cbc:Name>Second contact</cbc:Name></cac:Contact>",
+                );
+                let errors = validate(&duplicate_contact).unwrap();
+                assert!(
+                    errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:Contact"))
+                            && error.contains("не более одной группы")
+                            && error.contains("найдено 2")
+                    }),
+                    "{document_kind} {party_label} duplicate Contact must be rejected: {errors:?}"
+                );
+
+                for element in ["Name", "Telephone", "ElectronicMail"] {
+                    let duplicate_child = insert_contact(
+                        &base_xml,
+                        &format!("<cac:Contact><cbc:{element}>one</cbc:{element}><cbc:{element}>two</cbc:{element}></cac:Contact>"),
+                    );
+                    let errors = validate(&duplicate_child).unwrap();
+                    assert!(
+                        errors.iter().any(|error| {
+                            error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                                && error.contains(&format!("{party_label}/cac:Contact #1"))
+                                && error.contains(&format!("cbc:{element}"))
+                                && error.contains("не более одного")
+                                && error.contains("найдено 2")
+                        }),
+                        "{document_kind} {party_label} duplicate Contact/{element} must be rejected: {errors:?}"
+                    );
+                }
+
+                // Foreign-namespace and nested elements do not count as direct CBC children.
+                let extension_children = insert_contact(
+                    &base_xml,
+                    "<cac:Contact><ext:Name xmlns:ext=\"urn:example:extension\">Foreign</ext:Name><ext:Wrapper xmlns:ext=\"urn:example:extension\"><cbc:Telephone>Nested</cbc:Telephone></ext:Wrapper></cac:Contact>",
+                );
+                let errors = validate(&extension_children).unwrap();
+                assert!(
+                    errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:Contact #1"))
+                            && error.contains("cbc:Name")
+                    }),
+                    "{document_kind} {party_label} foreign/nested Contact children must not count: {errors:?}"
                 );
             }
         }
