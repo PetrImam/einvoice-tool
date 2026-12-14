@@ -9892,14 +9892,34 @@ mod tests {
                     .find("<cac:PartyLegalEntity>")
                     .map(|offset| account_start + offset)
                     .expect("party must contain PartyLegalEntity");
-                let entity_end = xml[entity_start..]
-                    .find("</cac:PartyLegalEntity>")
-                    .map(|offset| entity_start + offset)
-                    .expect("PartyLegalEntity must be closed");
+
+                // Normalize the fixture so the test starts with zero direct CompanyID
+                // elements, regardless of identifiers already present in the sample.
+                let mut base_xml = xml.clone();
+                loop {
+                    let entity_end = base_xml[entity_start..]
+                        .find("</cac:PartyLegalEntity>")
+                        .map(|offset| entity_start + offset)
+                        .expect("PartyLegalEntity must be closed");
+                    let company_id_start = base_xml[entity_start..entity_end]
+                        .find("<cbc:CompanyID")
+                        .map(|offset| entity_start + offset);
+                    let Some(company_id_start) = company_id_start else {
+                        break;
+                    };
+                    let opening_end = base_xml[company_id_start..]
+                        .find('>')
+                        .map(|offset| company_id_start + offset + 1)
+                        .expect("CompanyID opening tag must be closed");
+                    let company_id_end = base_xml[opening_end..entity_end]
+                        .find("</cbc:CompanyID>")
+                        .map(|offset| opening_end + offset + "</cbc:CompanyID>".len())
+                        .expect("CompanyID element must be closed");
+                    base_xml.replace_range(company_id_start..company_id_end, "");
+                }
 
                 // Zero CompanyID is valid: the element is optional.
-                let without_company_id = xml.clone();
-                let errors = validate(&without_company_id).unwrap();
+                let errors = validate(&base_xml).unwrap();
                 assert!(
                     !errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                         && error.contains("PartyLegalEntity")
@@ -9907,8 +9927,13 @@ mod tests {
                     "{document_kind} {party_label} may omit CompanyID: {errors:?}"
                 );
 
+                let entity_end = base_xml[entity_start..]
+                    .find("</cac:PartyLegalEntity>")
+                    .map(|offset| entity_start + offset)
+                    .expect("PartyLegalEntity must be closed");
+
                 // One direct CBC CompanyID is valid.
-                let mut one_company_id = xml.clone();
+                let mut one_company_id = base_xml.clone();
                 one_company_id.insert_str(
                     entity_end,
                     "<cbc:CompanyID schemeID=\"0002\">123456</cbc:CompanyID>",
@@ -9942,7 +9967,7 @@ mod tests {
 
                 // Same local name in another namespace, and a nested CBC
                 // descendant, are not direct cbc:CompanyID children.
-                let mut extension_company_ids = xml.clone();
+                let mut extension_company_ids = base_xml.clone();
                 extension_company_ids.insert_str(
                     entity_end,
                     "<ext:CompanyID xmlns:ext=\"urn:example:extension\">EXT</ext:CompanyID><ext:Wrapper xmlns:ext=\"urn:example:extension\"><cbc:CompanyID>NESTED</cbc:CompanyID></ext:Wrapper>",
