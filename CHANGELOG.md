@@ -1,10 +1,9 @@
-- PEPPOL-COMMON-R053: fatal Danish ERSTORG number validation for schemeID 0198 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires exactly `DK` plus eight ASCII digits; no checksum or whitespace normalization, matching the published XPath.
-
 All notable project changes are documented here. Until the first stable release,
 changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- PEPPOL-COMMON-R053: fatal Danish ERSTORG number validation for schemeID 0198 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires exactly `DK` plus eight ASCII digits; no checksum or whitespace normalization, matching the published XPath.
 - PEPPOL-COMMON-R052: fatal Danish chamber of commerce number (P) format validation for schemeID 0096 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires exactly 10 ASCII digits; intentionally performs no checksum and no whitespace normalization, matching the published XPath.
 - PEPPOL-COMMON-R050: fatal Australian Business Number validation for schemeID 0151 on EndpointID, PartyIdentification/ID, and CompanyID for UBL Invoice and CreditNote. Enforces exactly 11 ASCII digits and the official OpenPeppol weighted MOD-89 checksum; all GitHub CI jobs, KoSIT differential validation, and RustSec dependency audit passed.
 - Corrected the PEPPOL-COMMON inventory: historical R048 (schemeID 9906) is retired and absent from the active 2026-Q4 Billing Schematron; it is explicitly excluded from implementation to avoid false-positive warnings.
