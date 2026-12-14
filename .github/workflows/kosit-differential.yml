@@ -38,12 +38,12 @@ jobs:
               --retry-max-time 120 --connect-timeout 20 --max-time 180 \
               https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
               --output .kosit/validator-1.6.3-standalone.jar
-          # Download the pinned official release asset through GitHub's asset API.
-          # The release metadata confirms asset ID 541277964 and the SHA-256 below.
+          # Download the pinned official release asset from its browser download URL.
+          # Avoid the GitHub asset API, which can return HTTP 403 on hosted runners.
+          # The release asset is pinned by tag, filename, and SHA-256.
           curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
-            --connect-timeout 20 --max-time 180 \
-            --header "Accept: application/octet-stream" \
-            https://api.github.com/repos/itplr-kosit/validator-configuration-xrechnung/releases/assets/541277964 \
+            --retry-max-time 120 --connect-timeout 20 --max-time 180 \
+            https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip \
             --output .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip
           echo "2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8  .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip" | sha256sum --check
           unzip -q .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip -d kosit-config
