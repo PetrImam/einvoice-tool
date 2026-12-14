@@ -140,6 +140,35 @@ Official November 2026 syntax references:
 - Buyer: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-invoice/cac-AccountingCustomerParty/cac-Party/cac-PartyTaxScheme/
 - Tax representative: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-invoice/cac-TaxRepresentativeParty/cac-PartyTaxScheme/
 
+## Architecture audit — PartyIdentification cardinality
+
+The November 2026 Peppol BIS Billing syntax narrows UBL PartyIdentification
+cardinality by context. Seller permits 0..n groups, while Buyer and Payee
+permit 0..1. Every supplied PartyIdentification group contains exactly one
+cbc:ID. The previous validator already iterated all Seller groups in DK-R-013
+and in the identifier scheme collectors, but it did not enforce the Buyer and
+Payee upper bounds or the required single ID child.
+
+The validator now applies these Peppol-specific limits only after detecting
+the Peppol BIS Billing 3 profile. It preserves unlimited Seller
+PartyIdentification groups, rejects a second Buyer or Payee group, and
+rejects groups with zero or multiple cbc:ID children. This does not impose
+Peppol cardinality on other UBL profiles.
+
+The German BR-DE-30 creditor-identifier check now uses the shared SEPA
+PartyIdentification selector, which searches all direct Seller identification
+groups instead of inspecting only the first one.
+
+Regression coverage checks multiple Seller groups remain permitted, duplicate
+Buyer and Payee groups are rejected, and missing/duplicate ID children are
+rejected.
+
+Official November 2026 syntax references:
+- Seller: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-invoice/cac-AccountingSupplierParty/cac-Party/
+- Buyer: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-invoice/cac-AccountingCustomerParty/cac-Party/
+- Buyer CreditNote: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-creditnote/cac-AccountingCustomerParty/cac-Party/
+- Payee cardinality: https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-PayeeParty/
+
 ## Evidence
 
 - OpenPeppol BIS Billing 3.1.0, November 2026 release notes: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/release-notes/
