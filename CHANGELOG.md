@@ -3,6 +3,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- Corrected repeated UBL `cac:PartyLegalEntity` handling: Danish DK-R-002/DK-R-014/DK-R-017, Icelandic IS-R-002/IS-R-004, and buyer legal-registration-ID presence checks now inspect CompanyID values across all legal-entity groups; added a regression case with the identifier only in the second group.
 - PEPPOL-COMMON-R057: fatal Dutch Chamber of Commerce establishment number validation for schemeID 0217 on supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID in UBL Invoice and CreditNote. Requires exactly 12 ASCII digits after XML normalize-space(); leading zeroes are allowed and no checksum is applied.
 - PEPPOL-COMMON-R056-2: fatal Dutch VAT format validation for CompanyID values in supplier/customer VAT PartyTaxScheme groups whose TaxScheme/ID normalizes to VAT and whose CompanyID starts with NL after XML normalize-space(). Requires `NL` + 9 ASCII digits + `B` + 2 ASCII digits; does not use schemeID 9944.
 - PEPPOL-COMMON-R056-1: fatal Dutch VAT format validation for schemeID 9944 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires `NL` + 9 ASCII digits + `B` + 2 ASCII digits after XML normalize-space(); no checksum.
