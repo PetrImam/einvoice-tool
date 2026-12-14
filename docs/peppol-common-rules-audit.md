@@ -77,7 +77,7 @@ The implementation follows the published UBL assertion exactly: only `cbc:Compan
 
 ## Audit findings and next work
 
-The current implementation contains explicit common-rule validators and rule codes for R040, R041, R042, R043, R044, R058, R059, and R062. The other 11 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
+The current implementation contains explicit common-rule validators and rule codes for R040, R041, R042, R043, R044, R045, R046, R058, R059, and R062. The other 11 assertions must not be counted as covered merely because the project contains related country-specific rules. In particular, the audit must preserve each assertion's precise XPath context: EndpointID-only rules, VAT PartyTaxScheme rules, and the three-path identifier rules are not interchangeable.
 
 The next implementation batches should compare each remaining assertion with its official Schematron test and helper function, then add tests for:
 - positive and negative identifier values, including checksum edge cases where applicable;
