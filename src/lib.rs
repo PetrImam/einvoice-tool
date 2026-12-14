@@ -5216,11 +5216,7 @@ fn validate_party_identification_cardinality(
     }
 }
 
-fn validate_party_name_cardinality(
-    party: Node,
-    party_label: &str,
-    errors: &mut Vec<String>,
-) {
+fn validate_party_name_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let groups: Vec<Node> = party
         .children()
         .filter(|node| {
