@@ -149,6 +149,7 @@ Primary rule references:
 | NL-R-007 | Fatal | Implemented: for each LegalMonetaryTotal in Dutch supplier context, PaymentMeans is required only when the payable amount represents a customer-to-supplier payment. Invoice amounts less than or equal to zero and CreditNote amounts greater than or equal to zero are the official exceptions. |
 | NL-R-008 | Fatal | Implemented: for Dutch supplier and Dutch customer, every existing PaymentMeans must use normalized PaymentMeansCode 30, 48, 49, 57, 58, or 59. |
 | NL-R-009 | Fatal | Implemented: if any OrderLineReference/LineID exists in Dutch supplier context, document-level OrderReference/ID must exist. The assertion checks existence, not non-empty text. |
+
 ## Norway (NO)
 
 | Rule(s) | Official severity | Audit finding |
