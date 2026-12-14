@@ -13054,6 +13054,52 @@ mod peppol_danish_rules_tests {
         xml
     }
 
+    fn add_second_legal_entity_company_id(
+        mut xml: String,
+        party_group: &str,
+        scheme: Option<&str>,
+    ) -> String {
+        let group_start = xml
+            .find(&format!("<cac:{party_group}>"))
+            .expect("party group must exist");
+        let party_end = xml[group_start..]
+            .find("</cac:Party>")
+            .map(|offset| group_start + offset)
+            .expect("Party must close");
+        let entity_start = xml[group_start..party_end]
+            .find("<cac:PartyLegalEntity>")
+            .map(|offset| group_start + offset)
+            .expect("first PartyLegalEntity must exist");
+        let entity_end = xml[entity_start..party_end]
+            .find("</cac:PartyLegalEntity>")
+            .map(|offset| entity_start + offset + "</cac:PartyLegalEntity>".len())
+            .expect("first PartyLegalEntity must close");
+
+        // Make the first legal-entity group contain no CompanyID, then put
+        // the identifier in the second repeated group.
+        if let Some(company_start) = xml[entity_start..entity_end].find("<cbc:CompanyID") {
+            let company_start = entity_start + company_start;
+            let company_end = xml[company_start..entity_end]
+                .find("</cbc:CompanyID>")
+                .map(|offset| company_start + offset + "</cbc:CompanyID>".len())
+                .expect("CompanyID must close");
+            xml.replace_range(company_start..company_end, "");
+        }
+
+        let insertion = xml[group_start..]
+            .find("</cac:PartyLegalEntity>")
+            .map(|offset| group_start + offset + "</cac:PartyLegalEntity>".len())
+            .expect("first PartyLegalEntity must remain");
+        let scheme_attribute = scheme
+            .map(|value| format!(" schemeID=\\"{value}\\""))
+            .unwrap_or_default();
+        let second = format!(
+            "<cac:PartyLegalEntity><cbc:CompanyID{scheme_attribute}>12345678</cbc:CompanyID></cac:PartyLegalEntity>"
+        );
+        xml.insert_str(insertion, &second);
+        xml
+    }
+
     fn add_seller_company_id_with_scheme(xml: String, scheme: Option<&str>) -> String {
         let scheme_attribute = scheme
             .map(|value| format!(" schemeID=\"{value}\""))
@@ -13359,6 +13405,35 @@ mod peppol_danish_rules_tests {
             add_seller_party_identification(danish_peppol_invoice_with_buyer_nl(), None);
         let report = validate_detailed(&cross_border).unwrap();
         assert!(!has_error(&report, "DK-R-013"));
+    }
+
+    #[test]
+    fn repeated_party_legal_entities_are_all_considered_for_company_ids() {
+        let seller_second = add_second_legal_entity_company_id(
+            danish_peppol_invoice(),
+            "AccountingSupplierParty",
+            Some("9906"),
+        );
+        let report = validate_detailed(&seller_second).unwrap();
+        assert!(!has_error(&report, "DK-R-002"));
+        assert!(has_error(&report, "DK-R-014"));
+
+        let seller_second_valid = add_second_legal_entity_company_id(
+            danish_peppol_invoice(),
+            "AccountingSupplierParty",
+            Some("0184"),
+        );
+        let report = validate_detailed(&seller_second_valid).unwrap();
+        assert!(!has_error(&report, "DK-R-002"));
+        assert!(!has_error(&report, "DK-R-014"));
+
+        let buyer_second = add_second_legal_entity_company_id(
+            danish_peppol_invoice(),
+            "AccountingCustomerParty",
+            Some("9906"),
+        );
+        let report = validate_detailed(&buyer_second).unwrap();
+        assert!(has_error(&report, "DK-R-017"));
     }
 
     #[test]
