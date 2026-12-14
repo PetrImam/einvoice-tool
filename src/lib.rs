@@ -5879,6 +5879,26 @@ fn is_peppol_r047_identifier(node: Node) -> bool {
     }
 }
 
+// PEPPOL-COMMON-R049 selects the same three UBL identifier paths for scheme 0007.
+fn is_peppol_r049_identifier(node: Node) -> bool {
+    if !node.is_element()
+        || node.tag_name().namespace() != Some(CBC_NS)
+        || node.attribute("schemeID") != Some("0007")
+    {
+        return false;
+    }
+
+    match node.tag_name().name() {
+        "EndpointID" | "CompanyID" => true,
+        "ID" => node.parent().is_some_and(|parent| {
+            parent.is_element()
+                && parent.tag_name().name() == "PartyIdentification"
+                && parent.tag_name().namespace() == Some(CAC_NS)
+        }),
+        _ => false,
+    }
+}
+
 // PEPPOL-COMMON-R046 selects only cbc:EndpointID with schemeID 9907.
 fn is_peppol_r046_endpoint(node: Node) -> bool {
     node.is_element()
@@ -6083,6 +6103,28 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
         && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
     if !is_invoice && !is_credit_note {
         return errors;
+    }
+
+    // PEPPOL-COMMON-R049: Swedish organization number, scheme 0007.
+    // The official assertion normalizes XML whitespace, requires exactly ten
+    // characters, numeric content, and the OpenPeppol Luhn check digit.
+    for identifier in root
+        .descendants()
+        .filter(|node| is_peppol_r049_identifier(*node))
+    {
+        let value = normalize_xml_space(&xml_node_string_value(identifier));
+        let valid = value.len() == 10
+            && value.bytes().all(|byte| byte.is_ascii_digit())
+            && is_valid_swedish_organisation_number(&value);
+        if !valid {
+            errors.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: Some("PEPPOL-COMMON-R049".to_string()),
+                message: format!(
+                    "PEPPOL-COMMON-R049: шведский организационный номер {value:?} должен содержать ровно 10 цифр и иметь корректную контрольную цифру Luhn"
+                ),
+            });
+        }
     }
 
     for identifier in root
@@ -15333,6 +15375,83 @@ mod peppol_common_rule_tests {
                 .iter()
                 .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R047")),
             "R047 must ignore other schemes and ID outside PartyIdentification: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r049_reproduces_official_swedish_organization_number_check() {
+        assert!(is_valid_swedish_organisation_number("5560160680"));
+        assert!(!is_valid_swedish_organisation_number("5560160681"));
+        assert!(!is_valid_swedish_organisation_number("556016068"));
+        assert!(!is_valid_swedish_organisation_number("55601606800"));
+        assert!(!is_valid_swedish_organisation_number("55601606A0"));
+        assert!(!is_valid_swedish_organisation_number(" 5560160680 "));
+    }
+
+    #[test]
+    fn peppol_common_r049_checks_all_three_contexts_on_invoice_and_credit_note_as_fatal() {
+        for (document_type, mut xml) in [
+            ("Invoice", peppol_invoice()),
+            ("CreditNote", peppol_credit_note()),
+        ] {
+            let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+            xml.insert_str(
+                seller_close,
+                r#"<cbc:EndpointID schemeID="0007">5560160681</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0007">5560160681</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID="0007">5560160681</cbc:CompanyID></cac:PartyLegalEntity>"#,
+            );
+
+            let report = validate_detailed(&xml).unwrap();
+            assert_eq!(
+                report
+                    .errors()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049"))
+                    .count(),
+                3,
+                "{document_type} must reject invalid values in all three official contexts: {report:?}"
+            );
+            assert_eq!(
+                report
+                    .warnings()
+                    .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049"))
+                    .count(),
+                0,
+                "R049 must be fatal, not warning-only: {report:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_common_r049_accepts_valid_values_and_normalizes_xml_whitespace() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0007\"> \t5560160680\r\n </cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID=\"0007\">5560160680</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID=\"0007\">5560160680</cbc:CompanyID></cac:PartyLegalEntity>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
+            "valid Swedish organization numbers, including XML whitespace around the value, must pass: {report:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_common_r049_ignores_other_schemes_and_unmatched_identifier_paths() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            r#"<cbc:EndpointID schemeID="0211">5560160681</cbc:EndpointID><cbc:EndpointID schemeID="0007">5560160681</cbc:EndpointID><cac:AccountingContact><cbc:ID schemeID="0007">5560160681</cbc:ID></cac:AccountingContact>"#,
+        );
+        // Remove the selected EndpointID so this case tests only excluded contexts.
+        xml = xml.replace(
+            r#"<cbc:EndpointID schemeID="0007">5560160681</cbc:EndpointID>"#,
+            "",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
+            "R049 must ignore other schemes and ID outside PartyIdentification: {report:?}"
         );
     }
 
