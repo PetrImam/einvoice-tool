@@ -6023,7 +6023,6 @@ fn is_peppol_r054_identifier(node: Node) -> bool {
     })
 }
 
-
 // PEPPOL-COMMON-R053 selects scheme 0198 on the same three supplier/customer identifier paths.
 fn is_peppol_r053_identifier(node: Node) -> bool {
     if !node.is_element()
