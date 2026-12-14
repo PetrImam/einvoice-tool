@@ -3,6 +3,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- PEPPOL-COMMON-R055: fatal Dutch OIN validation for schemeID 0190 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires exactly twenty ASCII digits after XML normalize-space(); no checksum.
 - PEPPOL-COMMON-R054: fatal Dutch KVK number validation for schemeID 0106 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires exactly eight ASCII digits after XML normalize-space(); no checksum.
 - PEPPOL-COMMON-R053: fatal Danish ERSTORG number validation for schemeID 0198 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires exactly `DK` plus eight ASCII digits; no checksum or whitespace normalization, matching the published XPath.
 - PEPPOL-COMMON-R052: fatal Danish chamber of commerce number (P) format validation for schemeID 0096 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires exactly 10 ASCII digits; intentionally performs no checksum and no whitespace normalization, matching the published XPath.
