@@ -659,6 +659,58 @@ implemented in the November 2026 baseline:
 The country and document contexts above are rule-specific. This selected
 subset is not complete Swedish CIUS conformance.
 
+### Dutch Peppol national rules (selected UBL subset)
+
+The following November 2026 Dutch rules are implemented as fatal findings:
+
+- **NL-R-001:** a Dutch-supplier CreditNote must contain
+  `BillingReference/InvoiceDocumentReference/ID`. The assertion checks
+  element existence, not non-empty text.
+- **NL-R-002:** each existing supplier PostalAddress in Dutch supplier
+  context must contain StreetName, CityName, and PostalZone elements.
+- **NL-R-003:** each existing seller PartyLegalEntity/CompanyID must have a
+  schemeID containing token `0106` or `0190` and a non-empty
+  XML-whitespace-normalized value. The assertion does not independently
+  require CompanyID to exist.
+- **NL-R-004:** for Dutch supplier and Dutch customer, each existing buyer
+  PostalAddress must contain StreetName, CityName, and PostalZone elements.
+- **NL-R-005:** for Dutch supplier and Dutch customer, each existing buyer
+  PartyLegalEntity/CompanyID must have a schemeID containing token `0106`
+  or `0190` and a non-empty normalized value. It does not independently
+  require CompanyID to exist.
+- **NL-R-006:** for a Dutch supplier, each existing tax-representative
+  PostalAddress is checked when the representative country variable resolves
+  to NL; StreetName, CityName, and PostalZone elements are required.
+- **NL-R-007:** in Dutch supplier context, PaymentMeans is required for a
+  LegalMonetaryTotal only when the payable amount represents a
+  customer-to-supplier payment. The official exceptions are Invoice payable
+  amounts less than or equal to zero and CreditNote payable amounts greater
+  than or equal to zero.
+- **NL-R-008:** for Dutch supplier and Dutch customer, every existing
+  PaymentMeans must use normalized PaymentMeansCode `30`, `48`, `49`,
+  `57`, `58`, or `59`.
+- **NL-R-009:** in Dutch supplier context, if any OrderLineReference/LineID
+  exists, document-level OrderReference/ID must exist. The assertion checks
+  existence, not non-empty text.
+
+The Dutch rules above are a selected national subset, not complete Dutch
+CIUS conformance. Their country variables and per-rule XML contexts follow
+the published November 2026 UBL Schematron.
+
+### Norwegian Peppol national rules (selected UBL subset)
+
+- **NO-R-001 (fatal):** for a Norwegian supplier, each supplied VAT
+  PartyTaxScheme CompanyID beginning with `NO` must match
+  `NO[0-9]{9}MVA` and pass the official MOD-11 check. The assertion does
+  not require a VAT identifier to be present and does not reject a
+  non-NO VAT identifier by itself.
+- **NO-R-002 (warning):** a non-blocking recommendation requires a supplied
+  supplier PartyTaxScheme whose normalized TaxScheme/ID is `TAX` and whose
+  normalized CompanyID is `Foretaksregisteret`.
+
+These are selected Norwegian rules, not complete Norwegian CIUS or tax-law
+validation.
+
 ## Not currently implemented
 
 - Full EN 16931, XRechnung, or Peppol BIS Billing rule coverage.
