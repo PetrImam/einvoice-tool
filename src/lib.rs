@@ -9559,9 +9559,19 @@ mod tests {
                 "multiple direct Party elements for {label} must be rejected: {errors:?}"
             );
 
-            let missing = invoice
-                .replacen("<cac:Party>", "<cac:RemovedParty>", 1)
-                .replacen("</cac:Party>", "</cac:RemovedParty>", 1);
+            let account_start = invoice
+                .find(&format!("<cac:{account_name}>"))
+                .expect("fixture must contain accounting party wrapper");
+            let party_start = invoice[account_start..]
+                .find("<cac:Party>")
+                .map(|offset| account_start + offset)
+                .expect("accounting party wrapper must contain Party");
+            let party_end = invoice[party_start..]
+                .find("</cac:Party>")
+                .map(|offset| party_start + offset + "</cac:Party>".len())
+                .expect("Party must be closed");
+            let mut missing = invoice.clone();
+            missing.replace_range(party_start..party_end, "");
             let errors = validate(&missing).unwrap();
             assert!(
                 errors.iter().any(|error| {
