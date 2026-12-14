@@ -78,9 +78,11 @@ fn legacy_api_includes_fatal_peppol_common_errors() {
         .collect();
     let legacy_messages: Vec<&str> = legacy_errors.iter().map(String::as_str).collect();
 
-    assert!(legacy_errors
-        .iter()
-        .any(|message| message.contains("PEPPOL-COMMON-R057")));
+    assert!(
+        legacy_errors
+            .iter()
+            .any(|message| message.contains("PEPPOL-COMMON-R057"))
+    );
     assert_eq!(legacy_messages, detailed_errors);
 }
 
