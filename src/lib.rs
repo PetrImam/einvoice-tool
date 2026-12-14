@@ -3249,11 +3249,9 @@ fn validate_xrechnung_conditional_fields(
                 }
                 if has_direct_debit {
                     // BR-DE-30: creditor identifier (BT-90) is a PartyIdentification with schemeID=SEPA.
-                    let seller_has_creditor_id = find_path(
-                        root,
-                        &["AccountingSupplierParty", "Party"],
-                    )
-                    .is_some_and(has_peppol_sepa_party_identifier);
+                    let seller_has_creditor_id =
+                        find_path(root, &["AccountingSupplierParty", "Party"])
+                            .is_some_and(has_peppol_sepa_party_identifier);
                     let payee_has_creditor_id =
                         child(root, "PayeeParty").is_some_and(has_peppol_sepa_party_identifier);
                     if !seller_has_creditor_id && !payee_has_creditor_id {
@@ -9607,7 +9605,11 @@ mod tests {
 
         // Payee PartyIdentification is also limited to zero or one group.
         let payee = "<cac:PayeeParty><cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification><cac:PartyIdentification><cbc:ID schemeID=\"0088\">4006381333932</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>Payee</cbc:Name></cac:PartyName></cac:PayeeParty>";
-        let payee_two = invoice.replacen("<cac:PaymentMeans>", &format!("{payee}<cac:PaymentMeans>"), 1);
+        let payee_two = invoice.replacen(
+            "<cac:PaymentMeans>",
+            &format!("{payee}<cac:PaymentMeans>"),
+            1,
+        );
         let errors = validate(&payee_two).unwrap();
         assert!(
             errors.iter().any(|error| {
