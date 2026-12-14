@@ -5216,6 +5216,45 @@ fn validate_party_identification_cardinality(
     }
 }
 
+fn validate_party_name_cardinality(
+    party: Node,
+    party_label: &str,
+    errors: &mut Vec<String>,
+) {
+    let groups: Vec<Node> = party
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyName"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    if groups.len() > 1 {
+        errors.push(format!(
+            "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyName допускается не более одной группы; найдено {}",
+            groups.len()
+        ));
+    }
+
+    for (index, group) in groups.iter().enumerate() {
+        let names = group
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "Name"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if names != 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyName #{} должен содержать ровно один cbc:Name; найдено {names}",
+                index + 1
+            ));
+        }
+    }
+}
+
 fn validate_party_legal_entity_cardinality(
     party: Node,
     party_label: &str,
@@ -5399,6 +5438,7 @@ fn validate_document(root: Node) -> Vec<String> {
             ("R221", "R222", "R211", "R212")
         };
         if let Some(seller) = find_path(root, &["AccountingSupplierParty", "Party"]) {
+            validate_party_name_cardinality(seller, "Seller", &mut errors);
             validate_party_legal_entity_cardinality(
                 seller,
                 "Seller",
@@ -5408,6 +5448,7 @@ fn validate_document(root: Node) -> Vec<String> {
             );
         }
         if let Some(buyer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
+            validate_party_name_cardinality(buyer, "Buyer", &mut errors);
             validate_party_legal_entity_cardinality(
                 buyer,
                 "Buyer",
@@ -9872,6 +9913,139 @@ mod tests {
                     && error.contains("found 2")),
                 "CreditNote {account_name} RegistrationName cardinality must be checked: {errors:?}"
             );
+        }
+    }
+
+    #[test]
+    fn peppol_party_name_cardinality_is_checked_for_seller_and_buyer() {
+        for (xml, document_kind) in [
+            (peppol_invoice_with_endpoint_ids(true, true), "Invoice"),
+            (as_peppol_credit_note(VALID_CREDIT_NOTE), "CreditNote"),
+        ] {
+            for (account_name, party_label) in [
+                ("AccountingSupplierParty", "Seller"),
+                ("AccountingCustomerParty", "Buyer"),
+            ] {
+                let account_start = xml
+                    .find(&format!("<cac:{account_name}>"))
+                    .expect("fixture must contain accounting party");
+                let party_start = xml[account_start..]
+                    .find("<cac:Party>")
+                    .map(|offset| account_start + offset)
+                    .expect("accounting party must contain Party");
+                let party_end = xml[party_start..]
+                    .find("</cac:Party>")
+                    .map(|offset| party_start + offset)
+                    .expect("Party must be closed")
+                    + "</cac:Party>".len();
+
+                // Normalize the fixture to zero direct PartyName groups.
+                let mut base_xml = xml.clone();
+                loop {
+                    let start = base_xml[party_start..party_end]
+                        .find("<cac:PartyName>")
+                        .map(|offset| party_start + offset);
+                    let Some(start) = start else {
+                        break;
+                    };
+                    let end = base_xml[start..party_end]
+                        .find("</cac:PartyName>")
+                        .map(|offset| start + offset + "</cac:PartyName>".len())
+                        .expect("PartyName must be closed");
+                    base_xml.replace_range(start..end, "");
+                }
+
+                // PartyName is optional (0..1).
+                let errors = validate(&base_xml).unwrap();
+                assert!(
+                    !errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:PartyName"))
+                    }),
+                    "{document_kind} {party_label} may omit PartyName: {errors:?}"
+                );
+
+                // One group with one direct CBC Name is valid.
+                let one_name = base_xml.replacen(
+                    "<cac:PostalAddress>",
+                    "<cac:PartyName><cbc:Name>Trading name</cbc:Name></cac:PartyName><cac:PostalAddress>",
+                    1,
+                );
+                let errors = validate(&one_name).unwrap();
+                assert!(
+                    !errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:PartyName"))
+                    }),
+                    "{document_kind} {party_label} may have one valid PartyName: {errors:?}"
+                );
+
+                // A second direct PartyName group violates the 0..1 limit.
+                let duplicate_groups = one_name.replacen(
+                    "<cac:PostalAddress>",
+                    "<cac:PartyName><cbc:Name>Second trading name</cbc:Name></cac:PartyName><cac:PostalAddress>",
+                    1,
+                );
+                let errors = validate(&duplicate_groups).unwrap();
+                assert!(
+                    errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:PartyName"))
+                            && error.contains("не более одной группы")
+                            && error.contains("найдено 2")
+                    }),
+                    "{document_kind} {party_label} duplicate PartyName must be rejected: {errors:?}"
+                );
+
+                // A supplied PartyName must contain exactly one direct CBC Name.
+                let missing_name = base_xml.replacen(
+                    "<cac:PostalAddress>",
+                    "<cac:PartyName/><cac:PostalAddress>",
+                    1,
+                );
+                let errors = validate(&missing_name).unwrap();
+                assert!(
+                    errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:PartyName #1"))
+                            && error.contains("ровно один cbc:Name")
+                            && error.contains("найдено 0")
+                    }),
+                    "{document_kind} {party_label} PartyName without Name must be rejected: {errors:?}"
+                );
+
+                let duplicate_names = base_xml.replacen(
+                    "<cac:PostalAddress>",
+                    "<cac:PartyName><cbc:Name>One</cbc:Name><cbc:Name>Two</cbc:Name></cac:PartyName><cac:PostalAddress>",
+                    1,
+                );
+                let errors = validate(&duplicate_names).unwrap();
+                assert!(
+                    errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:PartyName #1"))
+                            && error.contains("ровно один cbc:Name")
+                            && error.contains("найдено 2")
+                    }),
+                    "{document_kind} {party_label} duplicate Name must be rejected: {errors:?}"
+                );
+
+                // Foreign-namespace and nested Name elements are not direct CBC children.
+                let extension_name = base_xml.replacen(
+                    "<cac:PostalAddress>",
+                    "<cac:PartyName><ext:Name xmlns:ext=\"urn:example:extension\">Extension</ext:Name><ext:Wrapper xmlns:ext=\"urn:example:extension\"><cbc:Name>Nested</cbc:Name></ext:Wrapper></cac:PartyName><cac:PostalAddress>",
+                    1,
+                );
+                let errors = validate(&extension_name).unwrap();
+                assert!(
+                    errors.iter().any(|error| {
+                        error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                            && error.contains(&format!("{party_label}/cac:PartyName #1"))
+                            && error.contains("найдено 0")
+                    }),
+                    "{document_kind} {party_label} extension/nested Name must not satisfy direct Name cardinality: {errors:?}"
+                );
+            }
         }
     }
 
