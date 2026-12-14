@@ -9785,7 +9785,9 @@ mod tests {
         let seller_tax_only = invoice.replacen("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>TAX</cbc:ID>", 1);
         let errors = validate(&seller_tax_only).unwrap();
         assert!(
-            !errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            !errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
             "a single non-VAT Seller tax registration group is permitted: {errors:?}"
         );
 
@@ -9797,7 +9799,9 @@ mod tests {
         );
         let errors = validate(&seller_vat_and_tax).unwrap();
         assert!(
-            !errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            !errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
             "Seller may provide one VAT and one tax registration group: {errors:?}"
         );
 
@@ -9808,7 +9812,9 @@ mod tests {
         );
         let errors = validate(&seller_two_vat).unwrap();
         assert!(
-            errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
             "two Seller VAT groups must be rejected: {errors:?}"
         );
 
@@ -9821,7 +9827,9 @@ mod tests {
             );
         let errors = validate(&seller_two_tax).unwrap();
         assert!(
-            errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
             "two Seller tax registration groups must be rejected: {errors:?}"
         );
 
@@ -9835,7 +9843,9 @@ mod tests {
         );
         let errors = validate(&buyer_wrong_scheme).unwrap();
         assert!(
-            errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
+            errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
             "Buyer non-VAT tax scheme must be rejected: {errors:?}"
         );
     }
