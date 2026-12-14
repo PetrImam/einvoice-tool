@@ -1,4 +1,4 @@
-# Changelog
+- PEPPOL-COMMON-R053: fatal Danish ERSTORG number validation for schemeID 0198 on the exact supplier/customer EndpointID, PartyIdentification/ID, and PartyTaxScheme/CompanyID contexts for UBL Invoice and CreditNote. Requires exactly `DK` plus eight ASCII digits; no checksum or whitespace normalization, matching the published XPath.
 
 All notable project changes are documented here. Until the first stable release,
 changes are grouped under `Unreleased`. The project is currently version
