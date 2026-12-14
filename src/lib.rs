@@ -5191,6 +5191,44 @@ fn validate_document(root: Node) -> Vec<String> {
 
     let mut errors: Vec<String> = Vec::new();
 
+    // UBL 2.1 declares these root-level party groups as singletons.
+    // Without an XSD validator, explicitly reject duplicates instead of
+    // silently validating only the first group through find_path().
+    let root_cac_count = |name: &str| {
+        root.children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == name
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .count()
+    };
+    for name in [
+        "AccountingSupplierParty",
+        "AccountingCustomerParty",
+        "LegalMonetaryTotal",
+    ] {
+        let count = root_cac_count(name);
+        if count > 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:{name} должен встречаться ровно один раз; найдено {count}"
+            ));
+        }
+    }
+    for name in [
+        "PayeeParty",
+        "BuyerCustomerParty",
+        "SellerSupplierParty",
+        "TaxRepresentativeParty",
+    ] {
+        let count = root_cac_count(name);
+        if count > 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:{name} может встречаться не более одного раза; найдено {count}"
+            ));
+        }
+    }
+
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
 
     let customization_id = optional_text(root, &["CustomizationID"]);
@@ -9348,6 +9386,67 @@ mod tests {
         assert!(
             !errors.iter().any(|error| error.starts_with("BR-CO-09:")),
             "EL is the permitted Greek VAT prefix and GR is ISO alpha-2: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn ubl_root_singleton_party_and_total_groups_reject_duplicates() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+
+        let duplicate_supplier = invoice.replace(
+            "</cac:AccountingSupplierParty>",
+            "</cac:AccountingSupplierParty><cac:AccountingSupplierParty><cac:Party/></cac:AccountingSupplierParty>",
+        );
+        let errors = validate(&duplicate_supplier).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                && error.contains("AccountingSupplierParty")),
+            "duplicate supplier party must be rejected: {errors:?}"
+        );
+
+        let duplicate_customer = invoice.replace(
+            "</cac:AccountingCustomerParty>",
+            "</cac:AccountingCustomerParty><cac:AccountingCustomerParty><cac:Party/></cac:AccountingCustomerParty>",
+        );
+        let errors = validate(&duplicate_customer).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                && error.contains("AccountingCustomerParty")),
+            "duplicate customer party must be rejected: {errors:?}"
+        );
+
+        let duplicate_total = invoice.replace(
+            "</cac:LegalMonetaryTotal>",
+            "</cac:LegalMonetaryTotal><cac:LegalMonetaryTotal><cbc:PayableAmount currencyID=\"EUR\">0.00</cbc:PayableAmount></cac:LegalMonetaryTotal>",
+        );
+        let errors = validate(&duplicate_total).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                && error.contains("LegalMonetaryTotal")),
+            "duplicate monetary total must be rejected: {errors:?}"
+        );
+
+        let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
+        let duplicate_representative = invoice.replace(
+            "<cac:PaymentMeans>",
+            &format!("{representative}{representative}<cac:PaymentMeans>"),
+        );
+        let errors = validate(&duplicate_representative).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                && error.contains("TaxRepresentativeParty")),
+            "duplicate tax representative must be rejected: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</cac:LegalMonetaryTotal>",
+            "</cac:LegalMonetaryTotal><cac:LegalMonetaryTotal><cbc:PayableAmount currencyID=\"EUR\">0.00</cbc:PayableAmount></cac:LegalMonetaryTotal>",
+        );
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                && error.contains("LegalMonetaryTotal")),
+            "CreditNote duplicate monetary total must be rejected: {errors:?}"
         );
     }
 
