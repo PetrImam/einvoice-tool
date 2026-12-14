@@ -6023,7 +6023,6 @@ fn is_peppol_r053_identifier(node: Node) -> bool {
     })
 }
 
-
 // PEPPOL-COMMON-R050 selects the same three UBL identifier paths for scheme 0151.
 fn is_peppol_r050_identifier(node: Node) -> bool {
     if !node.is_element()
