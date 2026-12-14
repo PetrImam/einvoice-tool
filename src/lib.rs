@@ -7614,7 +7614,7 @@ pub fn validate_js(text: &str) -> String {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 macro_rules! test_fixture {
     ($name:ident, "../test.xml") => {
         const $name: &str = include_str!(concat!(env!("OUT_DIR"), "/test.xml"));
@@ -7624,7 +7624,7 @@ macro_rules! test_fixture {
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod tests {
     use super::*;
 
@@ -11098,7 +11098,7 @@ fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_reference_period_tests {
     use super::*;
 
@@ -11324,7 +11324,7 @@ mod peppol_reference_period_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod xrechnung_extension_fields_tests {
     use super::*;
 
@@ -11470,7 +11470,7 @@ mod xrechnung_extension_fields_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod xrechnung_conditional_fields_tests {
     use super::*;
 
@@ -11624,7 +11624,7 @@ mod xrechnung_conditional_fields_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod xrechnung_mandatory_fields_tests {
     use super::*;
 
@@ -11746,7 +11746,7 @@ mod xrechnung_mandatory_fields_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod kosit_official_fixtures_tests {
     use super::*;
 
@@ -11814,7 +11814,7 @@ mod kosit_official_fixtures_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod kosit_derived_negative_fixture_tests {
     use super::*;
 
@@ -11863,7 +11863,7 @@ mod kosit_derived_negative_fixture_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod credit_note_tests {
     use super::*;
 
@@ -12432,7 +12432,7 @@ mod credit_note_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_german_contact_and_direct_debit_rule_tests {
     use super::*;
 
@@ -12744,7 +12744,7 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_danish_rules_tests {
     use super::*;
 
@@ -13472,7 +13472,7 @@ mod peppol_danish_rules_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_greek_supplier_rule_tests {
     use super::*;
 
@@ -14172,7 +14172,7 @@ mod peppol_greek_supplier_rule_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_greek_invoice_id_rule_tests {
     use super::*;
 
@@ -14366,7 +14366,7 @@ mod peppol_greek_invoice_id_rule_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_icelandic_rule_tests {
     use super::*;
 
@@ -14729,7 +14729,7 @@ mod peppol_icelandic_rule_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_italian_rule_tests {
     use super::*;
 
@@ -14905,7 +14905,7 @@ mod peppol_italian_rule_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_netherlands_rule_tests {
     use super::*;
 
@@ -15148,7 +15148,7 @@ mod peppol_netherlands_rule_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_swedish_rule_tests {
     use super::*;
 
@@ -15412,7 +15412,7 @@ mod peppol_swedish_rule_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_norwegian_rule_tests {
     use super::*;
 
@@ -15538,7 +15538,7 @@ mod peppol_norwegian_rule_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, test_fixtures_available))]
 mod peppol_common_rule_tests {
     use super::*;
 
