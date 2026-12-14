@@ -5,6 +5,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R046: warning-only Italian Codice Fiscale validation for scheme 9907 on EndpointID only, reusing the official checkCF format predicate for UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R045: warning-only Italian Codice Fiscale validation for scheme 0210 EndpointID, PartyIdentification/ID, and CompanyID on UBL Invoice and CreditNote, matching the official checkCF positional and xs:integer castability rules without a checksum.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R044: non-blocking format validation for scheme 0201 EndpointID, PartyIdentification/ID, and CompanyID values on UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R043: fatal Belgian enterprise-number validation (10 ASCII digits, first digit 0 or 1, MOD-97 check digit) for scheme 0208 EndpointID, PartyIdentification/ID, and CompanyID on UBL Invoice and CreditNote.
