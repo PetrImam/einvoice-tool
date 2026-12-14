@@ -15395,11 +15395,15 @@ mod peppol_common_rule_tests {
             ("Invoice", peppol_invoice()),
             ("CreditNote", peppol_credit_note()),
         ] {
+            let identifiers = r#"<cbc:EndpointID schemeID="0007">5560160681</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0007">5560160681</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID="0007">5560160681</cbc:CompanyID></cac:PartyLegalEntity>"#;
             let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
-            xml.insert_str(
-                seller_close,
-                r#"<cbc:EndpointID schemeID="0007">5560160681</cbc:EndpointID><cac:PartyIdentification><cbc:ID schemeID="0007">5560160681</cbc:ID></cac:PartyIdentification><cac:PartyLegalEntity><cbc:CompanyID schemeID="0007">5560160681</cbc:CompanyID></cac:PartyLegalEntity>"#,
-            );
+            xml.insert_str(seller_close, identifiers);
+            let customer_close = xml
+                .find("</cac:Party>")
+                .map(|first| first + "</cac:Party>".len())
+                .and_then(|start| xml[start..].find("</cac:Party>").map(|offset| start + offset))
+                .expect("customer Party exists");
+            xml.insert_str(customer_close, identifiers);
 
             let report = validate_detailed(&xml).unwrap();
             assert_eq!(
@@ -15407,7 +15411,7 @@ mod peppol_common_rule_tests {
                     .errors()
                     .filter(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049"))
                     .count(),
-                3,
+                6,
                 "{document_type} must reject invalid values in all three official contexts: {report:?}"
             );
             assert_eq!(
