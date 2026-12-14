@@ -5216,6 +5216,118 @@ fn validate_party_identification_cardinality(
     }
 }
 
+fn validate_party_postal_address_cardinality(
+    party: Node,
+    party_label: &str,
+    postal_rule: &str,
+    country_rule: &str,
+    country_code_rule: &str,
+    errors: &mut Vec<String>,
+) {
+    let addresses: Vec<Node> = party
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PostalAddress"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .collect();
+
+    if addresses.len() != 1 {
+        errors.push(format!(
+            "PEPPOL-EN16931-{postal_rule}: {party_label} MUST contain exactly one cac:PostalAddress; found {}",
+            addresses.len()
+        ));
+    }
+
+    for (address_index, address) in addresses.iter().enumerate() {
+        for element in [
+            "StreetName",
+            "AdditionalStreetName",
+            "CityName",
+            "PostalZone",
+            "CountrySubentity",
+        ] {
+            let count = address
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress #{} допускает не более одного cbc:{element}; найдено {count}",
+                    address_index + 1
+                ));
+            }
+        }
+
+        let address_lines: Vec<Node> = address
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "AddressLine"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+        if address_lines.len() > 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress допускает не более одной cac:AddressLine; найдено {}",
+                address_lines.len()
+            ));
+        }
+        for (line_index, address_line) in address_lines.iter().enumerate() {
+            let lines = address_line
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "Line"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if lines != 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress/cac:AddressLine #{} должен содержать ровно один cbc:Line; найдено {lines}",
+                    line_index + 1
+                ));
+            }
+        }
+
+        let countries: Vec<Node> = address
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "Country"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+        if countries.len() != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{country_rule}: {party_label}/cac:PostalAddress MUST contain exactly one cac:Country; found {}",
+                countries.len()
+            ));
+        }
+
+        for country in countries {
+            let identification_codes = country
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "IdentificationCode"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if identification_codes != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain exactly one cbc:IdentificationCode; found {identification_codes}"
+                ));
+            }
+        }
+    }
+}
+
 fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let contacts: Vec<Node> = party
         .children()
@@ -5473,6 +5585,14 @@ fn validate_document(root: Node) -> Vec<String> {
         if let Some(seller) = find_path(root, &["AccountingSupplierParty", "Party"]) {
             validate_party_name_cardinality(seller, "Seller", &mut errors);
             validate_party_contact_cardinality(seller, "Seller", &mut errors);
+            validate_party_postal_address_cardinality(
+                seller,
+                "Seller",
+                if is_credit_note { "R156" } else { "R225" },
+                if is_credit_note { "R158" } else { "R227" },
+                if is_credit_note { "R159" } else { "R228" },
+                &mut errors,
+            );
             validate_party_legal_entity_cardinality(
                 seller,
                 "Seller",
@@ -5484,6 +5604,14 @@ fn validate_document(root: Node) -> Vec<String> {
         if let Some(buyer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
             validate_party_name_cardinality(buyer, "Buyer", &mut errors);
             validate_party_contact_cardinality(buyer, "Buyer", &mut errors);
+            validate_party_postal_address_cardinality(
+                buyer,
+                "Buyer",
+                if is_credit_note { "R146" } else { "R215" },
+                if is_credit_note { "R148" } else { "R217" },
+                if is_credit_note { "R149" } else { "R218" },
+                &mut errors,
+            );
             validate_party_legal_entity_cardinality(
                 buyer,
                 "Buyer",
