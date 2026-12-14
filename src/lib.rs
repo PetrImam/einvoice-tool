@@ -5250,6 +5250,27 @@ fn validate_document(root: Node) -> Vec<String> {
         }
     }
 
+    // UBL AccountingSupplierParty and AccountingCustomerParty each contain
+    // exactly one direct cac:Party. Check this explicitly because the
+    // downstream party validators intentionally resolve a single Party path.
+    for account_name in ["AccountingSupplierParty", "AccountingCustomerParty"] {
+        if let Some(accounting_party) = child(root, account_name) {
+            let party_count = accounting_party
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "Party"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .count();
+            if party_count != 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{account_name} должен содержать ровно один cac:Party; найдено {party_count}"
+                ));
+            }
+        }
+    }
+
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
 
     let customization_id = optional_text(root, &["CustomizationID"]);
@@ -9511,6 +9532,61 @@ mod tests {
                 .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("LegalMonetaryTotal")),
             "CreditNote duplicate monetary total must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn accounting_party_wrappers_require_exactly_one_direct_party() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+
+        for (account_name, label) in [
+            ("AccountingSupplierParty", "продавца"),
+            ("AccountingCustomerParty", "покупателя"),
+        ] {
+            let duplicate = invoice.replacen(
+                &format!("</cac:{account_name}>"),
+                &format!("<cac:Party/></cac:{account_name}>"),
+                1,
+            );
+            let errors = validate(&duplicate).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains(account_name)
+                        && error.contains("ровно один cac:Party")
+                        && error.contains("найдено 2")
+                }),
+                "multiple direct Party elements for {label} must be rejected: {errors:?}"
+            );
+
+            let missing = invoice
+                .replacen("<cac:Party>", "<cac:RemovedParty>", 1)
+                .replacen("</cac:Party>", "</cac:RemovedParty>", 1);
+            let errors = validate(&missing).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains(account_name)
+                        && error.contains("ровно один cac:Party")
+                        && error.contains("найдено 0")
+                }),
+                "missing direct Party element for {label} must be rejected: {errors:?}"
+            );
+        }
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</cac:AccountingCustomerParty>",
+            "<cac:Party/></cac:AccountingCustomerParty>",
+        );
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingCustomerParty")
+                    && error.contains("ровно один cac:Party")
+                    && error.contains("найдено 2")
+            }),
+            "CreditNote must enforce the same accounting party cardinality: {errors:?}"
         );
     }
 
