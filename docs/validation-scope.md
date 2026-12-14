@@ -17,8 +17,8 @@ does not mean that every rule belonging to that profile is implemented.
 
 ## Recognized profiles
 
-Profile identification uses exact BT-24 (CustomizationID) and BT-23
-(ProfileID) values:
+Profile identification reads both BT-24 (CustomizationID) and BT-23
+(ProfileID):
 
 - Generic EN 16931 UBL syntax binding.
 - XRechnung 3.0 Standard.
@@ -27,9 +27,13 @@ Profile identification uses exact BT-24 (CustomizationID) and BT-23
   Response identifiers and the two temporary French regulated/non-regulated
   process identifiers introduced in the November 2026 release.
 
-Whitespace surrounding XML identifier text is trimmed. Identifiers are
-otherwise compared exactly. Missing, duplicate, unsupported, and mismatched
-identifiers are distinguished. Recognition is not a certification claim.
+Surrounding XML whitespace is trimmed. The CustomizationID must match a
+supported syntax/profile identifier. A non-empty ProfileID is required for
+generic EN 16931 and XRechnung profiles, but those profiles do not restrict it
+to a fixed process-identifier allowlist. Peppol Billing additionally requires
+one of its approved ProfileID values. During document validation, missing,
+duplicate, unsupported, and mismatched identifiers are distinguished.
+Recognition is not a certification claim.
 
 ## Implemented validation areas
 
