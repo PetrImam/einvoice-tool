@@ -6,6 +6,7 @@ changes are grouped under `Unreleased`. The project is currently version
 
 ## [Unreleased]
 - Corrected the PEPPOL-COMMON inventory: historical R048 (schemeID 9906) is retired and absent from the active 2026-Q4 Billing Schematron; it is explicitly excluded from implementation to avoid false-positive warnings.
+- Added the initial PEPPOL-COMMON-R049 implementation for Swedish organization numbers (schemeID 0007), including the exact ten-digit check, OpenPeppol Luhn validation, and Invoice/CreditNote regression coverage; local verification is pending.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R047: warning-only Italian Partita IVA validation for scheme 0211 on EndpointID, PartyIdentification/ID, and CompanyID, matching the official checkPIVAseIT helper for UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R046: warning-only Italian Codice Fiscale validation for scheme 9907 on EndpointID only, reusing the official checkCF format predicate for UBL Invoice and CreditNote.
 - Peppol BIS Billing 2026-Q4 PEPPOL-COMMON-R045: warning-only Italian Codice Fiscale validation for scheme 0210 EndpointID, PartyIdentification/ID, and CompanyID on UBL Invoice and CreditNote, matching the official checkCF positional and xs:integer castability rules without a checksum.
