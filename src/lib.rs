@@ -15401,7 +15401,11 @@ mod peppol_common_rule_tests {
             let customer_close = xml
                 .find("</cac:Party>")
                 .map(|first| first + "</cac:Party>".len())
-                .and_then(|start| xml[start..].find("</cac:Party>").map(|offset| start + offset))
+                .and_then(|start| {
+                    xml[start..]
+                        .find("</cac:Party>")
+                        .map(|offset| start + offset)
+                })
                 .expect("customer Party exists");
             xml.insert_str(customer_close, identifiers);
 
@@ -15432,13 +15436,13 @@ mod peppol_common_rule_tests {
             let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
             xml.insert_str(
                 seller_close,
-                &format!(
-                    r#"<cbc:EndpointID schemeID="0007">{invalid}</cbc:EndpointID>"#
-                ),
+                &format!(r#"<cbc:EndpointID schemeID="0007">{invalid}</cbc:EndpointID>"#),
             );
             let report = validate_detailed(&xml).unwrap();
             assert!(
-                report.errors().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
+                report
+                    .errors()
+                    .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
                 "R049 must reject {invalid:?}: {report:?}"
             );
         }
@@ -15454,7 +15458,10 @@ mod peppol_common_rule_tests {
         );
         let report = validate_detailed(&xml).unwrap();
         assert!(
-            !report.issues.iter().any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R049")),
             "valid Swedish organization numbers, including XML whitespace around the value, must pass: {report:?}"
         );
     }
