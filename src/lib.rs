@@ -13320,8 +13320,8 @@ mod tests {
     fn tax_category_rejects_duplicate_scheme_and_singleton_identifiers() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
         let duplicate_scheme = base.replace(
-            "</cac:TaxScheme></cac:TaxCategory>",
-            "</cac:TaxScheme><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+            "</cac:TaxCategory>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
         );
         let errors = validate(&duplicate_scheme).unwrap();
         assert!(
@@ -13422,7 +13422,7 @@ mod tests {
         );
 
         let misplaced_representative =
-            base.replace("</cac:Party>", "<cac:TaxRepresentativeParty/><cac:Party>");
+            base.replace("</cac:Party>", "<cac:TaxRepresentativeParty/></cac:Party>");
         let errors = validate(&misplaced_representative).unwrap();
         assert!(
             errors.iter().any(|error| {
