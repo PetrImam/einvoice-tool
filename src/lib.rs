@@ -12260,6 +12260,51 @@ mod tests {
     }
 
     #[test]
+    fn peppol_endpoint_id_cardinality_rejects_missing_ids_for_invoice_and_credit_note() {
+        let invoice_without_endpoints = peppol_invoice_with_endpoint_ids(false, false);
+        let errors = validate(&invoice_without_endpoints).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R219")),
+            "Invoice Buyer without EndpointID must trigger R219: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R229")),
+            "Invoice Seller without EndpointID must trigger R229: {errors:?}"
+        );
+
+        let credit_note_without_endpoints = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace(
+                "<cbc:EndpointID schemeID=\"EM\">seller@email.de</cbc:EndpointID>",
+                "",
+            )
+            .replace(
+                "<cbc:EndpointID schemeID=\"EM\">buyer@info.de</cbc:EndpointID>",
+                "",
+            );
+        assert!(
+            !credit_note_without_endpoints.contains("<cbc:EndpointID"),
+            "CreditNote fixture must have both EndpointIDs removed"
+        );
+        let errors = validate(&credit_note_without_endpoints).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R150")),
+            "CreditNote Buyer without EndpointID must trigger R150: {errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R160")),
+            "CreditNote Seller without EndpointID must trigger R160: {errors:?}"
+        );
+    }
+
+    #[test]
     fn peppol_r010_and_r020_accept_invoice_with_both_endpoint_ids() {
         let xml = peppol_invoice_with_endpoint_ids(true, true);
         let errors = validate(&xml).unwrap();
