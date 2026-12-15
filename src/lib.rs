@@ -5713,11 +5713,43 @@ fn validate_peppol_delivery_address_cardinality(
     errors: &mut Vec<String>,
 ) {
     let country_rule = if is_credit_note { "R181" } else { "R237" };
+    let country_code_rule = if is_credit_note { "R182" } else { "R238" };
+    let delivery_party_rule = if is_credit_note { "R183" } else { "R239" };
     for delivery in root.children().filter(|node| {
         node.is_element()
             && node.tag_name().name() == "Delivery"
             && node.tag_name().namespace() == Some(CAC_NS)
     }) {
+        let delivery_parties: Vec<Node> = delivery
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "DeliveryParty"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+        if delivery_parties.len() > 1 {
+            errors.push(format!(
+                "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery допускает не более одного cac:DeliveryParty; найдено {}",
+                delivery_parties.len()
+            ));
+        }
+        for delivery_party in &delivery_parties {
+            let party_names = delivery_party
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "PartyName"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .count();
+            if party_names != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{delivery_party_rule}: cac:Delivery/cac:DeliveryParty должен содержать ровно один cac:PartyName; найдено {party_names}"
+                ));
+            }
+        }
+
         for location in delivery.children().filter(|node| {
             node.is_element()
                 && node.tag_name().name() == "DeliveryLocation"
@@ -5804,7 +5836,7 @@ fn validate_peppol_delivery_address_cardinality(
                         .count();
                     if codes != 1 {
                         errors.push(format!(
-                            "PEPPOL-STRUCTURE-CARDINALITY: Delivery Address/cac:Country должен содержать ровно один cbc:IdentificationCode; найдено {codes}"
+                            "PEPPOL-EN16931-{country_code_rule}: Delivery Address/cac:Country должен содержать ровно один cbc:IdentificationCode; найдено {codes}"
                         ));
                     }
                 }
@@ -13662,6 +13694,39 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R181")),
             "Peppol CreditNote Delivery Address must contain exactly one Country: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_delivery_party_requires_exactly_one_party_name() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryParty/></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&invoice).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R239")),
+            "Peppol Invoice DeliveryParty must contain one PartyName: {errors:?}"
+        );
+
+        let duplicate_invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryParty><cac:PartyName/><cac:PartyName/></cac:DeliveryParty></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_invoice).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R239")),
+            "duplicate DeliveryParty PartyName must be rejected: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery><cac:DeliveryParty/></cac:Delivery></ubl:CreditNote>",
+        );
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R183")),
+            "Peppol CreditNote DeliveryParty must contain one PartyName: {errors:?}"
         );
     }
 
