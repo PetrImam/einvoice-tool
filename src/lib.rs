@@ -13426,7 +13426,7 @@ mod tests {
 
         let wrong_namespace_subtotal_parent = base.replace(
             "</Invoice>",
-            "<bad:TaxTotal xmlns:bad="urn:wrong"><cac:TaxSubtotal><cbc:TaxAmount currencyID="EUR">0.00</cbc:TaxAmount></cac:TaxSubtotal></bad:TaxTotal></Invoice>",
+            r#"<bad:TaxTotal xmlns:bad="urn:wrong"><cac:TaxSubtotal><cbc:TaxAmount currencyID="EUR">0.00</cbc:TaxAmount></cac:TaxSubtotal></bad:TaxTotal></Invoice>"#,
         );
         let errors = validate(&wrong_namespace_subtotal_parent).unwrap();
         assert!(
@@ -13438,7 +13438,7 @@ mod tests {
 
         let wrong_namespace_party_parent = base.replace(
             "</Invoice>",
-            "<bad:Party xmlns:bad="urn:wrong"><cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></bad:Party></Invoice>",
+            r#"<bad:Party xmlns:bad="urn:wrong"><cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></bad:Party></Invoice>"#,
         );
         let errors = validate(&wrong_namespace_party_parent).unwrap();
         assert!(
