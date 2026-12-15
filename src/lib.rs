@@ -10954,6 +10954,47 @@ mod tests {
             }),
             "CreditNote must enforce the same accounting party cardinality: {errors:?}"
         );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let duplicate_supplier = credit_note.replacen(
+            "</cac:AccountingSupplierParty>",
+            "<cac:Party/></cac:AccountingSupplierParty>",
+            1,
+        );
+        let errors = validate(&duplicate_supplier).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingSupplierParty")
+                    && error.contains("ровно один cac:Party")
+                    && error.contains("найдено 2")
+            }),
+            "CreditNote Seller duplicate Party must be rejected: {errors:?}"
+        );
+
+        let account_start = credit_note
+            .find("<cac:AccountingSupplierParty>")
+            .expect("CreditNote Seller wrapper must exist");
+        let party_start = credit_note[account_start..]
+            .find("<cac:Party>")
+            .map(|offset| account_start + offset)
+            .expect("CreditNote Seller wrapper must contain Party");
+        let party_end = credit_note[party_start..]
+            .find("</cac:Party>")
+            .map(|offset| party_start + offset + "</cac:Party>".len())
+            .expect("CreditNote Seller Party must be closed");
+        let mut missing_supplier = credit_note.clone();
+        missing_supplier.replace_range(party_start..party_end, "");
+        let errors = validate(&missing_supplier).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingSupplierParty")
+                    && error.contains("ровно один cac:Party")
+                    && error.contains("найдено 0")
+            }),
+            "CreditNote Seller missing Party must be rejected: {errors:?}"
+        );
     }
 
     #[test]
