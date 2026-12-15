@@ -17375,12 +17375,9 @@ mod peppol_common_rule_tests {
         );
 
         let legacy_errors = validate(&xml).expect("legacy API should parse the invoice");
-        let report =
-            validate_detailed(&xml).expect("detailed API should parse the invoice");
-        let mut detailed_errors: Vec<String> = report
-            .errors()
-            .map(|issue| issue.message.clone())
-            .collect();
+        let report = validate_detailed(&xml).expect("detailed API should parse the invoice");
+        let mut detailed_errors: Vec<String> =
+            report.errors().map(|issue| issue.message.clone()).collect();
 
         assert!(
             report
@@ -17397,8 +17394,10 @@ mod peppol_common_rule_tests {
             "legacy and detailed APIs must expose the same blocking findings"
         );
 
-        let unique_messages: std::collections::HashSet<&str> =
-            report.errors().map(|issue| issue.message.as_str()).collect();
+        let unique_messages: std::collections::HashSet<&str> = report
+            .errors()
+            .map(|issue| issue.message.as_str())
+            .collect();
         assert_eq!(
             unique_messages.len(),
             report.error_count(),
