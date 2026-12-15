@@ -13558,7 +13558,9 @@ mod tests {
         );
         let errors = validate(&missing_country).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R237")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R237")),
             "Peppol Invoice Delivery Address must contain exactly one Country: {errors:?}"
         );
 
@@ -13655,7 +13657,9 @@ mod tests {
         );
         let errors = validate(&credit_note).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R181")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R181")),
             "Peppol CreditNote Delivery Address must contain exactly one Country: {errors:?}"
         );
     }
