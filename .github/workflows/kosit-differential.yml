@@ -27,20 +27,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .kosit kosit-config kosit-reports
-          # Prefer Maven Central's canonical endpoint. repo1.maven.org is an
-          # alias that can independently rate-limit GitHub-hosted runners.
-          # Keep the artifact version pinned and retry transient network errors.
+          # Download the exact standalone artifact from the official KoSIT
+          # GitHub release. The digest is published in the release asset metadata.
           curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
             --retry-max-time 120 --connect-timeout 20 --max-time 180 \
-            https://repo.maven.apache.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
-            --output .kosit/validator-1.6.3-standalone.jar \
-            || curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
-              --retry-max-time 120 --connect-timeout 20 --max-time 180 \
-              https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
-              --output .kosit/validator-1.6.3-standalone.jar
-          # Download the pinned official release asset from its browser download URL.
-          # Avoid the GitHub asset API, which can return HTTP 403 on hosted runners.
-          # The release asset is pinned by tag, filename, and SHA-256.
+            https://github.com/itplr-kosit/validator/releases/download/v1.6.3/validator-1.6.3-standalone.jar \
+            --output .kosit/validator-1.6.3-standalone.jar
+          echo "799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9  .kosit/validator-1.6.3-standalone.jar" | sha256sum --check
+          # Download the pinned official XRechnung configuration release.
           curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
             --retry-max-time 120 --connect-timeout 20 --max-time 180 \
             https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip \
