@@ -5132,12 +5132,18 @@ fn validate_peppol_payee_payment_cardinality(
     is_credit_note: bool,
     errors: &mut Vec<String>,
 ) {
-    let (payee_company_rule, payee_name_rule, branch_rule, account_rule, payer_account_rule, payment_terms_rule) =
-        if is_credit_note {
-            ("R187", "R188", "R189", "R190", "R191", "R192")
-        } else {
-            ("R255", "R256", "R257", "R258", "R259", "R260")
-        };
+    let (
+        payee_company_rule,
+        payee_name_rule,
+        branch_rule,
+        account_rule,
+        payer_account_rule,
+        payment_terms_rule,
+    ) = if is_credit_note {
+        ("R187", "R188", "R189", "R190", "R191", "R192")
+    } else {
+        ("R255", "R256", "R257", "R258", "R259", "R260")
+    };
 
     // Each supplied PayeeParty must contain exactly one PartyName.
     // Each supplied PartyLegalEntity must contain exactly one CompanyID.
@@ -19808,7 +19814,9 @@ mod peppol_common_rule_tests {
 
         for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
             assert!(
-                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "missing expected {rule} cardinality finding: {errors:?}"
             );
         }
@@ -19858,7 +19866,9 @@ mod peppol_common_rule_tests {
         let invoice_errors = validate(&invoice).unwrap();
         for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
             assert!(
-                !invoice_errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                !invoice_errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "valid Invoice group must satisfy {rule}: {invoice_errors:?}"
             );
         }
@@ -19868,7 +19878,9 @@ mod peppol_common_rule_tests {
         let credit_note_errors = validate(&credit_note).unwrap();
         for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
             assert!(
-                !credit_note_errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                !credit_note_errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "valid CreditNote group must satisfy {rule}: {credit_note_errors:?}"
             );
         }
