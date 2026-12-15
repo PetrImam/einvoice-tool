@@ -14829,7 +14829,7 @@ mod tests {
             );
 
             let missing_scheme_id = xml.replace(
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                "<cac:TaxScheme>\n                    <cbc:ID>VAT</cbc:ID>\n                </cac:TaxScheme>",
                 "<cac:TaxScheme/>",
             );
             let errors = validate(&missing_scheme_id).unwrap();
@@ -14841,7 +14841,7 @@ mod tests {
             );
 
             let duplicate_scheme_id = xml.replace(
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                "<cac:TaxScheme>\n                    <cbc:ID>VAT</cbc:ID>\n                </cac:TaxScheme>",
                 "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
             );
             let errors = validate(&duplicate_scheme_id).unwrap();
