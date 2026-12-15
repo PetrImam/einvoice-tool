@@ -22738,7 +22738,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains("exactly one cbc:Line")
+                        && error.contains("ровно один cbc:Line")
                         && error.contains("found 0")
                 }),
                 "AddressLine without Line must be reported as UBL structure cardinality: {errors:?}"
@@ -22754,7 +22754,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains("exactly one cbc:Line")
+                        && error.contains("ровно один cbc:Line")
                         && error.contains("found 2")
                 }),
                 "duplicate Line children must be reported as UBL structure cardinality: {errors:?}"
