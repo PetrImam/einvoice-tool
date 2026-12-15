@@ -122,6 +122,17 @@ fn cli_returns_two_for_invalid_utf8_input() {
 }
 
 #[test]
+fn cli_returns_two_for_extra_input_paths() {
+    let path = write_temp_xml(VALID_INVOICE);
+    let path_string = path.to_str().unwrap();
+    let output = run_cli(&[path_string, path_string]);
+    let _ = fs::remove_file(path);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Использование:"));
+}
+
+#[test]
 fn cli_returns_two_when_no_input_path_is_given() {
     let output = run_cli(&[]);
     assert_eq!(output.status.code(), Some(2));
