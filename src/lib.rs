@@ -12411,17 +12411,16 @@ mod tests {
                     .iter()
                     .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}")));
                 assert_eq!(
-                    found, expected,
+                    found,
+                    expected,
                     "{description} must {} {rule}: {errors:?}",
                     if expected { "trigger" } else { "not trigger" }
                 );
                 errors
             };
 
-            let without_tax_scheme = representative.replace(
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-                "",
-            );
+            let without_tax_scheme =
+                representative.replace("<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>", "");
             let xml = document.replace(representative, &without_tax_scheme);
             let errors = assert_rule(xml, false, "missing TaxScheme group");
             assert!(
@@ -12458,13 +12457,8 @@ mod tests {
 
     #[test]
     fn peppol_seller_and_buyer_tax_scheme_id_rules_match_each_tax_scheme_context() {
-        let invoice = peppol_invoice_with_countries(
-            "380",
-            "DE123456789",
-            "DE987654321",
-            "DE",
-            "DE",
-        );
+        let invoice =
+            peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE");
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
         let cases = [
             (&invoice, "AccountingSupplierParty", "R223"),
@@ -12478,8 +12472,8 @@ mod tests {
                 .split_once(&format!("<cac:{account_name}>"))
                 .expect("document must contain the selected accounting party");
             let duplicate_tax_scheme = account_xml.replacen(
-                "</cac:TaxScheme></cac:PartyTaxScheme>",
-                "</cac:TaxScheme><cac:TaxScheme><cbc:ID>OTHER</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                "</cac:PartyTaxScheme>",
+                "<cac:TaxScheme><cbc:ID>OTHER</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
                 1,
             );
             assert_ne!(
