@@ -8457,7 +8457,6 @@ pub fn validate_js(text: &str) -> String {
         );
     }
 
-
 }
 
 #[cfg(all(test, test_fixtures_available))]
