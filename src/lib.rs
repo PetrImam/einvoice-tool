@@ -6224,6 +6224,84 @@ fn validate_peppol_allowance_tax_cardinality(
     }
 }
 
+fn validate_peppol_tax_subtotal_cardinality(
+    root: Node,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    let (scheme_id_rule, category_id_rule, taxable_amount_rule) = if is_credit_note {
+        ("R202", "R203", "R204")
+    } else {
+        ("R270", "R271", "R272")
+    };
+
+    for total in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "TaxTotal"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for subtotal in total.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "TaxSubtotal"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let taxable_amounts = subtotal
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "TaxableAmount"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if taxable_amounts != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{taxable_amount_rule}: cac:TaxSubtotal должен содержать ровно один cbc:TaxableAmount; найдено {taxable_amounts}"
+                ));
+            }
+
+            for category in subtotal.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "TaxCategory"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let category_ids = category
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if category_ids != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{category_id_rule}: cac:TaxSubtotal/cac:TaxCategory должен содержать ровно один cbc:ID; найдено {category_ids}"
+                    ));
+                }
+
+                for scheme in category.children().filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "TaxScheme"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                }) {
+                    let scheme_ids = scheme
+                        .children()
+                        .filter(|node| {
+                            node.is_element()
+                                && node.tag_name().name() == "ID"
+                                && node.tag_name().namespace() == Some(CBC_NS)
+                        })
+                        .count();
+                    if scheme_ids != 1 {
+                        errors.push(format!(
+                            "PEPPOL-EN16931-{scheme_id_rule}: cac:TaxSubtotal/cac:TaxCategory/cac:TaxScheme должен содержать ровно один cbc:ID; найдено {scheme_ids}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn validate_document(root: Node) -> Vec<String> {
     let is_invoice =
         root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
@@ -6346,6 +6424,7 @@ fn validate_document(root: Node) -> Vec<String> {
         validate_peppol_delivery_address_cardinality(root, is_credit_note, &mut errors);
         validate_peppol_line_cardinality(root, is_credit_note, &mut errors);
         validate_peppol_allowance_tax_cardinality(root, is_credit_note, &mut errors);
+        validate_peppol_tax_subtotal_cardinality(root, is_credit_note, &mut errors);
     }
     if matches!(
         &profile,
@@ -14001,6 +14080,51 @@ mod tests {
                 error.contains("TaxScheme допускает не более одного cbc:ID")
             }),
             "duplicate TaxScheme/ID must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_tax_subtotal_cardinality_uses_document_specific_rules() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+
+        let missing_taxable_amount = remove_first_element(&invoice, "cbc:TaxableAmount");
+        let errors = validate(&missing_taxable_amount).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R272")),
+            "Invoice TaxSubtotal must contain one TaxableAmount: {errors:?}"
+        );
+
+        let duplicate_taxable_amount = duplicate_first_element(&invoice, "cbc:TaxableAmount");
+        let errors = validate(&duplicate_taxable_amount).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R272")),
+            "Invoice TaxSubtotal must reject duplicate TaxableAmount: {errors:?}"
+        );
+
+        let missing_category_id = invoice.replace("<cbc:ID>S</cbc:ID>", "");
+        let errors = validate(&missing_category_id).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R271")),
+            "Invoice TaxSubtotal TaxCategory must contain one ID: {errors:?}"
+        );
+
+        let missing_tax_scheme_id = invoice.replace(
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            "<cac:TaxScheme/>",
+        );
+        let errors = validate(&missing_tax_scheme_id).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R270")),
+            "Invoice TaxSubtotal TaxScheme must contain one ID: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let missing_credit_taxable_amount =
+            remove_first_element(&credit_note, "cbc:TaxableAmount");
+        let errors = validate(&missing_credit_taxable_amount).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R204")),
+            "CreditNote TaxSubtotal must contain one TaxableAmount: {errors:?}"
         );
     }
 
