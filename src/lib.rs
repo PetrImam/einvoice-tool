@@ -14634,7 +14634,7 @@ mod tests {
         let errors = validate(&misplaced_credit_note_delivery).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:Delivery должен быть непосредственным дочерним элементом корня")
+                error.contains("cac:Delivery должен быть дочерним элементом корня Invoice/CreditNote или строки документа")
             }),
             "CreditNote Delivery nested under Party must be rejected: {errors:?}"
         );
