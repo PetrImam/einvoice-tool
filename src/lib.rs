@@ -11193,7 +11193,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| error.contains(legal_rule)
                     && error.contains("exactly one cac:PartyLegalEntity")
-                    && error.contains("найдено 2")),
+                    && error.contains("found 2")),
                 "duplicate {party_label} PartyLegalEntity must be rejected: {errors:?}"
             );
 
@@ -22739,7 +22739,7 @@ mod peppol_common_rule_tests {
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                         && error.contains("ровно один cbc:Line")
-                        && error.contains("found 0")
+                        && error.contains("найдено 0")
                 }),
                 "AddressLine without Line must be reported as UBL structure cardinality: {errors:?}"
             );
