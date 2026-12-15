@@ -4,7 +4,7 @@
 
 - Repository: `PetrImam/einvoice-tool`
 - Branch: `feature/peppol-country-type-rules`
-- Implementation source audit baseline: `9b71e908bd8d74104da4f8f673cf2aee35aa88a2` (the subsequent commits in this cleanup stage change audit documentation only).
+- Implementation source audit baseline: `8f6abcc745a383d8feae8241e3e2f11d65c7a9b0` (the source was re-audited after 87 commits had advanced beyond the previous baseline; those commits included substantial source-code changes, not documentation-only changes).
 - Reference release: Peppol BIS Billing 3.1.0 / 2026-Q4, published 2026-11-23.
 - Syntax covered by this audit: Peppol UBL Invoice and UBL CreditNote. Rules explicitly limited to Invoice remain Invoice-only.
 - This is an implementation inventory, not a claim of national CIUS completeness or legal/tax compliance.

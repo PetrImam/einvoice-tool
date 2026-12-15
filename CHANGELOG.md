@@ -3,6 +3,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- Added Peppol UBL cardinality checks for PayeeParty and payment groups: R187–R192 for CreditNote and R255–R260 for Invoice, with missing, duplicate, and valid-child regression coverage.
 - Enforced Peppol PartyIdentification cardinality: Seller remains repeatable, Buyer and Payee allow at most one group, and each supplied group must contain exactly one cbc:ID; BR-DE-30 now searches all Seller identification groups for the SEPA creditor ID.
 - Corrected Peppol BIS PartyTaxScheme group cardinality: Seller allows at most two groups and Buyer at most one; added Invoice/CreditNote regression coverage while preserving the valid two-group Seller case.
 - Corrected repeated UBL `cac:PartyLegalEntity` handling: Danish DK-R-002/DK-R-014/DK-R-017, Icelandic IS-R-002/IS-R-004, and buyer legal-registration-ID presence checks now inspect CompanyID values across all legal-entity groups; added a regression case with the identifier only in the second group.

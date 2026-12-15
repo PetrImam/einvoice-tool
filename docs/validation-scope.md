@@ -147,6 +147,33 @@ Peppol party tax identifier checks also include:
   with a prefix from the exact country-prefix set in the November 2026 rule;
   Greece may additionally use EL.
 
+Peppol UBL structural-cardinality checks are also applied to selected business
+groups on Invoice and CreditNote:
+
+- Seller and Buyer PartyName groups are optional but limited to one; each
+  supplied group must contain exactly one Name. Contact is optional and limited
+  to one, with at most one Name, Telephone, and ElectronicMail.
+- Seller and Buyer each require exactly one PartyLegalEntity and RegistrationName;
+  CompanyID is limited to zero or one. Each party requires exactly one
+  PostalAddress, Country, and Country/IdentificationCode.
+- PartyIdentification permits 0..n Seller groups and at most one Buyer or Payee
+  group; every supplied group must contain exactly one ID.
+- PartyTaxScheme permits at most two Seller groups and one Buyer group. Each
+  supplied group must contain exactly one TaxScheme/ID and one CompanyID.
+- A supplied TaxRepresentativeParty is checked for its required PartyName,
+  PartyTaxScheme, CompanyID, PostalAddress, Country, and IdentificationCode
+  cardinalities, in addition to BR-56.
+- A supplied PayeeParty must contain exactly one PartyName; each supplied
+  PayeeParty/PartyLegalEntity must contain exactly one CompanyID. Each supplied
+  PayeeFinancialAccount and FinancialInstitutionBranch must contain exactly
+  one ID; each supplied PaymentMandate/PayerFinancialAccount must contain
+  exactly one ID; each supplied PaymentTerms must contain exactly one Note.
+  These last checks implement PEPPOL-EN16931-R187–R192 for CreditNote and
+  R255–R260 for Invoice.
+
+These are selected structural controls, not implementation of every active
+2026-Q4 mandatory-cardinality assertion in the official Schematron.
+
 - BR-O-11: a VAT breakdown using category O (not subject to VAT) cannot be combined with another VAT-category breakdown. Applied to Peppol UBL Invoice and CreditNote, and only to VAT TaxScheme breakdowns.
 - BR-48: each VAT TaxSubtotal using TaxScheme VAT must contain a VAT rate (Percent), except category O. Applied to Peppol UBL Invoice and CreditNote.
 - BR-S-10/BR-Z-10 prohibit VAT exemption reason code/text on VAT breakdown categories S and Z. BR-E-10, BR-AE-10, BR-IC-10, BR-G-10, and BR-O-10 require a reason code or reason text on categories E, AE, K, G, and O respectively.

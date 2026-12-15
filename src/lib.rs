@@ -13078,6 +13078,50 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn peppol_payee_and_payment_group_cardinality_rejects_duplicate_children() {
+        let fragment = concat!(
+            "<cac:PayeeParty>",
+            "<cac:PartyName><cbc:Name>Payee A</cbc:Name></cac:PartyName>",
+            "<cac:PartyName><cbc:Name>Payee B</cbc:Name></cac:PartyName>",
+            "<cac:PartyLegalEntity><cbc:CompanyID>A</cbc:CompanyID><cbc:CompanyID>B</cbc:CompanyID></cac:PartyLegalEntity>",
+            "</cac:PayeeParty>",
+            "<cac:PaymentMeans>",
+            "<cac:PayeeFinancialAccount>",
+            "<cbc:ID>ACCOUNT-A</cbc:ID><cbc:ID>ACCOUNT-B</cbc:ID>",
+            "<cac:FinancialInstitutionBranch><cbc:ID>BRANCH-A</cbc:ID><cbc:ID>BRANCH-B</cbc:ID></cac:FinancialInstitutionBranch>",
+            "</cac:PayeeFinancialAccount>",
+            "<cac:PaymentMandate><cac:PayerFinancialAccount><cbc:ID>PAYER-A</cbc:ID><cbc:ID>PAYER-B</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentTerms><cbc:Note>Terms A</cbc:Note><cbc:Note>Terms B</cbc:Note></cac:PaymentTerms>"
+        );
+
+        let invoice = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("</Invoice>", &format!("{fragment}</Invoice>"));
+        let invoice_errors = validate(&invoice).unwrap();
+        for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
+            assert!(
+                invoice_errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "duplicate Invoice child must trigger {rule}: {invoice_errors:?}"
+            );
+        }
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("</ubl:CreditNote>", &format!("{fragment}</ubl:CreditNote>"));
+        let credit_note_errors = validate(&credit_note).unwrap();
+        for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
+            assert!(
+                credit_note_errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "duplicate CreditNote child must trigger {rule}: {credit_note_errors:?}"
+            );
+        }
+    }
+
 }
 #[test]
 fn parse_cents_decimal_cases() {

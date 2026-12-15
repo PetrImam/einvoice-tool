@@ -169,6 +169,35 @@ Official November 2026 syntax references:
 - Buyer CreditNote: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/syntax/ubl-creditnote/cac-AccountingCustomerParty/cac-Party/
 - Payee cardinality: https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-PayeeParty/
 
+## Architecture audit — Payee and payment-group cardinality
+
+The November 2026 UBL Schematron defines six mandatory child-cardinality
+assertions for each document syntax. The validator now checks the exact
+contexts and direct-child counts for both UBL Invoice and UBL CreditNote:
+
+| Invoice rule | CreditNote rule | Context | Required direct child |
+|---|---|---|---|
+| R255 | R187 | PayeeParty/PartyLegalEntity | exactly one cbc:CompanyID |
+| R256 | R188 | PayeeParty | exactly one cac:PartyName |
+| R257 | R189 | PaymentMeans/PayeeFinancialAccount/FinancialInstitutionBranch | exactly one cbc:ID |
+| R258 | R190 | PaymentMeans/PayeeFinancialAccount | exactly one cbc:ID |
+| R259 | R191 | PaymentMeans/PaymentMandate/PayerFinancialAccount | exactly one cbc:ID |
+| R260 | R192 | PaymentTerms | exactly one cbc:Note |
+
+These assertions are conditional on their Schematron context being present:
+they do not independently require PayeeParty, PayeeFinancialAccount,
+FinancialInstitutionBranch, PaymentMandate/PayerFinancialAccount, or
+PaymentTerms to exist. Every matching context node is checked independently,
+and only direct children in the UBL Common Basic or Aggregate Components
+namespace are counted.
+
+Regression tests cover missing, duplicate, and exactly-one children for both
+document types. This closes the Payee/payment-group cardinality gap identified
+during the final audit; it does not claim that every active R140–R276
+cardinality assertion is implemented.
+
+Official reference: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/
+
 ## Evidence
 
 - OpenPeppol BIS Billing 3.1.0, November 2026 release notes: https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/release-notes/
