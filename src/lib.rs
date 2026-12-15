@@ -10791,6 +10791,29 @@ mod tests {
             }),
             "CreditNote must enforce the seller PartyTaxScheme limit: {errors:?}"
         );
+
+        // Buyer permits only one PartyTaxScheme group in CreditNote as well.
+        let (before_buyer, buyer_xml) = credit_note
+            .split_once("<cac:AccountingCustomerParty>")
+            .expect("CreditNote buyer wrapper must exist");
+        let buyer_with_two = format!(
+            "{before_buyer}<cac:AccountingCustomerParty>{}",
+            buyer_xml.replacen(
+                "<cac:PartyLegalEntity>",
+                &format!("{extra_tax_scheme}<cac:PartyLegalEntity>"),
+                1,
+            )
+        );
+        let errors = validate(&buyer_with_two).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("AccountingCustomerParty")
+                    && error.contains("PartyTaxScheme")
+                    && error.contains("не более 1")
+            }),
+            "CreditNote Buyer must reject more than one PartyTaxScheme group: {errors:?}"
+        );
     }
 
     #[test]
