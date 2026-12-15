@@ -3652,6 +3652,7 @@ fn validate_peppol_vat_identifiers(
             address_rule,
             country_rule,
             code_rule,
+            Some(if is_credit_note { "R198" } else { "R266" }),
             errors,
         );
     }
@@ -5350,6 +5351,7 @@ fn validate_party_postal_address_cardinality(
     postal_rule: &str,
     country_rule: &str,
     country_code_rule: &str,
+    address_line_rule: Option<&str>,
     errors: &mut Vec<String>,
 ) {
     let addresses: Vec<Node> = party
@@ -5416,10 +5418,16 @@ fn validate_party_postal_address_cardinality(
                 })
                 .count();
             if lines != 1 {
-                errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress/cac:AddressLine #{} должен содержать ровно один cbc:Line; найдено {lines}",
-                    line_index + 1
-                ));
+                if let Some(rule) = address_line_rule {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{rule}: {party_label}/cac:PostalAddress/cac:AddressLine MUST contain exactly one cbc:Line; found {lines}"
+                    ));
+                } else {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress/cac:AddressLine #{} должен содержать ровно один cbc:Line; найдено {lines}",
+                        line_index + 1
+                    ));
+                }
             }
         }
 
@@ -6522,6 +6530,7 @@ fn validate_document(root: Node) -> Vec<String> {
                 if is_credit_note { "R156" } else { "R225" },
                 if is_credit_note { "R158" } else { "R227" },
                 if is_credit_note { "R159" } else { "R228" },
+                None,
                 &mut errors,
             );
             validate_party_legal_entity_cardinality(
@@ -6541,6 +6550,7 @@ fn validate_document(root: Node) -> Vec<String> {
                 if is_credit_note { "R146" } else { "R215" },
                 if is_credit_note { "R148" } else { "R217" },
                 if is_credit_note { "R149" } else { "R218" },
+                None,
                 &mut errors,
             );
             validate_party_legal_entity_cardinality(
@@ -22223,6 +22233,7 @@ mod peppol_common_rule_tests {
                 "R225",
                 "R227",
                 "R228",
+                None,
                 &mut errors,
             );
             errors
@@ -22325,6 +22336,75 @@ mod peppol_common_rule_tests {
                 .iter()
                 .any(|error| error.contains("AddressLine") && error.contains("cbc:Line")),
             "AddressLine without one direct CBC Line must be rejected"
+        );
+
+        let validate_tax_representative = |xml: &str, credit_note: bool, line_rule: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_party_postal_address_cardinality(
+                document.root_element(),
+                "TaxRepresentativeParty",
+                if credit_note { "R197" } else { "R265" },
+                if credit_note { "R199" } else { "R267" },
+                if credit_note { "R200" } else { "R268" },
+                Some(line_rule),
+                &mut errors,
+            );
+            errors
+        };
+
+        // AddressLine is optional (0..1); when present, its Line child is 1..1.
+        assert!(
+            validate_tax_representative(valid, false, "R266").is_empty(),
+            "Invoice TaxRepresentativeParty may omit AddressLine"
+        );
+        assert!(
+            validate_tax_representative(valid, true, "R198").is_empty(),
+            "CreditNote TaxRepresentativeParty may omit AddressLine"
+        );
+
+        let missing_line = valid.replace(
+            "</cac:PostalAddress>",
+            "<cac:AddressLine/></cac:PostalAddress>",
+        );
+        for (credit_note, rule) in [(false, "R266"), (true, "R198")] {
+            let errors = validate_tax_representative(&missing_line, credit_note, rule);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                        && error.contains("exactly one cbc:Line")
+                        && error.contains("found 0")
+                }),
+                "{rule} must reject AddressLine without Line: {errors:?}"
+            );
+        }
+
+        let duplicate_line = valid.replace(
+            "</cac:PostalAddress>",
+            "<cac:AddressLine><cbc:Line>One</cbc:Line><cbc:Line>Two</cbc:Line></cac:AddressLine></cac:PostalAddress>",
+        );
+        for (credit_note, rule) in [(false, "R266"), (true, "R198")] {
+            let errors = validate_tax_representative(&duplicate_line, credit_note, rule);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                        && error.contains("exactly one cbc:Line")
+                        && error.contains("found 2")
+                }),
+                "{rule} must reject duplicate Line children: {errors:?}"
+            );
+        }
+
+        let duplicate_address_line = valid.replace(
+            "</cac:PostalAddress>",
+            "<cac:AddressLine><cbc:Line>One</cbc:Line></cac:AddressLine><cac:AddressLine><cbc:Line>Two</cbc:Line></cac:AddressLine></cac:PostalAddress>",
+        );
+        let errors = validate_tax_representative(&duplicate_address_line, false, "R266");
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("не более одной cac:AddressLine") && error.contains("найдено 2")
+            }),
+            "AddressLine cardinality 0..1 must reject duplicate groups: {errors:?}"
         );
     }
 }
