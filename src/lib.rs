@@ -11606,7 +11606,9 @@ mod tests {
         );
         let errors = validate(&duplicate_seller).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R229")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R229")),
             "Invoice Seller must not repeat EndpointID: {errors:?}"
         );
 
@@ -11623,7 +11625,9 @@ mod tests {
         );
         let errors = validate(&duplicate_buyer).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R219")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R219")),
             "Invoice Buyer must not repeat EndpointID: {errors:?}"
         );
 
@@ -11635,7 +11639,9 @@ mod tests {
         );
         let errors = validate(&duplicate_credit_seller).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R160")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R160")),
             "CreditNote Seller must not repeat EndpointID: {errors:?}"
         );
 
@@ -11652,7 +11658,9 @@ mod tests {
         );
         let errors = validate(&duplicate_credit_buyer).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R150")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R150")),
             "CreditNote Buyer must not repeat EndpointID: {errors:?}"
         );
     }
