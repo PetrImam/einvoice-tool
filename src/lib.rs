@@ -10492,6 +10492,41 @@ mod tests {
         assert!(validate(&xml).unwrap().is_empty());
     }
 
+    fn remove_first_element(xml: &str, element: &str) -> String {
+        let opening = format!("<{element}");
+        let start = xml.find(&opening).expect("element opening tag must exist");
+        let opening_end = xml[start..]
+            .find('>')
+            .expect("element start tag must close")
+            + start
+            + 1;
+        let closing = format!("</{element}>");
+        let closing_start = xml[opening_end..]
+            .find(&closing)
+            .expect("element closing tag must exist")
+            + opening_end;
+        let end = closing_start + closing.len();
+        format!("{}{}", &xml[..start], &xml[end..])
+    }
+
+    fn duplicate_first_element(xml: &str, element: &str) -> String {
+        let opening = format!("<{element}");
+        let start = xml.find(&opening).expect("element opening tag must exist");
+        let opening_end = xml[start..]
+            .find('>')
+            .expect("element start tag must close")
+            + start
+            + 1;
+        let closing = format!("</{element}>");
+        let closing_start = xml[opening_end..]
+            .find(&closing)
+            .expect("element closing tag must exist")
+            + opening_end;
+        let end = closing_start + closing.len();
+        let fragment = &xml[start..end];
+        format!("{}{}{}", &xml[..end], fragment, &xml[end..])
+    }
+
     fn peppol_invoice_with_endpoint_ids(seller: bool, buyer: bool) -> String {
         let xml = VALID
             .replace(
