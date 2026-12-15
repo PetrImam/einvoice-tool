@@ -5691,11 +5691,137 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             ));
         }
         for location in locations {
+            let location_ids = count_direct(location, "ID", CBC_NS);
+            if location_ids > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:DeliveryLocation допускает не более одного cbc:ID; найдено {location_ids}"
+                ));
+            }
             let addresses = count_direct(location, "Address", CAC_NS);
             if addresses > 1 {
                 errors.push(format!(
                     "UBL-STRUCTURE-CARDINALITY: cac:DeliveryLocation допускает не более одного cac:Address; найдено {addresses}"
                 ));
+            }
+        }
+    }
+}
+
+fn validate_peppol_delivery_address_cardinality(
+    root: Node,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    let country_rule = if is_credit_note { "R181" } else { "R237" };
+    for delivery in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "Delivery"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for location in delivery.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "DeliveryLocation"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let location_ids = location
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "ID"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if location_ids > 1 {
+                errors.push(format!(
+                    "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery/cac:DeliveryLocation допускает не более одного cbc:ID; найдено {location_ids}"
+                ));
+            }
+
+            for address in location.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "Address"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                for element in [
+                    "StreetName",
+                    "AdditionalStreetName",
+                    "CityName",
+                    "PostalZone",
+                    "CountrySubentity",
+                ] {
+                    let count = address
+                        .children()
+                        .filter(|node| {
+                            node.is_element()
+                                && node.tag_name().name() == element
+                                && node.tag_name().namespace() == Some(CBC_NS)
+                        })
+                        .count();
+                    if count > 1 {
+                        errors.push(format!(
+                            "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery/cac:DeliveryLocation/cac:Address допускает не более одного cbc:{element}; найдено {count}"
+                        ));
+                    }
+                }
+
+                let address_lines: Vec<Node> = address
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "AddressLine"
+                            && node.tag_name().namespace() == Some(CAC_NS)
+                    })
+                    .collect();
+                if address_lines.len() > 1 {
+                    errors.push(format!(
+                        "PEPPOL-STRUCTURE-CARDINALITY: Delivery Address допускает не более одного cac:AddressLine; найдено {}",
+                        address_lines.len()
+                    ));
+                }
+                for address_line in address_lines {
+                    let line_count = address_line
+                        .children()
+                        .filter(|node| {
+                            node.is_element()
+                                && node.tag_name().name() == "Line"
+                                && node.tag_name().namespace() == Some(CBC_NS)
+                        })
+                        .count();
+                    if line_count != 1 {
+                        errors.push(format!(
+                            "PEPPOL-STRUCTURE-CARDINALITY: Delivery Address/cac:AddressLine должен содержать ровно один cbc:Line; найдено {line_count}"
+                        ));
+                    }
+                }
+
+                let countries: Vec<Node> = address
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "Country"
+                            && node.tag_name().namespace() == Some(CAC_NS)
+                    })
+                    .collect();
+                if countries.len() != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{country_rule}: cac:Delivery/cac:DeliveryLocation/cac:Address должен содержать ровно один cac:Country; найдено {}",
+                        countries.len()
+                    ));
+                } else {
+                    let codes = countries[0]
+                        .children()
+                        .filter(|node| {
+                            node.is_element()
+                                && node.tag_name().name() == "IdentificationCode"
+                                && node.tag_name().namespace() == Some(CBC_NS)
+                        })
+                        .count();
+                    if codes != 1 {
+                        errors.push(format!(
+                            "PEPPOL-STRUCTURE-CARDINALITY: Delivery Address/cac:Country должен содержать ровно один cbc:IdentificationCode; найдено {codes}"
+                        ));
+                    }
+                }
             }
         }
     }
@@ -5820,6 +5946,7 @@ fn validate_document(root: Node) -> Vec<String> {
                 "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery допускается не более одной группы; найдено {delivery_count}"
             ));
         }
+        validate_peppol_delivery_address_cardinality(root, is_credit_note, &mut errors);
     }
     if matches!(
         &profile,
@@ -13432,6 +13559,80 @@ mod tests {
                 error.contains("DeliveryLocation допускает не более одного cac:Address")
             }),
             "duplicate DeliveryLocation/Address must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_delivery_address_enforces_country_and_child_cardinality() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+
+        let missing_country = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address/></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&missing_country).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R237")),
+            "Peppol Invoice Delivery Address must contain exactly one Country: {errors:?}"
+        );
+
+        let duplicate_country = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_country).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R237")),
+            "duplicate Delivery Address Country must be rejected: {errors:?}"
+        );
+
+        let missing_country_code = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country/></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&missing_country_code).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("Delivery Address/cac:Country")
+                    && error.contains("ровно один cbc:IdentificationCode")
+            }),
+            "Delivery Address Country must contain one IdentificationCode: {errors:?}"
+        );
+
+        let duplicate_optional_child = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cbc:StreetName>One</cbc:StreetName><cbc:StreetName>Two</cbc:StreetName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_optional_child).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("Delivery/cac:DeliveryLocation/cac:Address")
+                    && error.contains("cbc:StreetName")
+            }),
+            "duplicate optional Delivery Address child must be rejected: {errors:?}"
+        );
+
+        let missing_address_line_value = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:AddressLine/></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&missing_address_line_value).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("Delivery Address/cac:AddressLine")
+                    && error.contains("ровно один cbc:Line")
+            }),
+            "AddressLine must contain exactly one Line: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address/></cac:DeliveryLocation></cac:Delivery></ubl:CreditNote>",
+        );
+        let errors = validate(&credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R181")),
+            "Peppol CreditNote Delivery Address must contain exactly one Country: {errors:?}"
         );
     }
 
