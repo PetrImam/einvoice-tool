@@ -14513,11 +14513,8 @@ mod tests {
             "PartyTaxScheme under a same-local-name Party in a foreign namespace must be rejected: {errors:?}"
         );
 
-        let line_level_delivery = VALID.replacen(
-            "</cac:InvoiceLine>",
-            "<cac:Delivery/></cac:InvoiceLine>",
-            1,
-        );
+        let line_level_delivery =
+            VALID.replacen("</cac:InvoiceLine>", "<cac:Delivery/></cac:InvoiceLine>", 1);
         let errors = validate(&line_level_delivery).unwrap();
         assert!(
             !errors.iter().any(|error| error.contains("cac:Delivery должен быть дочерним элементом")),
@@ -14531,7 +14528,9 @@ mod tests {
         );
         let errors = validate(&credit_line_tax_total).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("cac:TaxTotal должен быть дочерним элементом")),
+            !errors
+                .iter()
+                .any(|error| error.contains("cac:TaxTotal должен быть дочерним элементом")),
             "UBL CreditNoteLine may contain TaxTotal: {errors:?}"
         );
 
@@ -14622,7 +14621,7 @@ mod tests {
         let errors = validate(&misplaced_delivery).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:Delivery должен быть непосредственным дочерним элементом корня")
+                error.contains("cac:Delivery должен быть дочерним элементом корня Invoice/CreditNote или строки документа")
             }),
             "Delivery nested under Party must be rejected: {errors:?}"
         );
