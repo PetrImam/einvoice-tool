@@ -10858,15 +10858,14 @@ mod tests {
             "duplicate tax representative must be rejected: {errors:?}"
         );
 
-        let credit_note_with_duplicate_representative =
-            as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+        let credit_note_with_duplicate_representative = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace(
                 "<cac:PaymentMeans>",
                 &format!("{representative}{representative}<cac:PaymentMeans>"),
             );
         assert!(
-            credit_note_with_duplicate_representative.contains(&format!(
-                "{representative}{representative}"
-            )),
+            credit_note_with_duplicate_representative
+                .contains(&format!("{representative}{representative}")),
             "CreditNote fixture must contain both root tax representatives"
         );
         let errors = validate(&credit_note_with_duplicate_representative).unwrap();
