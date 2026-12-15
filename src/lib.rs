@@ -14718,6 +14718,44 @@ mod tests {
                 .any(|error| error.contains("PEPPOL-EN16931-R182")),
             "CreditNote Delivery Address Country must contain one IdentificationCode: {errors:?}"
         );
+
+        let credit_note_duplicate_country = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></ubl:CreditNote>",
+        );
+        let errors = validate(&credit_note_duplicate_country).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R181")),
+            "duplicate CreditNote Delivery Address Country must be rejected: {errors:?}"
+        );
+
+        let credit_note_duplicate_country_code = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></ubl:CreditNote>",
+        );
+        let errors = validate(&credit_note_duplicate_country_code).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R182")),
+            "duplicate CreditNote Delivery Address IdentificationCode must be rejected: {errors:?}"
+        );
+
+        let credit_note_valid_delivery = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation><cac:DeliveryParty><cac:PartyName><cbc:Name>Delivery recipient</cbc:Name></cac:PartyName></cac:DeliveryParty></cac:Delivery></ubl:CreditNote>",
+        );
+        let errors = validate(&credit_note_valid_delivery).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                ["R181", "R182", "R183"]
+                    .iter()
+                    .any(|rule| error.contains(&format!("PEPPOL-EN16931-{rule}")))
+            }),
+            "valid CreditNote Delivery groups must pass R181/R182/R183: {errors:?}"
+        );
     }
 
     #[test]
@@ -14756,6 +14794,18 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R183")),
             "Peppol CreditNote DeliveryParty must contain one PartyName: {errors:?}"
+        );
+
+        let duplicate_credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery><cac:DeliveryParty><cac:PartyName/><cac:PartyName/></cac:DeliveryParty></cac:Delivery></ubl:CreditNote>",
+        );
+        let errors = validate(&duplicate_credit_note).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R183")),
+            "duplicate CreditNote DeliveryParty PartyName must be rejected: {errors:?}"
         );
     }
 
