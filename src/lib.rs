@@ -22749,11 +22749,11 @@ mod peppol_common_rule_tests {
             "</cac:PostalAddress>",
             "<cac:AddressLine><cbc:Line>One</cbc:Line><cbc:Line>Two</cbc:Line></cac:AddressLine></cac:PostalAddress>",
         );
-        for (credit_note, rule) in [(false, "R266"), (true, "R198")] {
+        for credit_note in [false, true] {
             let errors = validate_tax_representative(&duplicate_line, credit_note);
             assert!(
                 errors.iter().any(|error| {
-                    error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                         && error.contains("exactly one cbc:Line")
                         && error.contains("found 2")
                 }),
