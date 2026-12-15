@@ -12393,6 +12393,121 @@ mod tests {
     }
 
     #[test]
+    fn peppol_tax_representative_tax_scheme_rule_checks_only_tax_scheme_id_cardinality() {
+        let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
+        let invoice = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:PaymentMeans>",
+            &format!("{representative}<cac:PaymentMeans>"),
+        );
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            &format!("{representative}</ubl:CreditNote>"),
+        );
+
+        for (document, rule) in [(&invoice, "R263"), (&credit_note, "R195")] {
+            let assert_rule = |xml: String, expected: bool, description: &str| {
+                let errors = validate(&xml).unwrap();
+                let found = errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}")));
+                assert_eq!(
+                    found, expected,
+                    "{description} must {} {rule}: {errors:?}",
+                    if expected { "trigger" } else { "not trigger" }
+                );
+                errors
+            };
+
+            let without_tax_scheme = representative.replace(
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                "",
+            );
+            let xml = document.replace(representative, &without_tax_scheme);
+            let errors = assert_rule(xml, false, "missing TaxScheme group");
+            assert!(
+                errors.iter().any(|error| error.contains("BR-56")),
+                "missing VAT TaxScheme must still fail BR-56: {errors:?}"
+            );
+
+            let with_two_tax_schemes = representative.replace(
+                "</cac:TaxScheme></cac:PartyTaxScheme>",
+                "</cac:TaxScheme><cac:TaxScheme><cbc:ID>OTHER</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+            );
+            let xml = document.replace(representative, &with_two_tax_schemes);
+            let errors = assert_rule(xml, false, "multiple TaxScheme groups with one ID each");
+            assert!(
+                errors.iter().any(|error| {
+                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains("cac:TaxScheme")
+                }),
+                "TaxScheme group structure must be reported separately from {rule}: {errors:?}"
+            );
+
+            let without_id = representative.replace(
+                "<cac:ID>VAT</cac:ID>",
+                "",
+            );
+            let xml = document.replace(representative, &without_id);
+            assert_rule(xml, true, "TaxScheme with missing ID");
+
+            let with_duplicate_ids = representative.replace(
+                "<cbc:ID>VAT</cbc:ID>",
+                "<cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID>",
+            );
+            let xml = document.replace(representative, &with_duplicate_ids);
+            assert_rule(xml, true, "TaxScheme with duplicate IDs");
+        }
+    }
+
+    #[test]
+    fn peppol_seller_and_buyer_tax_scheme_id_rules_match_each_tax_scheme_context() {
+        let invoice = peppol_invoice_with_countries(
+            "380",
+            "DE123456789",
+            "DE987654321",
+            "DE",
+            "DE",
+        );
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let cases = [
+            (&invoice, "AccountingSupplierParty", "R223"),
+            (&invoice, "AccountingCustomerParty", "R213"),
+            (&credit_note, "AccountingSupplierParty", "R154"),
+            (&credit_note, "AccountingCustomerParty", "R144"),
+        ];
+
+        for (document, account_name, rule) in cases {
+            let (before_account, account_xml) = document
+                .split_once(&format!("<cac:{account_name}>"))
+                .expect("document must contain the selected accounting party");
+            let duplicate_tax_scheme = account_xml.replacen(
+                "</cac:TaxScheme></cac:PartyTaxScheme>",
+                "</cac:TaxScheme><cac:TaxScheme><cbc:ID>OTHER</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                1,
+            );
+            assert_ne!(
+                duplicate_tax_scheme, account_xml,
+                "{account_name} fixture must contain a PartyTaxScheme/TaxScheme"
+            );
+            let mutated = format!("{before_account}<cac:{account_name}>{duplicate_tax_scheme}");
+            let errors = validate(&mutated).unwrap();
+            assert!(
+                !errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "multiple TaxScheme groups with one ID each must not trigger {rule}: {errors:?}"
+            );
+            assert!(
+                errors.iter().any(|error| {
+                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains("cac:TaxScheme")
+                }),
+                "TaxScheme group structure must be reported separately from {rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_credit_note_tax_representative_checks_all_credit_note_rule_contexts() {
         let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
         let base = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
