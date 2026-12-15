@@ -10692,7 +10692,9 @@ mod tests {
             .expect("LegalMonetaryTotal must close");
         let total = &xml[total_start..total_end];
         let opening = format!("<cbc:{element}");
-        let start = total.find(&opening).expect("target total element must exist");
+        let start = total
+            .find(&opening)
+            .expect("target total element must exist");
         let opening_end = total[start..]
             .find('>')
             .map(|offset| start + offset + 1)
@@ -13498,7 +13500,9 @@ mod tests {
             let duplicate = duplicate_legal_monetary_total_element(&invoice, element);
             let errors = validate(&duplicate).unwrap();
             assert!(
-                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "duplicate Invoice LegalMonetaryTotal/{element} must trigger {rule}: {errors:?}"
             );
         }
@@ -13522,14 +13526,18 @@ mod tests {
             let missing = remove_legal_monetary_total_element(&credit_note, element);
             let errors = validate(&missing).unwrap();
             assert!(
-                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "missing CreditNote LegalMonetaryTotal/{element} must trigger {rule}: {errors:?}"
             );
 
             let duplicate = duplicate_legal_monetary_total_element(&credit_note, element);
             let errors = validate(&duplicate).unwrap();
             assert!(
-                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "duplicate CreditNote LegalMonetaryTotal/{element} must trigger {rule}: {errors:?}"
             );
         }
