@@ -12443,10 +12443,7 @@ mod tests {
                 "TaxScheme group structure must be reported separately from {rule}: {errors:?}"
             );
 
-            let without_id = representative.replace(
-                "<cac:ID>VAT</cac:ID>",
-                "",
-            );
+            let without_id = representative.replace("<cbc:ID>VAT</cbc:ID>", "");
             let xml = document.replace(representative, &without_id);
             assert_rule(xml, true, "TaxScheme with missing ID");
 
