@@ -8804,53 +8804,6 @@ mod tests {
         "../tests/fixtures/kosit/derived-credit-note-01.xml"
     );
 
-    fn edit_first_line(xml: &str, line_element: &str, edit: impl FnOnce(&str) -> String) -> String {
-        let opening = format!("<cac:{line_element}>");
-        let start = xml.find(&opening).expect("line opening tag must exist");
-        let closing = format!("</cac:{line_element}>");
-        let end_start = xml[start..]
-            .find(&closing)
-            .expect("line closing tag must exist")
-            + start;
-        let end = end_start + closing.len();
-        format!("{}{}{}", &xml[..start], edit(&xml[start..end]), &xml[end..])
-    }
-
-    fn remove_first_element(xml: &str, element: &str) -> String {
-        let opening = format!("<{element}");
-        let start = xml.find(&opening).expect("element opening tag must exist");
-        let opening_end = xml[start..]
-            .find('>')
-            .expect("element start tag must close")
-            + start
-            + 1;
-        let closing = format!("</{element}>");
-        let closing_start = xml[opening_end..]
-            .find(&closing)
-            .expect("element closing tag must exist")
-            + opening_end;
-        let end = closing_start + closing.len();
-        format!("{}{}", &xml[..start], &xml[end..])
-    }
-
-    fn duplicate_first_element(xml: &str, element: &str) -> String {
-        let opening = format!("<{element}");
-        let start = xml.find(&opening).expect("element opening tag must exist");
-        let opening_end = xml[start..]
-            .find('>')
-            .expect("element start tag must close")
-            + start
-            + 1;
-        let closing = format!("</{element}>");
-        let closing_start = xml[opening_end..]
-            .find(&closing)
-            .expect("element closing tag must exist")
-            + opening_end;
-        let end = closing_start + closing.len();
-        let fragment = &xml[start..end];
-        format!("{}{}{}", &xml[..end], fragment, &xml[end..])
-    }
-
     fn as_peppol_invoice(xml: &str) -> String {
         xml.replace(
             "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
@@ -14323,6 +14276,53 @@ mod peppol_reference_period_tests {
         VALID_CREDIT_NOTE,
         "../tests/fixtures/kosit/derived-credit-note-01.xml"
     );
+
+    fn edit_first_line(xml: &str, line_element: &str, edit: impl FnOnce(&str) -> String) -> String {
+        let opening = format!("<cac:{line_element}>");
+        let start = xml.find(&opening).expect("line opening tag must exist");
+        let closing = format!("</cac:{line_element}>");
+        let end_start = xml[start..]
+            .find(&closing)
+            .expect("line closing tag must exist")
+            + start;
+        let end = end_start + closing.len();
+        format!("{}{}{}", &xml[..start], edit(&xml[start..end]), &xml[end..])
+    }
+
+    fn remove_first_element(xml: &str, element: &str) -> String {
+        let opening = format!("<{element}");
+        let start = xml.find(&opening).expect("element opening tag must exist");
+        let opening_end = xml[start..]
+            .find('>')
+            .expect("element start tag must close")
+            + start
+            + 1;
+        let closing = format!("</{element}>");
+        let closing_start = xml[opening_end..]
+            .find(&closing)
+            .expect("element closing tag must exist")
+            + opening_end;
+        let end = closing_start + closing.len();
+        format!("{}{}", &xml[..start], &xml[end..])
+    }
+
+    fn duplicate_first_element(xml: &str, element: &str) -> String {
+        let opening = format!("<{element}");
+        let start = xml.find(&opening).expect("element opening tag must exist");
+        let opening_end = xml[start..]
+            .find('>')
+            .expect("element start tag must close")
+            + start
+            + 1;
+        let closing = format!("</{element}>");
+        let closing_start = xml[opening_end..]
+            .find(&closing)
+            .expect("element closing tag must exist")
+            + opening_end;
+        let end = closing_start + closing.len();
+        let fragment = &xml[start..end];
+        format!("{}{}{}", &xml[..end], fragment, &xml[end..])
+    }
 
     fn as_peppol_invoice(xml: &str) -> String {
         xml.replace(
