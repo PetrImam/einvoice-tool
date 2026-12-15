@@ -10800,7 +10800,9 @@ mod tests {
             "{before_buyer}<cac:AccountingCustomerParty>{}",
             buyer_xml.replacen(
                 "<cac:PartyLegalEntity>",
-                &format!("{extra_tax_scheme}<cac:PartyLegalEntity>"),
+                &format!(
+                    "<cac:PartyTaxScheme><cbc:CompanyID>FR123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity>"
+                ),
                 1,
             )
         );
