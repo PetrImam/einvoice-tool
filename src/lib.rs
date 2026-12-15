@@ -14779,57 +14779,85 @@ mod tests {
     }
 
     #[test]
-    fn peppol_tax_subtotal_cardinality_uses_document_specific_rules() {
-        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+    fn peppol_tax_subtotal_cardinality_covers_invoice_and_credit_note_contexts() {
+        let cases = [
+            (
+                as_peppol_invoice(VALID),
+                "R270",
+                "R271",
+                "R272",
+            ),
+            (
+                as_peppol_credit_note(VALID_CREDIT_NOTE),
+                "R202",
+                "R203",
+                "R204",
+            ),
+        ];
 
-        let missing_taxable_amount = remove_first_element(&invoice, "cbc:TaxableAmount");
-        let errors = validate(&missing_taxable_amount).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R272")),
-            "Invoice TaxSubtotal must contain one TaxableAmount: {errors:?}"
-        );
+        for (xml, scheme_rule, category_rule, taxable_rule) in cases {
+            let missing_taxable = remove_first_element(&xml, "cbc:TaxableAmount");
+            let errors = validate(&missing_taxable).unwrap();
+            assert!(errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{taxable_rule}"))),
+                "missing TaxableAmount must trigger {taxable_rule}: {errors:?}");
 
-        let duplicate_taxable_amount = duplicate_first_element(&invoice, "cbc:TaxableAmount");
-        let errors = validate(&duplicate_taxable_amount).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R272")),
-            "Invoice TaxSubtotal must reject duplicate TaxableAmount: {errors:?}"
-        );
+            let duplicate_taxable = duplicate_first_element(&xml, "cbc:TaxableAmount");
+            let errors = validate(&duplicate_taxable).unwrap();
+            assert!(errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{taxable_rule}"))),
+                "duplicate TaxableAmount must trigger {taxable_rule}: {errors:?}");
 
-        let missing_category_id = invoice.replace("<cbc:ID>S</cbc:ID>", "");
-        let errors = validate(&missing_category_id).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R271")),
-            "Invoice TaxSubtotal TaxCategory must contain one ID: {errors:?}"
-        );
+            let missing_category_id = xml.replace("<cbc:ID>S</cbc:ID>", "");
+            let errors = validate(&missing_category_id).unwrap();
+            assert!(errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
+                "missing TaxCategory/ID must trigger {category_rule}: {errors:?}");
 
-        let missing_tax_scheme_id = invoice.replace(
+            let duplicate_category_id = xml.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID>");
+            let errors = validate(&duplicate_category_id).unwrap();
+            assert!(errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
+                "duplicate TaxCategory/ID must trigger {category_rule}: {errors:?}");
+
+            let missing_scheme_id = xml.replace("<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>", "<cac:TaxScheme/>");
+            let errors = validate(&missing_scheme_id).unwrap();
+            assert!(errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))),
+                "missing TaxScheme/ID must trigger {scheme_rule}: {errors:?}");
+
+            let duplicate_scheme_id = xml.replace("<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>", "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme>");
+            let errors = validate(&duplicate_scheme_id).unwrap();
+            assert!(errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))),
+                "duplicate TaxScheme/ID must trigger {scheme_rule}: {errors:?}");
+
+            let missing_category = xml
+                .replace("<cac:TaxCategory>", "<cac:RemovedTaxCategory>")
+                .replace("</cac:TaxCategory>", "</cac:RemovedTaxCategory>");
+            let errors = validate(&missing_category).unwrap();
+            assert!(!errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
+                "absent TaxCategory is outside the {category_rule} Schematron context: {errors:?}");
+            assert!(!errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))),
+                "absent TaxCategory must not trigger {scheme_rule}: {errors:?}");
+
+            let missing_scheme = xml
+                .replace("<cac:TaxScheme>", "<cac:RemovedTaxScheme>")
+                .replace("</cac:TaxScheme>", "</cac:RemovedTaxScheme>");
+            let errors = validate(&missing_scheme).unwrap();
+            assert!(!errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))),
+                "absent TaxScheme is outside the {scheme_rule} Schematron context: {errors:?}");
+        }
+    }
+
+    #[test]
+    fn peppol_tax_subtotal_cardinality_checks_each_root_subtotal_independently() {
+        let xml = peppol_invoice_with_endpoint_ids(true, true);
+        let additional_subtotal = concat!(
+            "<cac:TaxSubtotal>",
+            "<cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount>",
+            "<cac:TaxCategory><cbc:ID>S</cbc:ID>",
             "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-            "<cac:TaxScheme/>",
+            "</cac:TaxCategory></cac:TaxSubtotal>"
         );
-        let errors = validate(&missing_tax_scheme_id).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R270")),
-            "Invoice TaxSubtotal TaxScheme must contain one ID: {errors:?}"
-        );
-
-        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
-        let missing_credit_taxable_amount = remove_first_element(&credit_note, "cbc:TaxableAmount");
-        let errors = validate(&missing_credit_taxable_amount).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("PEPPOL-EN16931-R204")),
-            "CreditNote TaxSubtotal must contain one TaxableAmount: {errors:?}"
-        );
+        let xml = xml.replace("</cac:TaxTotal>", &format!("{additional_subtotal}</cac:TaxTotal>"));
+        let errors = validate(&xml).unwrap();
+        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R272")),
+            "the second root TaxSubtotal must be checked independently: {errors:?}");
     }
 
     #[test]
