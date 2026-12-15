@@ -3673,7 +3673,7 @@ fn validate_peppol_vat_identifiers(
             address_rule,
             country_rule,
             code_rule,
-            Some(if is_credit_note { "R198" } else { "R266" }),
+            None,
             errors,
         );
     }
@@ -22704,7 +22704,7 @@ mod peppol_common_rule_tests {
             "AddressLine without one direct CBC Line must be rejected"
         );
 
-        let validate_tax_representative = |xml: &str, credit_note: bool, line_rule: &str| {
+        let validate_tax_representative = |xml: &str, credit_note: bool| {
             let document = parse_document(xml).expect("test XML must parse");
             let mut errors = Vec::new();
             validate_party_postal_address_cardinality(
@@ -22713,7 +22713,7 @@ mod peppol_common_rule_tests {
                 if credit_note { "R197" } else { "R265" },
                 if credit_note { "R199" } else { "R267" },
                 if credit_note { "R200" } else { "R268" },
-                Some(line_rule),
+                None,
                 &mut errors,
             );
             errors
@@ -22721,11 +22721,11 @@ mod peppol_common_rule_tests {
 
         // AddressLine is optional (0..1); when present, its Line child is 1..1.
         assert!(
-            validate_tax_representative(valid, false, "R266").is_empty(),
+            validate_tax_representative(valid, false).is_empty(),
             "Invoice TaxRepresentativeParty may omit AddressLine"
         );
         assert!(
-            validate_tax_representative(valid, true, "R198").is_empty(),
+            validate_tax_representative(valid, true).is_empty(),
             "CreditNote TaxRepresentativeParty may omit AddressLine"
         );
 
@@ -22733,15 +22733,15 @@ mod peppol_common_rule_tests {
             "</cac:PostalAddress>",
             "<cac:AddressLine/></cac:PostalAddress>",
         );
-        for (credit_note, rule) in [(false, "R266"), (true, "R198")] {
-            let errors = validate_tax_representative(&missing_line, credit_note, rule);
+        for credit_note in [false, true] {
+            let errors = validate_tax_representative(&missing_line, credit_note);
             assert!(
                 errors.iter().any(|error| {
-                    error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                         && error.contains("exactly one cbc:Line")
                         && error.contains("found 0")
                 }),
-                "{rule} must reject AddressLine without Line: {errors:?}"
+                "AddressLine without Line must be reported as UBL structure cardinality: {errors:?}"
             );
         }
 
@@ -22750,14 +22750,14 @@ mod peppol_common_rule_tests {
             "<cac:AddressLine><cbc:Line>One</cbc:Line><cbc:Line>Two</cbc:Line></cac:AddressLine></cac:PostalAddress>",
         );
         for (credit_note, rule) in [(false, "R266"), (true, "R198")] {
-            let errors = validate_tax_representative(&duplicate_line, credit_note, rule);
+            let errors = validate_tax_representative(&duplicate_line, credit_note);
             assert!(
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{rule}"))
                         && error.contains("exactly one cbc:Line")
                         && error.contains("found 2")
                 }),
-                "{rule} must reject duplicate Line children: {errors:?}"
+                "duplicate Line children must be reported as UBL structure cardinality: {errors:?}"
             );
         }
 
@@ -22765,7 +22765,7 @@ mod peppol_common_rule_tests {
             "</cac:PostalAddress>",
             "<cac:AddressLine><cbc:Line>One</cbc:Line></cac:AddressLine><cac:AddressLine><cbc:Line>Two</cbc:Line></cac:AddressLine></cac:PostalAddress>",
         );
-        let errors = validate_tax_representative(&duplicate_address_line, false, "R266");
+        let errors = validate_tax_representative(&duplicate_address_line, false);
         assert!(
             errors.iter().any(|error| {
                 error.contains("не более одной cac:AddressLine") && error.contains("найдено 2")
