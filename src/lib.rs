@@ -3427,12 +3427,13 @@ fn validate_peppol_vat_identifiers(
                 .collect();
             if tax_schemes.len() != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{tax_scheme_rule}: у {label} PartyTaxScheme #{} должен содержать ровно один TaxScheme; найдено {}",
+                    "UBL-STRUCTURE-CARDINALITY: у {label} PartyTaxScheme #{} должен содержать ровно один cac:TaxScheme; найдено {}",
                     index + 1,
                     tax_schemes.len()
                 ));
-            } else {
-                let ids: Vec<Node> = tax_schemes[0]
+            }
+            for tax_scheme in &tax_schemes {
+                let ids: Vec<Node> = tax_scheme
                     .children()
                     .filter(|node| {
                         node.is_element()
@@ -3466,7 +3467,19 @@ fn validate_peppol_vat_identifiers(
             }
 
             let scheme_id = if tax_schemes.len() == 1 {
-                optional_text(tax_schemes[0], &["ID"])
+                let ids: Vec<Node> = tax_schemes[0]
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .collect();
+                if ids.len() == 1 {
+                    ids[0].text().map(str::to_owned)
+                } else {
+                    None
+                }
             } else {
                 None
             };
@@ -3590,30 +3603,11 @@ fn validate_peppol_vat_identifiers(
                         && node.tag_name().namespace() == Some(CAC_NS)
                 })
                 .collect();
-            let is_vat = tax_schemes.len() == 1
-                && optional_text(tax_schemes[0], &["ID"])
-                    .is_some_and(|value| value.eq_ignore_ascii_case("VAT"));
             if tax_schemes.len() != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{}: {context}/PartyTaxScheme должен содержать ровно один TaxScheme; найдено {}",
-                    if is_credit_note { "R195" } else { "R263" },
+                    "UBL-STRUCTURE-CARDINALITY: {context}/PartyTaxScheme должен содержать ровно один cac:TaxScheme; найдено {}",
                     tax_schemes.len()
                 ));
-            } else {
-                let ids = tax_schemes[0]
-                    .children()
-                    .filter(|node| {
-                        node.is_element()
-                            && node.tag_name().name() == "ID"
-                            && node.tag_name().namespace() == Some(CBC_NS)
-                    })
-                    .count();
-                if ids != 1 {
-                    errors.push(format!(
-                        "PEPPOL-EN16931-{}: {context}/TaxScheme должен содержать ровно один ID; найдено {ids}",
-                        if is_credit_note { "R195" } else { "R263" }
-                    ));
-                }
             }
 
             let company_ids: Vec<Node> = scheme
@@ -3630,12 +3624,39 @@ fn validate_peppol_vat_identifiers(
                     company_ids.len()
                 ));
             }
-            if is_vat && company_ids.len() == 1 {
-                if let Some(value) = company_ids[0].text() {
-                    if !value.trim().is_empty() {
-                        has_vat_identifier = true;
+
+            for tax_scheme in &tax_schemes {
+                let ids: Vec<Node> = tax_scheme
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .collect();
+                if ids.len() != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{}: {context}/TaxScheme должен содержать ровно один ID; найдено {}",
+                        if is_credit_note { "R195" } else { "R263" },
+                        ids.len()
+                    ));
+                }
+
+                let is_vat = ids.len() == 1
+                    && ids[0]
+                        .text()
+                        .is_some_and(|value| value.trim().eq_ignore_ascii_case("VAT"));
+                if is_vat && company_ids.len() == 1 {
+                    if let Some(value) = company_ids[0].text() {
+                        if !value.trim().is_empty() {
+                            has_vat_identifier = true;
+                        }
+                        validate_peppol_vat_country_prefix(
+                            value,
+                            "налогового представителя",
+                            errors,
+                        );
                     }
-                    validate_peppol_vat_country_prefix(value, "налогового представителя", errors);
                 }
             }
         }
