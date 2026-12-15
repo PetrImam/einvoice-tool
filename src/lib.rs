@@ -14192,6 +14192,41 @@ mod peppol_reference_period_tests {
     }
 
     #[test]
+    fn peppol_line_document_reference_requires_exactly_one_document_type_code() {
+        let invoice_base = peppol_invoice_with_endpoint_ids(true, true);
+        let missing_invoice_code = invoice_base.replace(
+            "</cac:InvoiceLine>",
+            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID></cac:DocumentReference></cac:InvoiceLine>",
+        );
+        let errors = validate(&missing_invoice_code).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R240")),
+            "Invoice DocumentReference must contain one DocumentTypeCode: {errors:?}"
+        );
+
+        let duplicate_invoice_code = invoice_base.replace(
+            "</cac:InvoiceLine>",
+            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode></cac:DocumentReference></cac:InvoiceLine>",
+        );
+        let errors = validate(&duplicate_invoice_code).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R240")),
+            "Invoice DocumentReference must reject duplicate DocumentTypeCode: {errors:?}"
+        );
+
+        let credit_base = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let missing_credit_code = credit_base.replace(
+            "</cac:CreditNoteLine>",
+            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID></cac:DocumentReference></cac:CreditNoteLine>",
+        );
+        let errors = validate(&missing_credit_code).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R167")),
+            "CreditNote DocumentReference must contain one DocumentTypeCode: {errors:?}"
+        );
+    }
+
+    #[test]
     fn peppol_r110_and_r111_enforce_line_period_inside_document_period() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true)
             .replace(
