@@ -3400,8 +3400,7 @@ fn validate_peppol_vat_identifiers(
                     }
                 }
             } else if account_name == "AccountingCustomerParty"
-                && !tax_schemes.is_empty()
-                && scheme_id.is_some()
+                && tax_schemes.len() == 1
                 && !is_vat_scheme
             {
                 errors.push(format!(
@@ -3424,7 +3423,6 @@ fn validate_peppol_vat_identifiers(
         // exactly one must use VAT and the other must use a non-VAT scheme.
         if account_name == "AccountingSupplierParty"
             && groups.len() == 2
-            && seller_vat_groups + seller_tax_registration_groups == 2
             && (seller_vat_groups != 1 || seller_tax_registration_groups != 1)
         {
             errors.push(
@@ -10647,6 +10645,75 @@ mod tests {
                 .iter()
                 .any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")),
             "Buyer non-VAT tax scheme must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_party_tax_scheme_rejects_empty_scheme_ids_for_seller_and_buyer() {
+        let invoice = peppol_invoice_with_countries(
+            "380",
+            "DE123456789",
+            "DE987654321",
+            "DE",
+            "DE",
+        );
+
+        // An existing but empty Buyer TaxScheme/ID must not bypass the
+        // requirement that the Buyer PartyTaxScheme identifies VAT.
+        let (before_buyer, buyer_xml) = invoice
+            .split_once("<cac:AccountingCustomerParty>")
+            .expect("Invoice buyer wrapper must exist");
+        let invoice_empty_buyer_id = format!(
+            "{before_buyer}<cac:AccountingCustomerParty>{}",
+            buyer_xml.replacen("<cbc:ID>VAT</cbc:ID>", "<cbc:ID/>", 1)
+        );
+        let errors = validate(&invoice_empty_buyer_id).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
+                    && error.contains("TaxScheme/ID должен быть VAT")
+            }),
+            "Invoice Buyer with an empty TaxScheme/ID must be rejected: {errors:?}"
+        );
+
+        // CreditNote's Buyer may have no PartyTaxScheme in the fixture, so
+        // add one explicitly and then make its TaxScheme/ID empty.
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let buyer_group = "<cac:PartyTaxScheme><cbc:CompanyID>FR123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID/></cac:TaxScheme></cac:PartyTaxScheme>";
+        let (before_buyer, buyer_xml) = credit_note
+            .split_once("<cac:AccountingCustomerParty>")
+            .expect("CreditNote buyer wrapper must exist");
+        let credit_note_empty_buyer_id = format!(
+            "{before_buyer}<cac:AccountingCustomerParty>{}",
+            buyer_xml.replacen(
+                "<cac:PartyLegalEntity>",
+                &format!("{buyer_group}<cac:PartyLegalEntity>"),
+                1,
+            )
+        );
+        let errors = validate(&credit_note_empty_buyer_id).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
+                    && error.contains("TaxScheme/ID должен быть VAT")
+            }),
+            "CreditNote Buyer with an empty TaxScheme/ID must be rejected: {errors:?}"
+        );
+
+        // Seller's second group must be a real non-VAT registration group;
+        // an empty ID cannot silently satisfy the VAT + non-VAT combination.
+        let seller_empty_non_vat = invoice.replacen(
+            "</cac:PartyTaxScheme>",
+            "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID/></cac:TaxScheme></cac:PartyTaxScheme>",
+            1,
+        );
+        let errors = validate(&seller_empty_non_vat).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
+                    && error.contains("ровно один VAT identifier")
+            }),
+            "Seller's empty second TaxScheme/ID must not count as a non-VAT registration: {errors:?}"
         );
     }
 
