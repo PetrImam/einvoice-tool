@@ -19887,5 +19887,4 @@ mod peppol_common_rule_tests {
             );
         }
     }
-
 }
