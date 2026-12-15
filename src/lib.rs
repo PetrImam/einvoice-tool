@@ -5607,8 +5607,9 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
 
     // These aggregate groups have constrained parents in UBL 2.1.
     // PartyTaxScheme belongs directly to a Party (including the PartyType
-    // represented by TaxRepresentativeParty); TaxRepresentativeParty is
-    // an Invoice/CreditNote root child; TaxSubtotal belongs to TaxTotal.
+    // represented by TaxRepresentativeParty); TaxRepresentativeParty,
+    // TaxTotal and Delivery are Invoice/CreditNote root children;
+    // TaxSubtotal belongs directly to TaxTotal.
     for node in root.descendants().filter(|node| node.is_element()) {
         let name = node.tag_name().name();
         let parent = node.parent();
@@ -5629,13 +5630,13 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             );
         }
 
-        if name == "TaxRepresentativeParty"
+        if matches!(name, "TaxRepresentativeParty" | "TaxTotal" | "Delivery")
             && node.tag_name().namespace() == Some(CAC_NS)
             && parent != Some(root)
         {
-            errors.push(
-                "UBL-STRUCTURE-PARENT: cac:TaxRepresentativeParty должен быть непосредственным дочерним элементом корня Invoice/CreditNote".to_string(),
-            );
+            errors.push(format!(
+                "UBL-STRUCTURE-PARENT: cac:{name} должен быть непосредственным дочерним элементом корня Invoice/CreditNote"
+            ));
         }
 
         if name == "TaxSubtotal"
@@ -14468,6 +14469,46 @@ mod tests {
                 error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
             }),
             "PartyTaxScheme under a same-local-name Party in a foreign namespace must be rejected: {errors:?}"
+        );
+
+        let misplaced_tax_total = base.replacen(
+            "</cac:Party>",
+            "<cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:TaxTotal></cac:Party>",
+            1,
+        );
+        let errors = validate(&misplaced_tax_total).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("cac:TaxTotal должен быть непосредственным дочерним элементом корня")
+            }),
+            "TaxTotal nested under Party must be rejected: {errors:?}"
+        );
+
+        let misplaced_delivery = base.replacen(
+            "</cac:Party>",
+            "<cac:Delivery/></cac:Party>",
+            1,
+        );
+        let errors = validate(&misplaced_delivery).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("cac:Delivery должен быть непосредственным дочерним элементом корня")
+            }),
+            "Delivery nested under Party must be rejected: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let misplaced_credit_note_delivery = credit_note.replacen(
+            "</cac:Party>",
+            "<cac:Delivery/></cac:Party>",
+            1,
+        );
+        let errors = validate(&misplaced_credit_note_delivery).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("cac:Delivery должен быть непосредственным дочерним элементом корня")
+            }),
+            "CreditNote Delivery nested under Party must be rejected: {errors:?}"
         );
 
         let misplaced_representative =
