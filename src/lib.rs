@@ -11138,6 +11138,16 @@ mod tests {
                     && error.contains("found 2")),
                 "CreditNote {account_name} RegistrationName cardinality must be checked: {errors:?}"
             );
+
+            let mut missing_name = credit_note.clone();
+            missing_name.replace_range(name_start..name_end, "");
+            let errors = validate(&missing_name).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(name_rule)
+                    && error.contains("exactly one cbc:RegistrationName")
+                    && error.contains("found 0")),
+                "CreditNote {account_name} missing RegistrationName must trigger {name_rule}: {errors:?}"
+            );
         }
     }
 
