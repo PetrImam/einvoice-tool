@@ -12988,6 +12988,95 @@ mod tests {
             .replace("\">119.00</cbc:PayableAmount>", "\">129.00</cbc:PayableAmount>");
         assert!(validate(&xml).unwrap().is_empty());
     }
+    #[test]
+    fn peppol_invoice_enforces_payee_and_payment_group_cardinality() {
+        let fragment = concat!(
+            "<cac:PayeeParty><cac:PartyLegalEntity/></cac:PayeeParty>",
+            "<cac:PaymentMeans>",
+            "<cac:PayeeFinancialAccount><cac:FinancialInstitutionBranch/></cac:PayeeFinancialAccount>",
+            "<cac:PaymentMandate><cac:PayerFinancialAccount/></cac:PaymentMandate>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentTerms/>"
+        );
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("</Invoice>", &format!("{fragment}</Invoice>"));
+        let errors = validate(&xml).unwrap();
+
+        for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
+            assert!(
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "missing expected {rule} cardinality finding: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_credit_note_enforces_payee_and_payment_group_cardinality() {
+        let fragment = concat!(
+            "<cac:PayeeParty><cac:PartyLegalEntity/></cac:PayeeParty>",
+            "<cac:PaymentMeans>",
+            "<cac:PayeeFinancialAccount><cac:FinancialInstitutionBranch/></cac:PayeeFinancialAccount>",
+            "<cac:PaymentMandate><cac:PayerFinancialAccount/></cac:PaymentMandate>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentTerms/>"
+        );
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("</CreditNote>", &format!("{fragment}</CreditNote>"));
+        let errors = validate(&xml).unwrap();
+
+        for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
+            assert!(
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "missing expected {rule} cardinality finding: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_payee_and_payment_group_cardinality_accepts_exactly_one_child() {
+        let fragment = concat!(
+            "<cac:PayeeParty>",
+            "<cac:PartyName><cbc:Name>Payee</cbc:Name></cac:PartyName>",
+            "<cac:PartyLegalEntity><cbc:CompanyID>PAYEE-1</cbc:CompanyID></cac:PartyLegalEntity>",
+            "</cac:PayeeParty>",
+            "<cac:PaymentMeans>",
+            "<cac:PayeeFinancialAccount>",
+            "<cbc:ID>ACCOUNT-1</cbc:ID>",
+            "<cac:FinancialInstitutionBranch><cbc:ID>BRANCH-1</cbc:ID></cac:FinancialInstitutionBranch>",
+            "</cac:PayeeFinancialAccount>",
+            "<cac:PaymentMandate><cac:PayerFinancialAccount><cbc:ID>PAYER-1</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentTerms><cbc:Note>Terms</cbc:Note></cac:PaymentTerms>"
+        );
+
+        let invoice = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("</Invoice>", &format!("{fragment}</Invoice>"));
+        let invoice_errors = validate(&invoice).unwrap();
+        for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
+            assert!(
+                !invoice_errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "valid Invoice group must satisfy {rule}: {invoice_errors:?}"
+            );
+        }
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("</CreditNote>", &format!("{fragment}</CreditNote>"));
+        let credit_note_errors = validate(&credit_note).unwrap();
+        for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
+            assert!(
+                !credit_note_errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "valid CreditNote group must satisfy {rule}: {credit_note_errors:?}"
+            );
+        }
+    }
 }
 #[test]
 fn parse_cents_decimal_cases() {
@@ -19798,93 +19887,5 @@ mod peppol_common_rule_tests {
         );
     }
 
-    #[test]
-    fn peppol_invoice_enforces_payee_and_payment_group_cardinality() {
-        let fragment = concat!(
-            "<cac:PayeeParty><cac:PartyLegalEntity/></cac:PayeeParty>",
-            "<cac:PaymentMeans>",
-            "<cac:PayeeFinancialAccount><cac:FinancialInstitutionBranch/></cac:PayeeFinancialAccount>",
-            "<cac:PaymentMandate><cac:PayerFinancialAccount/></cac:PaymentMandate>",
-            "</cac:PaymentMeans>",
-            "<cac:PaymentTerms/>"
-        );
-        let xml = peppol_invoice_with_endpoint_ids(true, true)
-            .replace("</Invoice>", &format!("{fragment}</Invoice>"));
-        let errors = validate(&xml).unwrap();
 
-        for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
-            assert!(
-                errors
-                    .iter()
-                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
-                "missing expected {rule} cardinality finding: {errors:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn peppol_credit_note_enforces_payee_and_payment_group_cardinality() {
-        let fragment = concat!(
-            "<cac:PayeeParty><cac:PartyLegalEntity/></cac:PayeeParty>",
-            "<cac:PaymentMeans>",
-            "<cac:PayeeFinancialAccount><cac:FinancialInstitutionBranch/></cac:PayeeFinancialAccount>",
-            "<cac:PaymentMandate><cac:PayerFinancialAccount/></cac:PaymentMandate>",
-            "</cac:PaymentMeans>",
-            "<cac:PaymentTerms/>"
-        );
-        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace("</CreditNote>", &format!("{fragment}</CreditNote>"));
-        let errors = validate(&xml).unwrap();
-
-        for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
-            assert!(
-                errors
-                    .iter()
-                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
-                "missing expected {rule} cardinality finding: {errors:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn peppol_payee_and_payment_group_cardinality_accepts_exactly_one_child() {
-        let fragment = concat!(
-            "<cac:PayeeParty>",
-            "<cac:PartyName><cbc:Name>Payee</cbc:Name></cac:PartyName>",
-            "<cac:PartyLegalEntity><cbc:CompanyID>PAYEE-1</cbc:CompanyID></cac:PartyLegalEntity>",
-            "</cac:PayeeParty>",
-            "<cac:PaymentMeans>",
-            "<cac:PayeeFinancialAccount>",
-            "<cbc:ID>ACCOUNT-1</cbc:ID>",
-            "<cac:FinancialInstitutionBranch><cbc:ID>BRANCH-1</cbc:ID></cac:FinancialInstitutionBranch>",
-            "</cac:PayeeFinancialAccount>",
-            "<cac:PaymentMandate><cac:PayerFinancialAccount><cbc:ID>PAYER-1</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>",
-            "</cac:PaymentMeans>",
-            "<cac:PaymentTerms><cbc:Note>Terms</cbc:Note></cac:PaymentTerms>"
-        );
-
-        let invoice = peppol_invoice_with_endpoint_ids(true, true)
-            .replace("</Invoice>", &format!("{fragment}</Invoice>"));
-        let invoice_errors = validate(&invoice).unwrap();
-        for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
-            assert!(
-                !invoice_errors
-                    .iter()
-                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
-                "valid Invoice group must satisfy {rule}: {invoice_errors:?}"
-            );
-        }
-
-        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace("</CreditNote>", &format!("{fragment}</CreditNote>"));
-        let credit_note_errors = validate(&credit_note).unwrap();
-        for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
-            assert!(
-                !credit_note_errors
-                    .iter()
-                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
-                "valid CreditNote group must satisfy {rule}: {credit_note_errors:?}"
-            );
-        }
-    }
 }
