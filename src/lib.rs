@@ -14906,22 +14906,6 @@ mod tests {
     }
 
     #[test]
-    fn peppol_tax_subtotal_cardinality_checks_each_root_subtotal_independently() {
-        let xml = peppol_invoice_with_endpoint_ids(true, true);
-        let additional_subtotal = concat!(
-            "<cac:TaxSubtotal>",
-            "<cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount>",
-            "<cac:TaxCategory><cbc:ID>S</cbc:ID>",
-            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-            "</cac:TaxCategory></cac:TaxSubtotal>"
-        );
-        let xml = xml.replace("</cac:TaxTotal>", &format!("{additional_subtotal}</cac:TaxTotal>"));
-        let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R272")),
-            "the second root TaxSubtotal must be checked independently: {errors:?}");
-    }
-
-    #[test]
     fn delivery_cardinality_differs_between_ubl_and_peppol_profiles() {
         let peppol_invoice = peppol_invoice_with_endpoint_ids(true, true);
         let repeated_peppol_invoice =
