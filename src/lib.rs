@@ -14967,6 +14967,7 @@ fn parse_cents_accepts_xml_schema_decimal_sign_and_trailing_point() {
     assert_eq!(parse_cents("-1."), Some(-100));
 }
 
+#[test]
 fn parse_cents_rejects_invalid_decimal_lexical_forms() {
     for value in ["", ".50", "--1.00", "1.000", "1.2.3", " 1.00 ", "١.٠٠"] {
         assert_eq!(
