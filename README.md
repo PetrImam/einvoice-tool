@@ -140,6 +140,12 @@ Each `ValidationIssue` contains a severity, an optional rule code, and a
 human-readable message. `is_valid()` is false only when at least one blocking
 error is present. Warning-only documents remain valid.
 
+The crate also exports `detect_profile()` and its `ProfileDetection` / `ProfileKind`
+types for checking BT-24 and BT-23 values, plus `MAX_XML_SIZE_BYTES` for the
+10 MiB parser input limit. The `validate_js()` function is the WebAssembly text
+interface. See the [usage guide](docs/usage.md) for these APIs and their exact
+semantics.
+
 Both APIs return `Err(String)` for XML parsing or input-limit failures.
 Validation findings for a parsed document are returned in `Ok(...)`, even
 when the document contains blocking errors.
