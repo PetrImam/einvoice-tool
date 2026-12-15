@@ -6155,6 +6155,75 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
     }
 }
 
+fn validate_peppol_allowance_tax_cardinality(
+    root: Node,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    let (category_rule, scheme_id_rule, category_id_rule) = if is_credit_note {
+        ("R162", "R164", "R165")
+    } else {
+        ("R231", "R233", "R234")
+    };
+
+    for allowance in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "AllowanceCharge"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let categories: Vec<Node> = allowance
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "TaxCategory"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+        if categories.len() != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{category_rule}: cac:AllowanceCharge должен содержать ровно один cac:TaxCategory; найдено {}",
+                categories.len()
+            ));
+        }
+
+        for category in categories {
+            let category_ids = category
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "ID"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if category_ids != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{category_id_rule}: cac:AllowanceCharge/cac:TaxCategory должен содержать ровно один cbc:ID; найдено {category_ids}"
+                ));
+            }
+
+            for scheme in category.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "TaxScheme"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let scheme_ids = scheme
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if scheme_ids != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{scheme_id_rule}: cac:AllowanceCharge/cac:TaxCategory/cac:TaxScheme должен содержать ровно один cbc:ID; найдено {scheme_ids}"
+                    ));
+                }
+            }
+        }
+    }
+}
+
 fn validate_document(root: Node) -> Vec<String> {
     let is_invoice =
         root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
@@ -6276,6 +6345,7 @@ fn validate_document(root: Node) -> Vec<String> {
         }
         validate_peppol_delivery_address_cardinality(root, is_credit_note, &mut errors);
         validate_peppol_line_cardinality(root, is_credit_note, &mut errors);
+        validate_peppol_allowance_tax_cardinality(root, is_credit_note, &mut errors);
     }
     if matches!(
         &profile,
@@ -14436,6 +14506,71 @@ mod peppol_reference_period_tests {
                 .unwrap()
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R080"))
+        );
+    }
+
+    #[test]
+    fn peppol_allowance_charge_tax_cardinality_is_exact_for_invoice_and_credit_note() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+        let missing_category = invoice.replace(
+            "</Invoice>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge></Invoice>",
+        );
+        let errors = validate(&missing_category).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R231")),
+            "Invoice AllowanceCharge must contain one TaxCategory: {errors:?}"
+        );
+
+        let duplicate_category = invoice.replace(
+            "</Invoice>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge></Invoice>",
+        );
+        let errors = validate(&duplicate_category).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R231")),
+            "Invoice AllowanceCharge must reject duplicate TaxCategory: {errors:?}"
+        );
+
+        let missing_category_id = invoice.replace(
+            "</Invoice>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge></Invoice>",
+        );
+        let errors = validate(&missing_category_id).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R234")),
+            "Invoice AllowanceCharge TaxCategory must contain one ID: {errors:?}"
+        );
+
+        let duplicate_category_id = invoice.replace(
+            "</Invoice>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge></Invoice>",
+        );
+        let errors = validate(&duplicate_category_id).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R234")),
+            "Invoice AllowanceCharge TaxCategory must reject duplicate IDs: {errors:?}"
+        );
+
+        let missing_scheme_id = invoice.replace(
+            "</Invoice>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme/></cac:TaxCategory></cac:AllowanceCharge></Invoice>",
+        );
+        let errors = validate(&missing_scheme_id).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R233")),
+            "Invoice AllowanceCharge TaxScheme must contain one ID: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let missing_credit_category = credit_note.replace(
+            "</ubl:CreditNote>",
+            "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge></ubl:CreditNote>",
+        );
+        let errors = validate(&missing_credit_category).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R162")),
+            "CreditNote AllowanceCharge must contain one TaxCategory: {errors:?}"
         );
     }
 
