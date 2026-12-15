@@ -17403,6 +17403,16 @@ mod peppol_common_rule_tests {
             report.error_count(),
             "the detailed report must not duplicate identical blocking findings"
         );
+
+        let wasm_output = validate_js(&xml);
+        assert!(
+            wasm_output.contains("ОШИБКА: [PEPPOL-COMMON-R050]"),
+            "the WASM text API must render the same blocking common-rule finding: {wasm_output}"
+        );
+        assert!(
+            wasm_output.contains(&format!("Ошибок: {}", report.error_count())),
+            "the WASM text API error count must match the detailed report: {wasm_output}"
+        );
     }
 
     fn has_r058_warning(xml: &str) -> bool {
