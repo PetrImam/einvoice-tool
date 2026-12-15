@@ -5645,12 +5645,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                 || (parent_is_cac
                     && matches!(
                         parent_name,
-                        "InvoiceLine"
-                            | "CreditNoteLine"
-                            | "SubInvoiceLine"
-                            | "SubCreditNoteLine"
-                            | "AllowanceCharge"
-                            | "ItemPriceExtension"
+                        "InvoiceLine" | "CreditNoteLine" | "SubInvoiceLine" | "SubCreditNoteLine"
                     )))
         {
             errors.push(
@@ -5664,7 +5659,12 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                 || (parent_is_cac
                     && matches!(
                         parent_name,
-                        "InvoiceLine" | "CreditNoteLine" | "SubInvoiceLine" | "SubCreditNoteLine"
+                        "InvoiceLine"
+                            | "CreditNoteLine"
+                            | "SubInvoiceLine"
+                            | "SubCreditNoteLine"
+                            | "AllowanceCharge"
+                            | "ItemPriceExtension"
                     )))
         {
             errors.push(
