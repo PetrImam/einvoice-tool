@@ -13390,7 +13390,9 @@ mod tests {
             VALID.replace("</Invoice>", "<cac:Delivery/><cac:Delivery/></Invoice>");
         let errors = validate(&repeated_ubl_invoice).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-STRUCTURE-CARDINALITY")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-STRUCTURE-CARDINALITY")),
             "base UBL/XRechnung syntax permits repeated Delivery groups: {errors:?}"
         );
 
