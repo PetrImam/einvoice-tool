@@ -5668,7 +5668,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                     )))
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:TaxTotal должен быть дочерним элементом корня Invoice/CreditNote или строки документа".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:TaxTotal имеет недопустимый родительский контекст UBL 2.1".to_string(),
             );
         }
 
@@ -5686,7 +5686,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             && !(parent_is_cac && matches!(parent_name, "TaxTotal" | "WithholdingTaxTotal"))
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal или cac:WithholdingTaxTotal".to_string(),
             );
         }
     }
@@ -14469,7 +14469,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.contains(
-                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal",
+                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal или cac:WithholdingTaxTotal",
                 )
             }),
             "TaxSubtotal outside TaxTotal must be rejected: {errors:?}"
@@ -14495,7 +14495,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.contains(
-                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal",
+                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal или cac:WithholdingTaxTotal",
                 )
             }),
             "TaxSubtotal under a same-local-name parent in a foreign namespace must be rejected: {errors:?}"
@@ -14532,7 +14532,7 @@ mod tests {
         assert!(
             !errors
                 .iter()
-                .any(|error| error.contains("cac:TaxTotal должен быть дочерним элементом")),
+                .any(|error| error.contains("cac:TaxTotal имеет недопустимый родительский контекст")),
             "UBL CreditNoteLine may contain TaxTotal: {errors:?}"
         );
 
@@ -14557,7 +14557,7 @@ mod tests {
         let errors = validate(&line_level_tax_total).unwrap();
         assert!(
             !errors.iter().any(|error| {
-                error.contains("cac:TaxTotal должен быть дочерним элементом")
+                error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
             }),
             "InvoiceLine may contain a TaxTotal in UBL 2.1: {errors:?}"
         );
@@ -14570,7 +14570,7 @@ mod tests {
         let errors = validate(&item_price_extension_tax_total).unwrap();
         assert!(
             !errors.iter().any(|error| {
-                error.contains("cac:TaxTotal должен быть дочерним элементом")
+                error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
             }),
             "UBL ItemPriceExtension may contain a TaxTotal: {errors:?}"
         );
@@ -14582,7 +14582,7 @@ mod tests {
         let errors = validate(&allowance_tax_total).unwrap();
         assert!(
             !errors.iter().any(|error| {
-                error.contains("cac:TaxTotal должен быть дочерним элементом")
+                error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
             }),
             "UBL AllowanceCharge may contain a TaxTotal: {errors:?}"
         );
@@ -14614,7 +14614,7 @@ mod tests {
         let errors = validate(&misplaced_tax_total).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:TaxTotal должен быть дочерним элементом корня Invoice/CreditNote или строки документа")
+                error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
             }),
             "TaxTotal nested under Party must be rejected: {errors:?}"
         );
