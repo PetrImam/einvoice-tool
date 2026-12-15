@@ -6358,6 +6358,50 @@ fn validate_peppol_tax_subtotal_cardinality(
     }
 }
 
+fn validate_peppol_legal_monetary_total_cardinality(
+    root: Node,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    let rules = if is_credit_note {
+        [
+            ("LineExtensionAmount", "R184"),
+            ("TaxExclusiveAmount", "R185"),
+            ("TaxInclusiveAmount", "R186"),
+        ]
+    } else {
+        [
+            ("LineExtensionAmount", "R252"),
+            ("TaxExclusiveAmount", "R253"),
+            ("TaxInclusiveAmount", "R254"),
+        ]
+    };
+
+    // The Schematron context is each supplied LegalMonetaryTotal. Do not
+    // report these assertions when the parent aggregate itself is absent.
+    for total in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "LegalMonetaryTotal"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for (element, rule) in rules {
+            let count = total
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if count != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{rule}: cac:LegalMonetaryTotal должен содержать ровно один cbc:{element}; найдено {count}"
+                ));
+            }
+        }
+    }
+}
+
 fn validate_document(root: Node) -> Vec<String> {
     let is_invoice =
         root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
@@ -6503,6 +6547,7 @@ fn validate_document(root: Node) -> Vec<String> {
         validate_peppol_line_cardinality(root, is_credit_note, &mut errors);
         validate_peppol_allowance_tax_cardinality(root, is_credit_note, &mut errors);
         validate_peppol_tax_subtotal_cardinality(root, is_credit_note, &mut errors);
+        validate_peppol_legal_monetary_total_cardinality(root, is_credit_note, &mut errors);
     }
     if matches!(
         &profile,
@@ -10607,6 +10652,60 @@ mod tests {
         format!("{}{}{}", &xml[..end], fragment, &xml[end..])
     }
 
+    fn remove_legal_monetary_total_element(xml: &str, element: &str) -> String {
+        let total_start = xml
+            .find("<cac:LegalMonetaryTotal>")
+            .expect("LegalMonetaryTotal must exist");
+        let total_end = xml[total_start..]
+            .find("</cac:LegalMonetaryTotal>")
+            .map(|offset| total_start + offset + "</cac:LegalMonetaryTotal>".len())
+            .expect("LegalMonetaryTotal must close");
+        let total = &xml[total_start..total_end];
+        let opening = format!("<cbc:{element}");
+        let start = total.find(&opening).expect("target total element must exist");
+        let opening_end = total[start..]
+            .find('>')
+            .map(|offset| start + offset + 1)
+            .expect("target element opening tag must close");
+        let closing = format!("</cbc:{element}>");
+        let end = total[opening_end..]
+            .find(&closing)
+            .map(|offset| opening_end + offset + closing.len())
+            .expect("target element must close");
+        format!("{}{}{}", &xml[..total_start], &total[..start], &total[end..])
+            + &xml[total_end..]
+    }
+
+    fn duplicate_legal_monetary_total_element(xml: &str, element: &str) -> String {
+        let total_start = xml
+            .find("<cac:LegalMonetaryTotal>")
+            .expect("LegalMonetaryTotal must exist");
+        let total_end = xml[total_start..]
+            .find("</cac:LegalMonetaryTotal>")
+            .map(|offset| total_start + offset + "</cac:LegalMonetaryTotal>".len())
+            .expect("LegalMonetaryTotal must close");
+        let total = &xml[total_start..total_end];
+        let opening = format!("<cbc:{element}");
+        let start = total.find(&opening).expect("target total element must exist");
+        let opening_end = total[start..]
+            .find('>')
+            .map(|offset| start + offset + 1)
+            .expect("target element opening tag must close");
+        let closing = format!("</cbc:{element}>");
+        let end = total[opening_end..]
+            .find(&closing)
+            .map(|offset| opening_end + offset + closing.len())
+            .expect("target element must close");
+        let duplicate = &total[start..end];
+        format!(
+            "{}{}{}{}",
+            &xml[..total_start],
+            &total[..end],
+            duplicate,
+            &total[end..]
+        ) + &xml[total_end..]
+    }
+
     fn peppol_invoice_with_endpoint_ids(seller: bool, buyer: bool) -> String {
         let xml = VALID
             .replace(
@@ -13361,6 +13460,71 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("TaxCurrencyCode присутствует, но пуст"))
         );
+    }
+
+    #[test]
+    fn peppol_legal_monetary_total_cardinality_uses_document_specific_rules() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+        let invoice_rules = [
+            ("LineExtensionAmount", "R252"),
+            ("TaxExclusiveAmount", "R253"),
+            ("TaxInclusiveAmount", "R254"),
+        ];
+        let invoice_valid_errors = validate(&invoice).unwrap();
+        for (_, rule) in invoice_rules {
+            assert!(
+                !invoice_valid_errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "valid Invoice LegalMonetaryTotal must satisfy {rule}: {invoice_valid_errors:?}"
+            );
+        }
+        for (element, rule) in invoice_rules {
+            let missing = remove_legal_monetary_total_element(&invoice, element);
+            let errors = validate(&missing).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "missing Invoice LegalMonetaryTotal/{element} must trigger {rule}: {errors:?}"
+            );
+
+            let duplicate = duplicate_legal_monetary_total_element(&invoice, element);
+            let errors = validate(&duplicate).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "duplicate Invoice LegalMonetaryTotal/{element} must trigger {rule}: {errors:?}"
+            );
+        }
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let credit_note_rules = [
+            ("LineExtensionAmount", "R184"),
+            ("TaxExclusiveAmount", "R185"),
+            ("TaxInclusiveAmount", "R186"),
+        ];
+        let credit_note_valid_errors = validate(&credit_note).unwrap();
+        for (_, rule) in credit_note_rules {
+            assert!(
+                !credit_note_valid_errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "valid CreditNote LegalMonetaryTotal must satisfy {rule}: {credit_note_valid_errors:?}"
+            );
+        }
+        for (element, rule) in credit_note_rules {
+            let missing = remove_legal_monetary_total_element(&credit_note, element);
+            let errors = validate(&missing).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "missing CreditNote LegalMonetaryTotal/{element} must trigger {rule}: {errors:?}"
+            );
+
+            let duplicate = duplicate_legal_monetary_total_element(&credit_note, element);
+            let errors = validate(&duplicate).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "duplicate CreditNote LegalMonetaryTotal/{element} must trigger {rule}: {errors:?}"
+            );
+        }
     }
 
     #[test]
