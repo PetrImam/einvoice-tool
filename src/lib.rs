@@ -15000,6 +15000,72 @@ mod peppol_reference_period_tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R170"))
         );
+
+        let missing_property_value = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace(
+                "</cac:Item>",
+                "<cac:AdditionalItemProperty><cbc:Name>Colour</cbc:Name></cac:AdditionalItemProperty></cac:Item>",
+            )
+        });
+        let errors = validate(&missing_property_value).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R169"))
+        );
+
+        let missing_tax_scheme_id = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace(
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                "<cac:TaxScheme/>",
+            )
+        });
+        let errors = validate(&missing_tax_scheme_id).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R172"))
+        );
+
+        let missing_category_id = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace("<cbc:ID>S</cbc:ID>", "")
+        });
+        let errors = validate(&missing_category_id).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R173"))
+        );
+
+        let missing_classification_code = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace("</cac:Item>", "<cac:CommodityClassification/></cac:Item>")
+        });
+        let errors = validate(&missing_classification_code).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R174"))
+        );
+
+        let missing_origin_country_code = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace("</cac:Item>", "<cac:OriginCountry/></cac:Item>")
+        });
+        let errors = validate(&missing_origin_country_code).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R175"))
+        );
+
+        let missing_item_name = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            remove_first_element(line, "cbc:Name")
+        });
+        let errors = validate(&missing_item_name).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R176"))
+        );
     }
 
     #[test]
