@@ -9126,6 +9126,41 @@ mod tests {
     }
 
     #[test]
+    fn parser_accepts_input_at_the_exact_size_limit() {
+        let overhead = "<root></root>".len();
+        let xml = format!(
+            "<root>{}</root>",
+            " ".repeat(MAX_XML_SIZE_BYTES - overhead)
+        );
+
+        assert_eq!(xml.len(), MAX_XML_SIZE_BYTES);
+        assert!(parse_document(&xml).is_ok());
+    }
+
+    #[test]
+    fn parser_enforces_size_limit_in_utf8_bytes() {
+        let xml = format!(
+            "<r>{}</r>",
+            "é".repeat((MAX_XML_SIZE_BYTES - "<r></r>".len()) / 2 + 1)
+        );
+
+        assert!(xml.len() > MAX_XML_SIZE_BYTES);
+        assert!(xml.chars().count() < MAX_XML_SIZE_BYTES);
+        assert!(parse_document(&xml).is_err());
+    }
+
+    #[test]
+    fn parser_accepts_document_at_the_exact_node_limit() {
+        let mut xml = String::from("<root>");
+        for _ in 1..MAX_XML_NODES {
+            xml.push_str("<n/>");
+        }
+        xml.push_str("</root>");
+
+        assert!(parse_document(&xml).is_ok());
+    }
+
+    #[test]
     fn parser_rejects_documents_over_the_node_limit() {
         let mut xml = String::from("<root>");
         for _ in 0..MAX_XML_NODES {
@@ -12816,6 +12851,23 @@ fn parse_cents_overflow_is_rejected() {
     assert_eq!(parse_cents("92233720368547758.08"), None);
     assert_eq!(parse_cents("-92233720368547758.09"), None);
     assert_eq!(parse_cents("999999999999999999999.00"), None);
+}
+
+#[test]
+fn parse_cents_rejects_invalid_decimal_lexical_forms() {
+    for value in [
+        "",
+        ".50",
+        "1.",
+        "+1.00",
+        "--1.00",
+        "1.000",
+        "1.2.3",
+        " 1.00 ",
+        "١.٠٠",
+    ] {
+        assert_eq!(parse_cents(value), None, "accepted invalid amount: {value:?}");
+    }
 }
 
 #[test]
