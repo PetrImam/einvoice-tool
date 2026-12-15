@@ -6462,7 +6462,29 @@ fn validate_document(root: Node) -> Vec<String> {
         ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
     ) {
         // Peppol BIS Billing narrows UBL 2.1 Invoice/CreditNote Delivery
-        // cardinality from 0..n to 0..1.
+        // cardinality from 0..n to 0..1, and UBL-CR-550 prohibits line-level
+        // Delivery groups even though base UBL 2.1 permits them.
+        for line_name in ["InvoiceLine", "CreditNoteLine"] {
+            for line in root.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == line_name
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let line_deliveries = line
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "Delivery"
+                            && node.tag_name().namespace() == Some(CAC_NS)
+                    })
+                    .count();
+                if line_deliveries > 0 {
+                    errors.push(format!(
+                        "UBL-CR-550: cac:{line_name}/cac:Delivery не допускается профилем Peppol; найдено {line_deliveries}"
+                    ));
+                }
+            }
+        }
         let delivery_count = root_cac_count("Delivery");
         if delivery_count > 1 {
             errors.push(format!(
@@ -14667,6 +14689,39 @@ mod tests {
                 )
             }),
             "TaxRepresentativeParty outside document root must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_rejects_line_level_delivery_but_base_ubl_allows_it() {
+        let peppol_invoice = peppol_invoice_with_endpoint_ids(true, true).replacen(
+            "</cac:InvoiceLine>",
+            "<cac:Delivery/><cac:Delivery/></cac:InvoiceLine>",
+            1,
+        );
+        let errors = validate(&peppol_invoice).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("UBL-CR-550:")),
+            "Peppol InvoiceLine Delivery must be rejected: {errors:?}"
+        );
+
+        let peppol_credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replacen(
+            "</cac:CreditNoteLine>",
+            "<cac:Delivery/></cac:CreditNoteLine>",
+            1,
+        );
+        let errors = validate(&peppol_credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("UBL-CR-550:")),
+            "Peppol CreditNoteLine Delivery must be rejected: {errors:?}"
+        );
+
+        let generic_ubl_invoice =
+            VALID.replacen("</cac:InvoiceLine>", "<cac:Delivery/></cac:InvoiceLine>", 1);
+        let errors = validate(&generic_ubl_invoice).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.starts_with("UBL-CR-550:")),
+            "base UBL InvoiceLine Delivery must remain accepted: {errors:?}"
         );
     }
 }
