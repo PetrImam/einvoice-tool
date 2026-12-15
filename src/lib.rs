@@ -14575,7 +14575,7 @@ mod tests {
         let errors = validate(&misplaced_tax_total).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:TaxTotal должен быть непосредственным дочерним элементом корня")
+                error.contains("cac:TaxTotal должен быть дочерним элементом корня Invoice/CreditNote или строки документа")
             }),
             "TaxTotal nested under Party must be rejected: {errors:?}"
         );
