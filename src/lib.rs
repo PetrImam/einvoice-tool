@@ -14270,11 +14270,22 @@ mod tests {
         );
         let errors = validate(&missing_country_code).unwrap();
         assert!(
-            errors.iter().any(|error| {
-                error.contains("Delivery Address/cac:Country")
-                    && error.contains("ровно один cbc:IdentificationCode")
-            }),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R238")),
             "Delivery Address Country must contain one IdentificationCode: {errors:?}"
+        );
+
+        let duplicate_country_code = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_country_code).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R238")),
+            "Delivery Address Country must reject duplicate IdentificationCode: {errors:?}"
         );
 
         let duplicate_optional_child = base.replace(
@@ -14350,6 +14361,18 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R181")),
             "Peppol CreditNote Delivery Address must contain exactly one Country: {errors:?}"
+        );
+
+        let credit_note_missing_country_code = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country/></cac:Address></cac:DeliveryLocation></cac:Delivery></ubl:CreditNote>",
+        );
+        let errors = validate(&credit_note_missing_country_code).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R182")),
+            "CreditNote Delivery Address Country must contain one IdentificationCode: {errors:?}"
         );
     }
 
