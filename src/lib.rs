@@ -5630,7 +5630,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             );
         }
 
-        if matches!(name, "TaxRepresentativeParty" | "TaxTotal" | "Delivery")
+        if matches!(name, "TaxRepresentativeParty" | "Delivery")
             && node.tag_name().namespace() == Some(CAC_NS)
             && parent != Some(root)
         {
@@ -5639,9 +5639,28 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             ));
         }
 
+        if name == "TaxTotal"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && !(parent == Some(root)
+                || (parent_is_cac && matches!(parent_name, "InvoiceLine" | "CreditNoteLine")))
+        {
+            errors.push(
+                "UBL-STRUCTURE-PARENT: cac:TaxTotal должен быть дочерним элементом корня Invoice/CreditNote или строки документа".to_string(),
+            );
+        }
+
+        if name == "WithholdingTaxTotal"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && !(parent_is_cac && matches!(parent_name, "InvoiceLine" | "CreditNoteLine"))
+        {
+            errors.push(
+                "UBL-STRUCTURE-PARENT: cac:WithholdingTaxTotal должен быть непосредственным дочерним элементом строки документа".to_string(),
+            );
+        }
+
         if name == "TaxSubtotal"
             && node.tag_name().namespace() == Some(CAC_NS)
-            && !(parent_is_cac && parent_name == "TaxTotal")
+            && !(parent_is_cac && matches!(parent_name, "TaxTotal" | "WithholdingTaxTotal"))
         {
             errors.push(
                 "UBL-STRUCTURE-PARENT: cac:TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal".to_string(),
@@ -5649,13 +5668,13 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
         }
     }
 
-    // UBL 2.1 permits repeated TaxTotal and TaxSubtotal groups. Their
-    // required singleton children must nevertheless not be missing or
-    // repeated. TaxableAmount is intentionally not required here because
-    // it is optional in the base UBL 2.1 schema.
+    // UBL 2.1 permits repeated TaxTotal/WithholdingTaxTotal and TaxSubtotal
+    // groups, including line-level tax totals. Their required singleton
+    // children must nevertheless not be missing or repeated. TaxableAmount
+    // is intentionally not required here because it is optional in base UBL.
     for total in root.descendants().filter(|node| {
         node.is_element()
-            && node.tag_name().name() == "TaxTotal"
+            && matches!(node.tag_name().name(), "TaxTotal" | "WithholdingTaxTotal")
             && node.tag_name().namespace() == Some(CAC_NS)
     }) {
         let tax_amounts = count_direct(total, "TaxAmount", CBC_NS);
@@ -14469,6 +14488,38 @@ mod tests {
                 error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
             }),
             "PartyTaxScheme under a same-local-name Party in a foreign namespace must be rejected: {errors:?}"
+        );
+
+        let line_level_tax_total = base.replacen(
+            "</cac:InvoiceLine>",
+            "<cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:TaxTotal></cac:InvoiceLine>",
+            1,
+        );
+        let errors = validate(&line_level_tax_total).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.contains("cac:TaxTotal должен быть дочерним элементом")
+            }),
+            "InvoiceLine may contain a TaxTotal in UBL 2.1: {errors:?}"
+        );
+
+        let line_level_withholding_tax = base.replacen(
+            "</cac:InvoiceLine>",
+            concat!(
+                "<cac:WithholdingTaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount>",
+                "<cac:TaxSubtotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount>",
+                "<cac:TaxCategory><cbc:ID>IRF</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+                "</cac:TaxSubtotal></cac:WithholdingTaxTotal></cac:InvoiceLine>"
+            ),
+            1,
+        );
+        let errors = validate(&line_level_withholding_tax).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.contains("UBL-STRUCTURE-PARENT:")
+                    && (error.contains("WithholdingTaxTotal") || error.contains("TaxSubtotal"))
+            }),
+            "InvoiceLine/WithholdingTaxTotal/TaxSubtotal is a valid UBL 2.1 structure: {errors:?}"
         );
 
         let misplaced_tax_total = base.replacen(
