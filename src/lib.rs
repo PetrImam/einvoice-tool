@@ -11481,7 +11481,7 @@ mod tests {
         let errors = validate(&missing_party_name_value).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("TaxRepresentativeParty/cac:PartyName")
+                error.contains("TaxRepresentativeParty #1/cac:PartyName")
                     && error.contains("ровно один cbc:Name")
             }),
             "TaxRepresentativeParty PartyName must contain exactly one Name: {errors:?}"
@@ -11494,7 +11494,7 @@ mod tests {
         let errors = validate(&duplicate_party_name_value).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("TaxRepresentativeParty/cac:PartyName")
+                error.contains("TaxRepresentativeParty #1/cac:PartyName")
                     && error.contains("ровно один cbc:Name")
             }),
             "TaxRepresentativeParty must reject duplicate PartyName/Name: {errors:?}"
