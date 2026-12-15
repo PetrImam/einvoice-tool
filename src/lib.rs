@@ -8310,8 +8310,6 @@ pub fn validate_js(text: &str) -> String {
             lines.join("\n")
         }
     }
-
-
 }
 
 #[cfg(all(test, test_fixtures_available))]
