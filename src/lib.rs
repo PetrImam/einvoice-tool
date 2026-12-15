@@ -5904,6 +5904,261 @@ fn validate_peppol_delivery_address_cardinality(
     }
 }
 
+fn validate_peppol_line_cardinality(
+    root: Node,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    let line_element = if is_credit_note {
+        "CreditNoteLine"
+    } else {
+        "InvoiceLine"
+    };
+    let (item_rule, property_value_rule, classified_category_rule, tax_scheme_id_rule,
+        category_id_rule, classification_code_rule, origin_country_code_rule,
+        item_name_rule, price_rule, quantity_rule) = if is_credit_note {
+        (
+            Some("R168"),
+            "R169",
+            "R170",
+            "R172",
+            "R173",
+            "R174",
+            "R175",
+            "R176",
+            "R177",
+            "R178",
+        )
+    } else {
+        (
+            None,
+            "R241",
+            "R242",
+            "R244",
+            "R245",
+            "R246",
+            "R247",
+            "R248",
+            "R249",
+            "R250",
+        )
+    };
+
+    for (line_index, line) in root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == line_element
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        let items: Vec<Node> = line
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "Item"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .collect();
+        if items.len() != 1 {
+            if let Some(rule) = item_rule {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{rule}: {line_element} должен содержать ровно один cac:Item; найдено {}",
+                    items.len()
+                ));
+            } else {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: InvoiceLine должен содержать ровно один cac:Item; найдено {}",
+                    items.len()
+                ));
+            }
+        }
+
+        for item in &items {
+            let item_names = item
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "Name"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if item_names != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{item_name_rule}: строка {} Item должен содержать ровно один cbc:Name; найдено {item_names}",
+                    line_index + 1
+                ));
+            }
+
+            for property in item.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "AdditionalItemProperty"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let values = property
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "Value"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if values != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{property_value_rule}: строка {} AdditionalItemProperty должен содержать ровно один cbc:Value; найдено {values}",
+                        line_index + 1
+                    ));
+                }
+            }
+
+            let classified_categories: Vec<Node> = item
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "ClassifiedTaxCategory"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+                .collect();
+            if classified_categories.len() != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{classified_category_rule}: строка {} Item должен содержать ровно один cac:ClassifiedTaxCategory; найдено {}",
+                    line_index + 1,
+                    classified_categories.len()
+                ));
+            }
+            for category in classified_categories {
+                let category_ids = category
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if category_ids != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{category_id_rule}: строка {} ClassifiedTaxCategory должен содержать ровно один cbc:ID; найдено {category_ids}",
+                        line_index + 1
+                    ));
+                }
+
+                for scheme in category.children().filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "TaxScheme"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                }) {
+                    let scheme_ids = scheme
+                        .children()
+                        .filter(|node| {
+                            node.is_element()
+                                && node.tag_name().name() == "ID"
+                                && node.tag_name().namespace() == Some(CBC_NS)
+                        })
+                        .count();
+                    if scheme_ids != 1 {
+                        errors.push(format!(
+                            "PEPPOL-EN16931-{tax_scheme_id_rule}: строка {} ClassifiedTaxCategory/TaxScheme должен содержать ровно один cbc:ID; найдено {scheme_ids}",
+                            line_index + 1
+                        ));
+                    }
+                }
+            }
+
+            for classification in item.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "CommodityClassification"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let codes = classification
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ItemClassificationCode"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if codes != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{classification_code_rule}: строка {} CommodityClassification должен содержать ровно один cbc:ItemClassificationCode; найдено {codes}",
+                        line_index + 1
+                    ));
+                }
+            }
+
+            for origin_country in item.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "OriginCountry"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let codes = origin_country
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "IdentificationCode"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if codes != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{origin_country_code_rule}: строка {} OriginCountry должен содержать ровно один cbc:IdentificationCode; найдено {codes}",
+                        line_index + 1
+                    ));
+                }
+            }
+        }
+
+        let prices = line
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "Price"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .count();
+        if prices != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{price_rule}: {line_element} должен содержать ровно один cac:Price; найдено {prices}"
+            ));
+        }
+
+        let quantity_element = if is_credit_note {
+            "CreditedQuantity"
+        } else {
+            "InvoicedQuantity"
+        };
+        let quantities = line
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == quantity_element
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if quantities != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{quantity_rule}: {line_element} должен содержать ровно один cbc:{quantity_element}; найдено {quantities}"
+            ));
+        }
+
+        if is_credit_note {
+            let line_extension_amounts = line
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "LineExtensionAmount"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if line_extension_amounts != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-R179: CreditNoteLine должен содержать ровно один cbc:LineExtensionAmount; найдено {line_extension_amounts}"
+                ));
+            }
+        }
+    }
+}
+
 fn validate_document(root: Node) -> Vec<String> {
     let is_invoice =
         root.tag_name().name() == "Invoice" && root.tag_name().namespace() == Some(INVOICE_NS);
@@ -6024,6 +6279,7 @@ fn validate_document(root: Node) -> Vec<String> {
             ));
         }
         validate_peppol_delivery_address_cardinality(root, is_credit_note, &mut errors);
+        validate_peppol_line_cardinality(root, is_credit_note, &mut errors);
     }
     if matches!(
         &profile,
