@@ -14484,11 +14484,7 @@ mod tests {
             "TaxTotal nested under Party must be rejected: {errors:?}"
         );
 
-        let misplaced_delivery = base.replacen(
-            "</cac:Party>",
-            "<cac:Delivery/></cac:Party>",
-            1,
-        );
+        let misplaced_delivery = base.replacen("</cac:Party>", "<cac:Delivery/></cac:Party>", 1);
         let errors = validate(&misplaced_delivery).unwrap();
         assert!(
             errors.iter().any(|error| {
@@ -14498,11 +14494,8 @@ mod tests {
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
-        let misplaced_credit_note_delivery = credit_note.replacen(
-            "</cac:Party>",
-            "<cac:Delivery/></cac:Party>",
-            1,
-        );
+        let misplaced_credit_note_delivery =
+            credit_note.replacen("</cac:Party>", "<cac:Delivery/></cac:Party>", 1);
         let errors = validate(&misplaced_credit_note_delivery).unwrap();
         assert!(
             errors.iter().any(|error| {
