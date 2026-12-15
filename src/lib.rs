@@ -13422,7 +13422,7 @@ mod tests {
             "duplicate DeliveryLocation must be rejected: {errors:?}"
         );
 
-        let duplicate_address = base.replace(
+        let duplicate_address = peppol_invoice.replace(
             "</Invoice>",
             "<cac:Delivery><cac:DeliveryLocation><cac:Address/><cac:Address/></cac:DeliveryLocation></cac:Delivery></Invoice>",
         );
