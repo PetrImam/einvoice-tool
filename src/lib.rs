@@ -14855,10 +14855,7 @@ mod peppol_reference_period_tests {
         );
 
         let missing_tax_scheme_id = edit_first_line(&invoice, "InvoiceLine", |line| {
-            line.replace(
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-                "<cac:TaxScheme/>",
-            )
+            line.replace("<cbc:ID>VAT</cbc:ID>", "")
         });
         let errors = validate(&missing_tax_scheme_id).unwrap();
         assert!(
