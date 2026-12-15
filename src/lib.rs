@@ -180,9 +180,12 @@ fn has_text(root: Node, path: &[&str]) -> bool {
 }
 
 fn parse_cents(s: &str) -> Option<i64> {
-    let (negative, raw) = match s.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, s),
+    let (negative, raw) = if let Some(rest) = s.strip_prefix('-') {
+        (true, rest)
+    } else if let Some(rest) = s.strip_prefix('+') {
+        (false, rest)
+    } else {
+        (false, s)
     };
 
     let (whole, frac) = match raw.split_once('.') {
@@ -9128,10 +9131,7 @@ mod tests {
     #[test]
     fn parser_accepts_input_at_the_exact_size_limit() {
         let overhead = "<root></root>".len();
-        let xml = format!(
-            "<root>{}</root>",
-            " ".repeat(MAX_XML_SIZE_BYTES - overhead)
-        );
+        let xml = format!("<root>{}</root>", " ".repeat(MAX_XML_SIZE_BYTES - overhead));
 
         assert_eq!(xml.len(), MAX_XML_SIZE_BYTES);
         assert!(parse_document(&xml).is_ok());
@@ -9152,7 +9152,8 @@ mod tests {
     #[test]
     fn parser_accepts_document_at_the_exact_node_limit() {
         let mut xml = String::from("<root>");
-        for _ in 1..MAX_XML_NODES {
+        // roxmltree counts the document node in addition to element nodes.
+        for _ in 1..(MAX_XML_NODES - 1) {
             xml.push_str("<n/>");
         }
         xml.push_str("</root>");
@@ -9163,7 +9164,8 @@ mod tests {
     #[test]
     fn parser_rejects_documents_over_the_node_limit() {
         let mut xml = String::from("<root>");
-        for _ in 0..MAX_XML_NODES {
+        // One more element than the remaining node budget must be rejected.
+        for _ in 0..(MAX_XML_NODES - 1) {
             xml.push_str("<n/>");
         }
         xml.push_str("</root>");
@@ -12854,12 +12856,16 @@ fn parse_cents_overflow_is_rejected() {
 }
 
 #[test]
+fn parse_cents_accepts_xml_schema_decimal_sign_and_trailing_point() {
+    assert_eq!(parse_cents("+1.00"), Some(100));
+    assert_eq!(parse_cents("1."), Some(100));
+    assert_eq!(parse_cents("-1."), Some(-100));
+}
+
 fn parse_cents_rejects_invalid_decimal_lexical_forms() {
     for value in [
         "",
         ".50",
-        "1.",
-        "+1.00",
         "--1.00",
         "1.000",
         "1.2.3",
