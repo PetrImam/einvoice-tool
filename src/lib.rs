@@ -2070,6 +2070,40 @@ fn validate_peppol_reference_and_period_rules(
         return;
     }
 
+    let is_credit_note = line_element == "CreditNoteLine";
+    let external_uri_rule = if is_credit_note { "R161" } else { "R230" };
+    for reference in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "AdditionalDocumentReference"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for attachment in reference.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "Attachment"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            for external_reference in attachment.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "ExternalReference"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let uri_count = external_reference
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "URI"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if uri_count != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{external_uri_rule}: cac:ExternalReference должен содержать ровно один cbc:URI; найдено {uri_count}"
+                    ));
+                }
+            }
+        }
+    }
+
     // R061: direct-debit means 49 and 59 require a mandate reference.
     for (index, payment_means) in root
         .children()
@@ -2148,17 +2182,30 @@ fn validate_peppol_reference_and_period_rules(
                 index + 1
             ));
         }
-        if !document_references.is_empty()
-            && !document_references.iter().any(|reference| {
-                child(*reference, "DocumentTypeCode")
-                    .and_then(|code| code.text())
-                    .is_some_and(|value| value.trim() == "130")
-            })
-        {
-            errors.push(format!(
-                "PEPPOL-EN16931-R101: DocumentReference в строке {} допускается только для объекта типа 130 (Invoice line object)",
-                index + 1
-            ));
+        let document_type_rule = if is_credit_note { "R167" } else { "R240" };
+        for reference in &document_references {
+            let document_type_codes = reference
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "DocumentTypeCode"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if document_type_codes != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{document_type_rule}: DocumentReference в строке {} должен содержать ровно один cbc:DocumentTypeCode; найдено {document_type_codes}",
+                    index + 1
+                ));
+            } else if !child(*reference, "DocumentTypeCode")
+                .and_then(|code| code.text())
+                .is_some_and(|value| value.trim() == "130")
+            {
+                errors.push(format!(
+                    "PEPPOL-EN16931-R101: DocumentReference в строке {} допускается только для объекта типа 130 (Invoice line object)",
+                    index + 1
+                ));
+            }
         }
 
         let line_period = child(line, "InvoicePeriod");
