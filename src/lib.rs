@@ -14546,10 +14546,11 @@ mod tests {
             "<cac:WithholdingTaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:WithholdingTaxTotal></Invoice>",
         );
         let errors = validate(&root_withholding_tax_total).unwrap();
+        let has_invalid_withholding_parent = errors.iter().any(|error| {
+            error.contains("UBL-STRUCTURE-PARENT:") && error.contains("WithholdingTaxTotal")
+        });
         assert!(
-            !errors.iter().any(
-                |error| error.contains("UBL-STRUCTURE-PARENT:") && error.contains("WithholdingTaxTotal")
-            ),
+            !has_invalid_withholding_parent,
             "UBL 2.1 Invoice may contain a document-level WithholdingTaxTotal: {errors:?}"
         );
 
