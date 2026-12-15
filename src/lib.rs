@@ -5645,7 +5645,12 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                 || (parent_is_cac
                     && matches!(
                         parent_name,
-                        "InvoiceLine" | "CreditNoteLine" | "AllowanceCharge"
+                        "InvoiceLine"
+                            | "CreditNoteLine"
+                            | "SubInvoiceLine"
+                            | "SubCreditNoteLine"
+                            | "AllowanceCharge"
+                            | "ItemPriceExtension"
                     )))
         {
             errors.push(
@@ -5656,7 +5661,11 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
         if name == "TaxTotal"
             && node.tag_name().namespace() == Some(CAC_NS)
             && !(parent == Some(root)
-                || (parent_is_cac && matches!(parent_name, "InvoiceLine" | "CreditNoteLine")))
+                || (parent_is_cac
+                    && matches!(
+                        parent_name,
+                        "InvoiceLine" | "CreditNoteLine" | "SubInvoiceLine" | "SubCreditNoteLine"
+                    )))
         {
             errors.push(
                 "UBL-STRUCTURE-PARENT: cac:TaxTotal должен быть дочерним элементом корня Invoice/CreditNote или строки документа".to_string(),
@@ -5665,7 +5674,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
 
         if name == "WithholdingTaxTotal"
             && node.tag_name().namespace() == Some(CAC_NS)
-            && !(parent_is_cac && parent_name == "InvoiceLine")
+            && !(parent_is_cac && matches!(parent_name, "InvoiceLine" | "SubInvoiceLine"))
         {
             errors.push(
                 "UBL-STRUCTURE-PARENT: cac:WithholdingTaxTotal должен быть непосредственным дочерним элементом строки документа".to_string(),
@@ -14550,6 +14559,19 @@ mod tests {
                 error.contains("cac:TaxTotal должен быть дочерним элементом")
             }),
             "InvoiceLine may contain a TaxTotal in UBL 2.1: {errors:?}"
+        );
+
+        let item_price_extension_tax_total = VALID.replacen(
+            "</cac:InvoiceLine>",
+            "<cac:ItemPriceExtension><cbc:Amount currencyID=\"EUR\">100.00</cbc:Amount><cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount></cac:TaxTotal></cac:ItemPriceExtension></cac:InvoiceLine>",
+            1,
+        );
+        let errors = validate(&item_price_extension_tax_total).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.contains("cac:TaxTotal должен быть дочерним элементом")
+            }),
+            "UBL ItemPriceExtension may contain a TaxTotal: {errors:?}"
         );
 
         let allowance_tax_total = VALID.replace(
