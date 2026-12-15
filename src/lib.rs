@@ -5630,13 +5630,23 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             );
         }
 
-        if matches!(name, "TaxRepresentativeParty" | "Delivery")
+        if name == "TaxRepresentativeParty"
             && node.tag_name().namespace() == Some(CAC_NS)
             && parent != Some(root)
         {
-            errors.push(format!(
-                "UBL-STRUCTURE-PARENT: cac:{name} должен быть непосредственным дочерним элементом корня Invoice/CreditNote"
-            ));
+            errors.push(
+                "UBL-STRUCTURE-PARENT: cac:TaxRepresentativeParty должен быть непосредственным дочерним элементом корня Invoice/CreditNote".to_string(),
+            );
+        }
+
+        if name == "Delivery"
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && !(parent == Some(root)
+                || (parent_is_cac && matches!(parent_name, "InvoiceLine" | "CreditNoteLine")))
+        {
+            errors.push(
+                "UBL-STRUCTURE-PARENT: cac:Delivery должен быть дочерним элементом корня Invoice/CreditNote или строки документа".to_string(),
+            );
         }
 
         if name == "TaxTotal"
@@ -5651,7 +5661,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
 
         if name == "WithholdingTaxTotal"
             && node.tag_name().namespace() == Some(CAC_NS)
-            && !(parent_is_cac && matches!(parent_name, "InvoiceLine" | "CreditNoteLine"))
+            && !(parent_is_cac && parent_name == "InvoiceLine")
         {
             errors.push(
                 "UBL-STRUCTURE-PARENT: cac:WithholdingTaxTotal должен быть непосредственным дочерним элементом строки документа".to_string(),
@@ -14488,6 +14498,41 @@ mod tests {
                 error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
             }),
             "PartyTaxScheme under a same-local-name Party in a foreign namespace must be rejected: {errors:?}"
+        );
+
+        let line_level_delivery = VALID.replacen(
+            "</cac:InvoiceLine>",
+            "<cac:Delivery/></cac:InvoiceLine>",
+            1,
+        );
+        let errors = validate(&line_level_delivery).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("cac:Delivery должен быть дочерним элементом")),
+            "UBL InvoiceLine may contain Delivery groups: {errors:?}"
+        );
+
+        let credit_line_tax_total = VALID_CREDIT_NOTE.replacen(
+            "</cac:CreditNoteLine>",
+            "<cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:TaxTotal></cac:CreditNoteLine>",
+            1,
+        );
+        let errors = validate(&credit_line_tax_total).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("cac:TaxTotal должен быть дочерним элементом")),
+            "UBL CreditNoteLine may contain TaxTotal: {errors:?}"
+        );
+
+        let credit_line_withholding = VALID_CREDIT_NOTE.replacen(
+            "</cac:CreditNoteLine>",
+            "<cac:WithholdingTaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:WithholdingTaxTotal></cac:CreditNoteLine>",
+            1,
+        );
+        let errors = validate(&credit_line_withholding).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("cac:WithholdingTaxTotal должен быть непосредственным дочерним элементом строки документа")
+            }),
+            "UBL 2.1 CreditNoteLine does not define WithholdingTaxTotal: {errors:?}"
         );
 
         let line_level_tax_total = base.replacen(
