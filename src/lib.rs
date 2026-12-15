@@ -13433,7 +13433,6 @@ mod tests {
             "TaxRepresentativeParty outside document root must be rejected: {errors:?}"
         );
     }
-
 }
 #[test]
 fn parse_cents_decimal_cases() {
@@ -13479,8 +13478,6 @@ fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MAX), "92233720368547758.07");
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
 }
-
-
 
 #[cfg(all(test, test_fixtures_available))]
 mod peppol_reference_period_tests {
