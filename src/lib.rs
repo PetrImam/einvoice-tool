@@ -17365,6 +17365,47 @@ mod peppol_common_rule_tests {
         )
     }
 
+    #[test]
+    fn legacy_and_detailed_apis_return_the_same_peppol_blocking_findings() {
+        let mut xml = peppol_invoice();
+        let seller_close = xml.find("</cac:Party>").expect("seller Party exists");
+        xml.insert_str(
+            seller_close,
+            "<cbc:EndpointID schemeID=\"0151\">123</cbc:EndpointID>",
+        );
+
+        let legacy_errors = validate(&xml).expect("legacy API should parse the invoice");
+        let report =
+            validate_detailed(&xml).expect("detailed API should parse the invoice");
+        let mut detailed_errors: Vec<String> = report
+            .errors()
+            .map(|issue| issue.message.clone())
+            .collect();
+
+        assert!(
+            report
+                .errors()
+                .any(|issue| issue.code.as_deref() == Some("PEPPOL-COMMON-R050")),
+            "the invalid ABN must produce a blocking common-rule finding: {report:?}"
+        );
+
+        let mut legacy_sorted = legacy_errors.clone();
+        legacy_sorted.sort();
+        detailed_errors.sort();
+        assert_eq!(
+            detailed_errors, legacy_sorted,
+            "legacy and detailed APIs must expose the same blocking findings"
+        );
+
+        let unique_messages: std::collections::HashSet<&str> =
+            report.errors().map(|issue| issue.message.as_str()).collect();
+        assert_eq!(
+            unique_messages.len(),
+            report.error_count(),
+            "the detailed report must not duplicate identical blocking findings"
+        );
+    }
+
     fn has_r058_warning(xml: &str) -> bool {
         validate_detailed(xml)
             .unwrap()
