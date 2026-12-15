@@ -10334,8 +10334,7 @@ mod tests {
             "<cbc:InvoiceTypeCode>261</cbc:InvoiceTypeCode>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("P0100"))
-            );
+        assert!(errors.iter().any(|error| error.contains("P0100")));
     }
 
     #[test]
@@ -14446,37 +14445,61 @@ mod peppol_reference_period_tests {
             remove_first_element(line, "cac:Price")
         });
         let errors = validate(&missing_price).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R249")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R249"))
+        );
 
         let duplicate_price = edit_first_line(&invoice, "InvoiceLine", |line| {
             duplicate_first_element(line, "cac:Price")
         });
         let errors = validate(&duplicate_price).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R249")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R249"))
+        );
 
         let missing_quantity = edit_first_line(&invoice, "InvoiceLine", |line| {
             remove_first_element(line, "cbc:InvoicedQuantity")
         });
         let errors = validate(&missing_quantity).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R250")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R250"))
+        );
 
         let duplicate_quantity = edit_first_line(&invoice, "InvoiceLine", |line| {
             duplicate_first_element(line, "cbc:InvoicedQuantity")
         });
         let errors = validate(&duplicate_quantity).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R250")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R250"))
+        );
 
         let missing_item_name = edit_first_line(&invoice, "InvoiceLine", |line| {
             remove_first_element(line, "cbc:Name")
         });
         let errors = validate(&missing_item_name).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R248")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R248"))
+        );
 
         let duplicate_item_name = edit_first_line(&invoice, "InvoiceLine", |line| {
             duplicate_first_element(line, "cbc:Name")
         });
         let errors = validate(&duplicate_item_name).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R248")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R248"))
+        );
 
         let duplicate_classified_category = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace(
@@ -14485,7 +14508,11 @@ mod peppol_reference_period_tests {
             )
         });
         let errors = validate(&duplicate_classified_category).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R242")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R242"))
+        );
 
         let missing_tax_scheme_id = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace(
@@ -14494,7 +14521,11 @@ mod peppol_reference_period_tests {
             )
         });
         let errors = validate(&missing_tax_scheme_id).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R244")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R244"))
+        );
 
         let duplicate_tax_scheme_id = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace(
@@ -14503,19 +14534,31 @@ mod peppol_reference_period_tests {
             )
         });
         let errors = validate(&duplicate_tax_scheme_id).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R244")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R244"))
+        );
 
         let missing_category_id = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace("<cbc:ID>S</cbc:ID>", "")
         });
         let errors = validate(&missing_category_id).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R245")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R245"))
+        );
 
         let duplicate_category_id = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID>")
         });
         let errors = validate(&duplicate_category_id).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R245")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R245"))
+        );
 
         let missing_property_value = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace(
@@ -14524,7 +14567,11 @@ mod peppol_reference_period_tests {
             )
         });
         let errors = validate(&missing_property_value).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R241")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R241"))
+        );
 
         let duplicate_property_value = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace(
@@ -14533,19 +14580,31 @@ mod peppol_reference_period_tests {
             )
         });
         let errors = validate(&duplicate_property_value).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R241")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R241"))
+        );
 
         let missing_classification_code = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace("</cac:Item>", "<cac:CommodityClassification/></cac:Item>")
         });
         let errors = validate(&missing_classification_code).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R246")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R246"))
+        );
 
         let missing_origin_country_code = edit_first_line(&invoice, "InvoiceLine", |line| {
             line.replace("</cac:Item>", "<cac:OriginCountry/></cac:Item>")
         });
         let errors = validate(&missing_origin_country_code).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R247")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R247"))
+        );
     }
 
     #[test]
@@ -14556,31 +14615,51 @@ mod peppol_reference_period_tests {
             remove_first_element(line, "cac:Item")
         });
         let errors = validate(&missing_item).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R168")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R168"))
+        );
 
         let missing_price = edit_first_line(&credit_note, "CreditNoteLine", |line| {
             remove_first_element(line, "cac:Price")
         });
         let errors = validate(&missing_price).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R177")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R177"))
+        );
 
         let missing_quantity = edit_first_line(&credit_note, "CreditNoteLine", |line| {
             remove_first_element(line, "cbc:CreditedQuantity")
         });
         let errors = validate(&missing_quantity).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R178")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R178"))
+        );
 
         let missing_line_amount = edit_first_line(&credit_note, "CreditNoteLine", |line| {
             remove_first_element(line, "cbc:LineExtensionAmount")
         });
         let errors = validate(&missing_line_amount).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R179")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R179"))
+        );
 
         let missing_classified_category = edit_first_line(&credit_note, "CreditNoteLine", |line| {
             remove_first_element(line, "cac:ClassifiedTaxCategory")
         });
         let errors = validate(&missing_classified_category).unwrap();
-        assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R170")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R170"))
+        );
     }
 
     #[test]
