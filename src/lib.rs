@@ -14547,10 +14547,9 @@ mod tests {
         );
         let errors = validate(&root_withholding_tax_total).unwrap();
         assert!(
-            !errors.iter().any(|error| {
-                error.contains("UBL-STRUCTURE-PARENT:")
-                    && error.contains("WithholdingTaxTotal")
-            }),
+            !errors.iter().any(
+                |error| error.contains("UBL-STRUCTURE-PARENT:") && error.contains("WithholdingTaxTotal")
+            ),
             "UBL 2.1 Invoice may contain a document-level WithholdingTaxTotal: {errors:?}"
         );
 
