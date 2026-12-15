@@ -13287,52 +13287,6 @@ mod tests {
             );
         }
     }
-}
-#[test]
-fn parse_cents_decimal_cases() {
-    assert_eq!(parse_cents("5.9"), Some(590));
-    assert_eq!(parse_cents("5.09"), Some(509));
-    assert_eq!(parse_cents("-5.9"), Some(-590));
-    assert_eq!(parse_cents("5"), Some(500));
-}
-
-#[test]
-fn parse_cents_i64_boundaries() {
-    assert_eq!(parse_cents("92233720368547758.07"), Some(i64::MAX));
-
-    assert_eq!(parse_cents("-92233720368547758.08"), Some(i64::MIN));
-}
-
-#[test]
-fn parse_cents_overflow_is_rejected() {
-    assert_eq!(parse_cents("92233720368547758.08"), None);
-    assert_eq!(parse_cents("-92233720368547758.09"), None);
-    assert_eq!(parse_cents("999999999999999999999.00"), None);
-}
-
-#[test]
-fn parse_cents_accepts_xml_schema_decimal_sign_and_trailing_point() {
-    assert_eq!(parse_cents("+1.00"), Some(100));
-    assert_eq!(parse_cents("1."), Some(100));
-    assert_eq!(parse_cents("-1."), Some(-100));
-}
-
-fn parse_cents_rejects_invalid_decimal_lexical_forms() {
-    for value in ["", ".50", "--1.00", "1.000", "1.2.3", " 1.00 ", "١.٠٠"] {
-        assert_eq!(
-            parse_cents(value),
-            None,
-            "accepted invalid amount: {value:?}"
-        );
-    }
-}
-
-#[test]
-fn fmt_i64_boundaries() {
-    assert_eq!(fmt(i64::MAX), "92233720368547758.07");
-    assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
-}
-
     #[test]
     fn tax_subtotal_rejects_missing_and_duplicate_tax_category_structure() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
@@ -13479,7 +13433,54 @@ fn fmt_i64_boundaries() {
             "TaxRepresentativeParty outside document root must be rejected: {errors:?}"
         );
     }
+
 }
+#[test]
+fn parse_cents_decimal_cases() {
+    assert_eq!(parse_cents("5.9"), Some(590));
+    assert_eq!(parse_cents("5.09"), Some(509));
+    assert_eq!(parse_cents("-5.9"), Some(-590));
+    assert_eq!(parse_cents("5"), Some(500));
+}
+
+#[test]
+fn parse_cents_i64_boundaries() {
+    assert_eq!(parse_cents("92233720368547758.07"), Some(i64::MAX));
+
+    assert_eq!(parse_cents("-92233720368547758.08"), Some(i64::MIN));
+}
+
+#[test]
+fn parse_cents_overflow_is_rejected() {
+    assert_eq!(parse_cents("92233720368547758.08"), None);
+    assert_eq!(parse_cents("-92233720368547758.09"), None);
+    assert_eq!(parse_cents("999999999999999999999.00"), None);
+}
+
+#[test]
+fn parse_cents_accepts_xml_schema_decimal_sign_and_trailing_point() {
+    assert_eq!(parse_cents("+1.00"), Some(100));
+    assert_eq!(parse_cents("1."), Some(100));
+    assert_eq!(parse_cents("-1."), Some(-100));
+}
+
+fn parse_cents_rejects_invalid_decimal_lexical_forms() {
+    for value in ["", ".50", "--1.00", "1.000", "1.2.3", " 1.00 ", "١.٠٠"] {
+        assert_eq!(
+            parse_cents(value),
+            None,
+            "accepted invalid amount: {value:?}"
+        );
+    }
+}
+
+#[test]
+fn fmt_i64_boundaries() {
+    assert_eq!(fmt(i64::MAX), "92233720368547758.07");
+    assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
+}
+
+
 
 #[cfg(all(test, test_fixtures_available))]
 mod peppol_reference_period_tests {
