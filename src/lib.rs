@@ -5642,7 +5642,11 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
         if name == "Delivery"
             && node.tag_name().namespace() == Some(CAC_NS)
             && !(parent == Some(root)
-                || (parent_is_cac && matches!(parent_name, "InvoiceLine" | "CreditNoteLine")))
+                || (parent_is_cac
+                    && matches!(
+                        parent_name,
+                        "InvoiceLine" | "CreditNoteLine" | "AllowanceCharge"
+                    )))
         {
             errors.push(
                 "UBL-STRUCTURE-PARENT: cac:Delivery должен быть дочерним элементом корня Invoice/CreditNote или строки документа".to_string(),
@@ -14546,6 +14550,18 @@ mod tests {
                 error.contains("cac:TaxTotal должен быть дочерним элементом")
             }),
             "InvoiceLine may contain a TaxTotal in UBL 2.1: {errors:?}"
+        );
+
+        let allowance_tax_total = VALID.replace(
+            "</Invoice>",
+            "<cac:AllowanceCharge><cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:TaxTotal></cac:AllowanceCharge></Invoice>",
+        );
+        let errors = validate(&allowance_tax_total).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.contains("cac:TaxTotal должен быть дочерним элементом")
+            }),
+            "UBL AllowanceCharge may contain a TaxTotal: {errors:?}"
         );
 
         let line_level_withholding_tax = base.replacen(
