@@ -12471,6 +12471,15 @@ mod tests {
             let (before_account, account_xml) = document
                 .split_once(&format!("<cac:{account_name}>"))
                 .expect("document must contain the selected accounting party");
+            let account_xml = if account_name == "AccountingCustomerParty" {
+                account_xml.replacen(
+                    "<cac:PartyLegalEntity>",
+                    "<cac:PartyTaxScheme><cbc:CompanyID>DE987654321</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity>",
+                    1,
+                )
+            } else {
+                account_xml.to_owned()
+            };
             let duplicate_tax_scheme = account_xml.replacen(
                 "</cac:PartyTaxScheme>",
                 "<cac:TaxScheme><cbc:ID>OTHER</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
