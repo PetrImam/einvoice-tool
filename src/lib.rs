@@ -10858,6 +10858,26 @@ mod tests {
             "duplicate tax representative must be rejected: {errors:?}"
         );
 
+        let credit_note_with_duplicate_representative =
+            as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+                "<cac:PaymentMeans>",
+                &format!("{representative}{representative}<cac:PaymentMeans>"),
+            );
+        assert!(
+            credit_note_with_duplicate_representative.contains(&format!(
+                "{representative}{representative}"
+            )),
+            "CreditNote fixture must contain both root tax representatives"
+        );
+        let errors = validate(&credit_note_with_duplicate_representative).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("TaxRepresentativeParty")),
+            "CreditNote duplicate tax representative must be rejected: {errors:?}"
+        );
+
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
             "</cac:LegalMonetaryTotal>",
             "</cac:LegalMonetaryTotal><cac:LegalMonetaryTotal><cbc:PayableAmount currencyID=\"EUR\">0.00</cbc:PayableAmount></cac:LegalMonetaryTotal>",
