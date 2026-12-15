@@ -11501,8 +11501,8 @@ mod tests {
         );
 
         let duplicate_address_field = xml.replace(
-            "<cac:PostalAddress><cac:Country>",
-            "<cac:PostalAddress><cbc:StreetName>First</cbc:StreetName><cbc:StreetName>Second</cbc:StreetName><cac:Country>",
+            "<cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+            "<cac:PostalAddress><cbc:StreetName>First</cbc:StreetName><cbc:StreetName>Second</cbc:StreetName><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode>",
         );
         let errors = validate(&duplicate_address_field).unwrap();
         assert!(
