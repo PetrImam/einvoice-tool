@@ -149,6 +149,9 @@ fn expected_namespace(name: &str) -> &'static str {
         | "InvoiceLine"
         | "CreditNoteLine"
         | "SubInvoiceLine"
+        | "SubCreditNoteLine"
+        | "WithholdingTaxTotal"
+        | "ItemPriceExtension"
         | "PrepaidPayment"
         | "TaxSubtotal"
         | "TaxCategory"
@@ -5607,9 +5610,10 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
 
     // These aggregate groups have constrained parents in UBL 2.1.
     // PartyTaxScheme belongs directly to a Party (including the PartyType
-    // represented by TaxRepresentativeParty); TaxRepresentativeParty,
-    // TaxTotal and Delivery are Invoice/CreditNote root children;
-    // TaxSubtotal belongs directly to TaxTotal.
+    // represented by TaxRepresentativeParty); TaxRepresentativeParty is a
+    // document-level child. TaxTotal, Delivery and WithholdingTaxTotal have
+    // additional line-level/aggregate contexts defined by UBL 2.1 below;
+    // TaxSubtotal belongs directly to TaxTotal or WithholdingTaxTotal.
     for node in root.descendants().filter(|node| node.is_element()) {
         let name = node.tag_name().name();
         let parent = node.parent();
@@ -5674,10 +5678,11 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
 
         if name == "WithholdingTaxTotal"
             && node.tag_name().namespace() == Some(CAC_NS)
-            && !(parent_is_cac && matches!(parent_name, "InvoiceLine" | "SubInvoiceLine"))
+            && !(parent == Some(root)
+                || (parent_is_cac && matches!(parent_name, "InvoiceLine" | "SubInvoiceLine")))
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:WithholdingTaxTotal должен быть непосредственным дочерним элементом строки документа".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:WithholdingTaxTotal имеет недопустимый родительский контекст UBL 2.1".to_string(),
             );
         }
 
@@ -14536,6 +14541,19 @@ mod tests {
             "UBL CreditNoteLine may contain TaxTotal: {errors:?}"
         );
 
+        let root_withholding_tax_total = base.replace(
+            "</Invoice>",
+            "<cac:WithholdingTaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:WithholdingTaxTotal></Invoice>",
+        );
+        let errors = validate(&root_withholding_tax_total).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.contains("UBL-STRUCTURE-PARENT:")
+                    && error.contains("WithholdingTaxTotal")
+            }),
+            "UBL 2.1 Invoice may contain a document-level WithholdingTaxTotal: {errors:?}"
+        );
+
         let credit_line_withholding = VALID_CREDIT_NOTE.replacen(
             "</cac:CreditNoteLine>",
             "<cac:WithholdingTaxTotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:WithholdingTaxTotal></cac:CreditNoteLine>",
@@ -14544,7 +14562,7 @@ mod tests {
         let errors = validate(&credit_line_withholding).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:WithholdingTaxTotal должен быть непосредственным дочерним элементом строки документа")
+                error.contains("cac:WithholdingTaxTotal имеет недопустимый родительский контекст")
             }),
             "UBL 2.1 CreditNoteLine does not define WithholdingTaxTotal: {errors:?}"
         );
