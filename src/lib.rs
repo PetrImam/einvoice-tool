@@ -5723,20 +5723,6 @@ fn validate_peppol_delivery_address_cardinality(
                 && node.tag_name().name() == "DeliveryLocation"
                 && node.tag_name().namespace() == Some(CAC_NS)
         }) {
-            let location_ids = location
-                .children()
-                .filter(|node| {
-                    node.is_element()
-                        && node.tag_name().name() == "ID"
-                        && node.tag_name().namespace() == Some(CBC_NS)
-                })
-                .count();
-            if location_ids > 1 {
-                errors.push(format!(
-                    "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery/cac:DeliveryLocation допускает не более одного cbc:ID; найдено {location_ids}"
-                ));
-            }
-
             for address in location.children().filter(|node| {
                 node.is_element()
                     && node.tag_name().name() == "Address"
@@ -13610,6 +13596,44 @@ mod tests {
                     && error.contains("cbc:StreetName")
             }),
             "duplicate optional Delivery Address child must be rejected: {errors:?}"
+        );
+
+        let duplicate_location_id = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cbc:ID>LOC-1</cbc:ID><cbc:ID>LOC-2</cbc:ID><cac:Address><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_location_id).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("DeliveryLocation")
+                    && error.contains("не более одного cbc:ID")
+            }),
+            "DeliveryLocation must not repeat ID: {errors:?}"
+        );
+
+        let duplicate_address_line = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:AddressLine><cbc:Line>One</cbc:Line></cac:AddressLine><cac:AddressLine><cbc:Line>Two</cbc:Line></cac:AddressLine><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_address_line).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("Delivery Address допускает не более одного cac:AddressLine")
+            }),
+            "Delivery Address must not repeat AddressLine: {errors:?}"
+        );
+
+        let duplicate_line = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:AddressLine><cbc:Line>One</cbc:Line><cbc:Line>Two</cbc:Line></cac:AddressLine><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_line).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("Delivery Address/cac:AddressLine")
+                    && error.contains("ровно один cbc:Line")
+            }),
+            "Delivery AddressLine must not repeat Line: {errors:?}"
         );
 
         let missing_address_line_value = base.replace(
