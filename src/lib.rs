@@ -5557,10 +5557,13 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             .filter(|parent| parent.is_element())
             .map(|parent| parent.tag_name().name())
             .unwrap_or_default();
+        let parent_is_cac = parent.is_some_and(|parent| {
+            parent.is_element() && parent.tag_name().namespace() == Some(CAC_NS)
+        });
 
         if name == "PartyTaxScheme"
             && node.tag_name().namespace() == Some(CAC_NS)
-            && !matches!(parent_name, "Party" | "TaxRepresentativeParty")
+            && !(parent_is_cac && matches!(parent_name, "Party" | "TaxRepresentativeParty"))
         {
             errors.push(
                 "UBL-STRUCTURE-PARENT: cac:PartyTaxScheme должен быть непосредственным дочерним элементом cac:Party или cac:TaxRepresentativeParty".to_string(),
@@ -5578,7 +5581,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
 
         if name == "TaxSubtotal"
             && node.tag_name().namespace() == Some(CAC_NS)
-            && parent_name != "TaxTotal"
+            && !(parent_is_cac && parent_name == "TaxTotal")
         {
             errors.push(
                 "UBL-STRUCTURE-PARENT: cac:TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal".to_string(),
@@ -13419,6 +13422,30 @@ mod tests {
                 error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
             }),
             "PartyTaxScheme outside Party context must be rejected: {errors:?}"
+        );
+
+        let wrong_namespace_subtotal_parent = base.replace(
+            "</Invoice>",
+            "<bad:TaxTotal xmlns:bad="urn:wrong"><cac:TaxSubtotal><cbc:TaxAmount currencyID="EUR">0.00</cbc:TaxAmount></cac:TaxSubtotal></bad:TaxTotal></Invoice>",
+        );
+        let errors = validate(&wrong_namespace_subtotal_parent).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal")
+            }),
+            "TaxSubtotal under a same-local-name parent in a foreign namespace must be rejected: {errors:?}"
+        );
+
+        let wrong_namespace_party_parent = base.replace(
+            "</Invoice>",
+            "<bad:Party xmlns:bad="urn:wrong"><cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></bad:Party></Invoice>",
+        );
+        let errors = validate(&wrong_namespace_party_parent).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
+            }),
+            "PartyTaxScheme under a same-local-name Party in a foreign namespace must be rejected: {errors:?}"
         );
 
         let misplaced_representative =
