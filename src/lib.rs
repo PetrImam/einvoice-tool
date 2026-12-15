@@ -13331,6 +13331,8 @@ fn parse_cents_rejects_invalid_decimal_lexical_forms() {
 fn fmt_i64_boundaries() {
     assert_eq!(fmt(i64::MAX), "92233720368547758.07");
     assert_eq!(fmt(i64::MIN), "-92233720368547758.08");
+}
+
     #[test]
     fn tax_subtotal_rejects_missing_and_duplicate_tax_category_structure() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
