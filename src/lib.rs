@@ -13024,7 +13024,7 @@ mod tests {
             "<cac:PaymentTerms/>"
         );
         let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace("</CreditNote>", &format!("{fragment}</CreditNote>"));
+            .replace("</ubl:CreditNote>", &format!("{fragment}</ubl:CreditNote>"));
         let errors = validate(&xml).unwrap();
 
         for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
@@ -13067,7 +13067,7 @@ mod tests {
         }
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
-            .replace("</CreditNote>", &format!("{fragment}</CreditNote>"));
+            .replace("</ubl:CreditNote>", &format!("{fragment}</ubl:CreditNote>"));
         let credit_note_errors = validate(&credit_note).unwrap();
         for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
             assert!(
