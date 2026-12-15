@@ -11223,7 +11223,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| error.contains(name_rule)
                     && error.contains("exactly one cbc:RegistrationName")
-                    && error.contains("найдено 0")),
+                    && error.contains("found 0")),
                 "missing {party_label} RegistrationName must be rejected: {errors:?}"
             );
         }
@@ -22755,7 +22755,7 @@ mod peppol_common_rule_tests {
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                         && error.contains("ровно один cbc:Line")
-                        && error.contains("found 2")
+                        && error.contains("найдено 2")
                 }),
                 "duplicate Line children must be reported as UBL structure cardinality: {errors:?}"
             );
