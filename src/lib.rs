@@ -13705,7 +13705,9 @@ mod tests {
         );
         let errors = validate(&invoice).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R239")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R239")),
             "Peppol Invoice DeliveryParty must contain one PartyName: {errors:?}"
         );
 
@@ -13715,7 +13717,9 @@ mod tests {
         );
         let errors = validate(&duplicate_invoice).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R239")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R239")),
             "duplicate DeliveryParty PartyName must be rejected: {errors:?}"
         );
 
@@ -13725,7 +13729,9 @@ mod tests {
         );
         let errors = validate(&credit_note).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R183")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R183")),
             "Peppol CreditNote DeliveryParty must contain one PartyName: {errors:?}"
         );
     }
