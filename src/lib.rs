@@ -11193,7 +11193,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| error.contains(legal_rule)
                     && error.contains("exactly one cac:PartyLegalEntity")
-                    && error.contains("found 2")),
+                    && error.contains("найдено 2")),
                 "duplicate {party_label} PartyLegalEntity must be rejected: {errors:?}"
             );
 
@@ -11223,7 +11223,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| error.contains(name_rule)
                     && error.contains("exactly one cbc:RegistrationName")
-                    && error.contains("found 0")),
+                    && error.contains("найдено 0")),
                 "missing {party_label} RegistrationName must be rejected: {errors:?}"
             );
         }
