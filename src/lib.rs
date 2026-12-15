@@ -12988,6 +12988,7 @@ mod tests {
             .replace("\">119.00</cbc:PayableAmount>", "\">129.00</cbc:PayableAmount>");
         assert!(validate(&xml).unwrap().is_empty());
     }
+
     #[test]
     fn peppol_invoice_enforces_payee_and_payment_group_cardinality() {
         let fragment = concat!(
