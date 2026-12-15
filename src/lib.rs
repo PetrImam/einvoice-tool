@@ -10662,7 +10662,9 @@ mod tests {
             .expect("LegalMonetaryTotal must close");
         let total = &xml[total_start..total_end];
         let opening = format!("<cbc:{element}");
-        let start = total.find(&opening).expect("target total element must exist");
+        let start = total
+            .find(&opening)
+            .expect("target total element must exist");
         let opening_end = total[start..]
             .find('>')
             .map(|offset| start + offset + 1)
@@ -10672,8 +10674,12 @@ mod tests {
             .find(&closing)
             .map(|offset| opening_end + offset + closing.len())
             .expect("target element must close");
-        format!("{}{}{}", &xml[..total_start], &total[..start], &total[end..])
-            + &xml[total_end..]
+        format!(
+            "{}{}{}",
+            &xml[..total_start],
+            &total[..start],
+            &total[end..]
+        ) + &xml[total_end..]
     }
 
     fn duplicate_legal_monetary_total_element(xml: &str, element: &str) -> String {
@@ -13483,7 +13489,9 @@ mod tests {
             let missing = remove_legal_monetary_total_element(&invoice, element);
             let errors = validate(&missing).unwrap();
             assert!(
-                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "missing Invoice LegalMonetaryTotal/{element} must trigger {rule}: {errors:?}"
             );
 
