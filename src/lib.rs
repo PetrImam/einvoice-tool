@@ -3542,6 +3542,25 @@ fn validate_peppol_vat_identifiers(
                 "PEPPOL-EN16931-{name_rule}: {context} должен содержать ровно один PartyName; найдено {party_names}"
             ));
         }
+        for party_name in representative.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyName"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let names = party_name
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "Name"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if names != 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: {context}/cac:PartyName должен содержать ровно один cbc:Name; найдено {names}"
+                ));
+            }
+        }
 
         let schemes: Vec<Node> = representative
             .children()
@@ -3624,49 +3643,14 @@ fn validate_peppol_vat_identifiers(
             ));
         }
 
-        let addresses: Vec<Node> = representative
-            .children()
-            .filter(|node| {
-                node.is_element()
-                    && node.tag_name().name() == "PostalAddress"
-                    && node.tag_name().namespace() == Some(CAC_NS)
-            })
-            .collect();
-        if addresses.len() != 1 {
-            errors.push(format!(
-                "PEPPOL-EN16931-{address_rule}: {context} должен содержать ровно один PostalAddress; найдено {}",
-                addresses.len()
-            ));
-        } else {
-            let countries: Vec<Node> = addresses[0]
-                .children()
-                .filter(|node| {
-                    node.is_element()
-                        && node.tag_name().name() == "Country"
-                        && node.tag_name().namespace() == Some(CAC_NS)
-                })
-                .collect();
-            if countries.len() != 1 {
-                errors.push(format!(
-                    "PEPPOL-EN16931-{country_rule}: {context}/PostalAddress должен содержать ровно один Country; найдено {}",
-                    countries.len()
-                ));
-            } else {
-                let codes = countries[0]
-                    .children()
-                    .filter(|node| {
-                        node.is_element()
-                            && node.tag_name().name() == "IdentificationCode"
-                            && node.tag_name().namespace() == Some(CBC_NS)
-                    })
-                    .count();
-                if codes != 1 {
-                    errors.push(format!(
-                        "PEPPOL-EN16931-{code_rule}: {context}/Country должен содержать ровно один IdentificationCode; найдено {codes}"
-                    ));
-                }
-            }
-        }
+        validate_party_postal_address_cardinality(
+            *representative,
+            &context,
+            address_rule,
+            country_rule,
+            code_rule,
+            errors,
+        );
     }
 }
 
@@ -11491,6 +11475,42 @@ mod tests {
                         .any(|rule| error.contains(rule))
             }),
             "complete tax representative with valid VAT ID must pass these checks: {errors:?}"
+        );
+
+        let missing_party_name_value = xml.replace("<cbc:Name>Representative</cbc:Name>", "");
+        let errors = validate(&missing_party_name_value).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxRepresentativeParty/cac:PartyName")
+                    && error.contains("ровно один cbc:Name")
+            }),
+            "TaxRepresentativeParty PartyName must contain exactly one Name: {errors:?}"
+        );
+
+        let duplicate_party_name_value = xml.replace(
+            "<cbc:Name>Representative</cbc:Name>",
+            "<cbc:Name>Representative</cbc:Name><cbc:Name>Second</cbc:Name>",
+        );
+        let errors = validate(&duplicate_party_name_value).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxRepresentativeParty/cac:PartyName")
+                    && error.contains("ровно один cbc:Name")
+            }),
+            "TaxRepresentativeParty must reject duplicate PartyName/Name: {errors:?}"
+        );
+
+        let duplicate_address_field = xml.replace(
+            "<cac:PostalAddress><cac:Country>",
+            "<cac:PostalAddress><cbc:StreetName>First</cbc:StreetName><cbc:StreetName>Second</cbc:StreetName><cac:Country>",
+        );
+        let errors = validate(&duplicate_address_field).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxRepresentativeParty #1/cac:PostalAddress")
+                    && error.contains("cbc:StreetName")
+            }),
+            "TaxRepresentativeParty PostalAddress must reject duplicate singleton fields: {errors:?}"
         );
 
         let missing_vat_id = xml.replace("<cbc:CompanyID>FR932874294</cbc:CompanyID>", "");
