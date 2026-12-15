@@ -20099,13 +20099,9 @@ mod peppol_common_rule_tests {
     #[test]
     fn tax_subtotal_rejects_missing_and_duplicate_tax_category_structure() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
-        let missing = base.replace(
-            "<cac:TaxCategory>",
-            "<cac:RemovedTaxCategory>",
-        ).replace(
-            "</cac:TaxCategory>",
-            "</cac:RemovedTaxCategory>",
-        );
+        let missing = base
+            .replace("<cac:TaxCategory>", "<cac:RemovedTaxCategory>")
+            .replace("</cac:TaxCategory>", "</cac:RemovedTaxCategory>");
         let errors = validate(&missing).unwrap();
         assert!(
             errors.iter().any(|error| {
@@ -20145,10 +20141,8 @@ mod peppol_common_rule_tests {
             "duplicate TaxScheme must be rejected: {errors:?}"
         );
 
-        let duplicate_category_id = base.replace(
-            "<cbc:ID>S</cbc:ID>",
-            "<cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID>",
-        );
+        let duplicate_category_id =
+            base.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID>");
         let errors = validate(&duplicate_category_id).unwrap();
         assert!(
             errors.iter().any(|error| {
@@ -20173,13 +20167,12 @@ mod peppol_common_rule_tests {
     #[test]
     fn delivery_allows_multiple_groups_but_rejects_duplicate_singleton_children() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
-        let repeated = base.replace(
-            "</Invoice>",
-            "<cac:Delivery/><cac:Delivery/></Invoice>",
-        );
+        let repeated = base.replace("</Invoice>", "<cac:Delivery/><cac:Delivery/></Invoice>");
         let errors = validate(&repeated).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("Delivery допускает")),
+            !errors
+                .iter()
+                .any(|error| error.contains("Delivery допускает")),
             "UBL permits repeated Delivery groups: {errors:?}"
         );
 
@@ -20218,7 +20211,9 @@ mod peppol_common_rule_tests {
         let errors = validate(&misplaced_subtotal).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal")
+                error.contains(
+                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal",
+                )
             }),
             "TaxSubtotal outside TaxTotal must be rejected: {errors:?}"
         );
@@ -20235,14 +20230,14 @@ mod peppol_common_rule_tests {
             "PartyTaxScheme outside Party context must be rejected: {errors:?}"
         );
 
-        let misplaced_representative = base.replace(
-            "</cac:Party>",
-            "<cac:TaxRepresentativeParty/><cac:Party>",
-        );
+        let misplaced_representative =
+            base.replace("</cac:Party>", "<cac:TaxRepresentativeParty/><cac:Party>");
         let errors = validate(&misplaced_representative).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("TaxRepresentativeParty должен быть непосредственным дочерним элементом корня")
+                error.contains(
+                    "TaxRepresentativeParty должен быть непосредственным дочерним элементом корня",
+                )
             }),
             "TaxRepresentativeParty outside document root must be rejected: {errors:?}"
         );
