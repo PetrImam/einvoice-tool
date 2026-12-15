@@ -5127,6 +5127,155 @@ fn validate_party_identification_cardinality(
     }
 }
 
+fn validate_peppol_payee_payment_cardinality(
+    root: Node,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    let (payee_company_rule, payee_name_rule, branch_rule, account_rule, payer_account_rule, payment_terms_rule) =
+        if is_credit_note {
+            ("R187", "R188", "R189", "R190", "R191", "R192")
+        } else {
+            ("R255", "R256", "R257", "R258", "R259", "R260")
+        };
+
+    // Each supplied PayeeParty must contain exactly one PartyName.
+    // Each supplied PartyLegalEntity must contain exactly one CompanyID.
+    for payee in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PayeeParty"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let party_names = payee
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PartyName"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .count();
+        if party_names != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{payee_name_rule}: PayeeParty MUST contain exactly one cac:PartyName; found {party_names}"
+            ));
+        }
+
+        for legal_entity in payee.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyLegalEntity"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let company_ids = legal_entity
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "CompanyID"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if company_ids != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{payee_company_rule}: PayeeParty/PartyLegalEntity MUST contain exactly one cbc:CompanyID; found {company_ids}"
+                ));
+            }
+        }
+    }
+
+    // Validate every supplied account and mandate group independently, as in
+    // the official Schematron contexts (not merely the first matching node).
+    for payment_means in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PaymentMeans"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for account in payment_means.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PayeeFinancialAccount"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let account_ids = account
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "ID"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if account_ids != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{account_rule}: PayeeFinancialAccount MUST contain exactly one cbc:ID; found {account_ids}"
+                ));
+            }
+
+            for branch in account.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "FinancialInstitutionBranch"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let branch_ids = branch
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if branch_ids != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{branch_rule}: FinancialInstitutionBranch MUST contain exactly one cbc:ID; found {branch_ids}"
+                    ));
+                }
+            }
+        }
+
+        for mandate in payment_means.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PaymentMandate"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            for payer_account in mandate.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PayerFinancialAccount"
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                let payer_ids = payer_account
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "ID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if payer_ids != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{payer_account_rule}: PayerFinancialAccount MUST contain exactly one cbc:ID; found {payer_ids}"
+                    ));
+                }
+            }
+        }
+    }
+
+    for payment_terms in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PaymentTerms"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let notes = payment_terms
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "Note"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if notes != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{payment_terms_rule}: PaymentTerms MUST contain exactly one cbc:Note; found {notes}"
+            ));
+        }
+    }
+}
+
 fn validate_party_postal_address_cardinality(
     party: Node,
     party_label: &str,
@@ -5567,6 +5716,7 @@ fn validate_document(root: Node) -> Vec<String> {
                 &mut errors,
             );
         }
+        validate_peppol_payee_payment_cardinality(root, is_credit_note, &mut errors);
     }
 
     match &profile {
@@ -19641,4 +19791,87 @@ mod peppol_common_rule_tests {
             "AddressLine without one direct CBC Line must be rejected"
         );
     }
+
+    #[test]
+    fn peppol_invoice_enforces_payee_and_payment_group_cardinality() {
+        let fragment = concat!(
+            "<cac:PayeeParty><cac:PartyLegalEntity/></cac:PayeeParty>",
+            "<cac:PaymentMeans>",
+            "<cac:PayeeFinancialAccount><cac:FinancialInstitutionBranch/></cac:PayeeFinancialAccount>",
+            "<cac:PaymentMandate><cac:PayerFinancialAccount/></cac:PaymentMandate>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentTerms/>"
+        );
+        let xml = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("</Invoice>", &format!("{fragment}</Invoice>"));
+        let errors = validate(&xml).unwrap();
+
+        for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "missing expected {rule} cardinality finding: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_credit_note_enforces_payee_and_payment_group_cardinality() {
+        let fragment = concat!(
+            "<cac:PayeeParty><cac:PartyLegalEntity/></cac:PayeeParty>",
+            "<cac:PaymentMeans>",
+            "<cac:PayeeFinancialAccount><cac:FinancialInstitutionBranch/></cac:PayeeFinancialAccount>",
+            "<cac:PaymentMandate><cac:PayerFinancialAccount/></cac:PaymentMandate>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentTerms/>"
+        );
+        let xml = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("</CreditNote>", &format!("{fragment}</CreditNote>"));
+        let errors = validate(&xml).unwrap();
+
+        for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "missing expected {rule} cardinality finding: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_payee_and_payment_group_cardinality_accepts_exactly_one_child() {
+        let fragment = concat!(
+            "<cac:PayeeParty>",
+            "<cac:PartyName><cbc:Name>Payee</cbc:Name></cac:PartyName>",
+            "<cac:PartyLegalEntity><cbc:CompanyID>PAYEE-1</cbc:CompanyID></cac:PartyLegalEntity>",
+            "</cac:PayeeParty>",
+            "<cac:PaymentMeans>",
+            "<cac:PayeeFinancialAccount>",
+            "<cbc:ID>ACCOUNT-1</cbc:ID>",
+            "<cac:FinancialInstitutionBranch><cbc:ID>BRANCH-1</cbc:ID></cac:FinancialInstitutionBranch>",
+            "</cac:PayeeFinancialAccount>",
+            "<cac:PaymentMandate><cac:PayerFinancialAccount><cbc:ID>PAYER-1</cbc:ID></cac:PayerFinancialAccount></cac:PaymentMandate>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentTerms><cbc:Note>Terms</cbc:Note></cac:PaymentTerms>"
+        );
+
+        let invoice = peppol_invoice_with_endpoint_ids(true, true)
+            .replace("</Invoice>", &format!("{fragment}</Invoice>"));
+        let invoice_errors = validate(&invoice).unwrap();
+        for rule in ["R255", "R256", "R257", "R258", "R259", "R260"] {
+            assert!(
+                !invoice_errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "valid Invoice group must satisfy {rule}: {invoice_errors:?}"
+            );
+        }
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE)
+            .replace("</CreditNote>", &format!("{fragment}</CreditNote>"));
+        let credit_note_errors = validate(&credit_note).unwrap();
+        for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
+            assert!(
+                !credit_note_errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "valid CreditNote group must satisfy {rule}: {credit_note_errors:?}"
+            );
+        }
+    }
+
 }
