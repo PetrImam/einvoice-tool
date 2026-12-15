@@ -10796,13 +10796,12 @@ mod tests {
         let (before_buyer, buyer_xml) = credit_note
             .split_once("<cac:AccountingCustomerParty>")
             .expect("CreditNote buyer wrapper must exist");
+        let buyer_tax_scheme = "<cac:PartyTaxScheme><cbc:CompanyID>FR123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
         let buyer_with_two = format!(
             "{before_buyer}<cac:AccountingCustomerParty>{}",
             buyer_xml.replacen(
                 "<cac:PartyLegalEntity>",
-                &format!(
-                    "<cac:PartyTaxScheme><cbc:CompanyID>FR123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme><cac:PartyLegalEntity>"
-                ),
+                &format!("{buyer_tax_scheme}{buyer_tax_scheme}<cac:PartyLegalEntity>"),
                 1,
             )
         );
