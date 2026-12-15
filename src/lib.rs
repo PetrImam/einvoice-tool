@@ -19887,6 +19887,4 @@ mod peppol_common_rule_tests {
             "AddressLine without one direct CBC Line must be rejected"
         );
     }
-
-
 }
