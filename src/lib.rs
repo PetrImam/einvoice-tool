@@ -19280,8 +19280,8 @@ mod peppol_common_rule_tests {
     #[test]
     fn peppol_postal_address_presence_is_checked_for_both_parties_and_documents() {
         for (xml, document_kind) in [
-            (peppol_invoice_with_endpoint_ids(true, true), "Invoice"),
-            (as_peppol_credit_note(VALID_CREDIT_NOTE), "CreditNote"),
+            (peppol_invoice(), "Invoice"),
+            (peppol_credit_note(), "CreditNote"),
         ] {
             for (account_name, party_label, rule) in [
                 (
