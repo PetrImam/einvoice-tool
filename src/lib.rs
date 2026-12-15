@@ -14165,7 +14165,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_invoice_uri).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R230")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R230")),
             "Invoice ExternalReference must contain exactly one URI: {errors:?}"
         );
 
@@ -14175,7 +14177,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&duplicate_invoice_uri).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R230")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R230")),
             "Invoice ExternalReference must reject duplicate URI: {errors:?}"
         );
 
@@ -14186,7 +14190,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_credit_uri).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R161")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R161")),
             "CreditNote ExternalReference must contain exactly one URI: {errors:?}"
         );
     }
@@ -14200,7 +14206,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_invoice_code).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R240")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R240")),
             "Invoice DocumentReference must contain one DocumentTypeCode: {errors:?}"
         );
 
@@ -14210,7 +14218,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&duplicate_invoice_code).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R240")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R240")),
             "Invoice DocumentReference must reject duplicate DocumentTypeCode: {errors:?}"
         );
 
@@ -14221,7 +14231,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_credit_code).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R167")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R167")),
             "CreditNote DocumentReference must contain one DocumentTypeCode: {errors:?}"
         );
     }
