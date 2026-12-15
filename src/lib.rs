@@ -14518,8 +14518,10 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_category).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R231")),
-            "Invoice AllowanceCharge must contain one TaxCategory: {errors:?}"
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R231")),
+                        "Invoice AllowanceCharge must contain one TaxCategory: {errors:?}"
         );
 
         let duplicate_category = invoice.replace(
@@ -14528,8 +14530,10 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&duplicate_category).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R231")),
-            "Invoice AllowanceCharge must reject duplicate TaxCategory: {errors:?}"
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R231")),
+                        "Invoice AllowanceCharge must reject duplicate TaxCategory: {errors:?}"
         );
 
         let missing_category_id = invoice.replace(
@@ -14538,8 +14542,10 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_category_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R234")),
-            "Invoice AllowanceCharge TaxCategory must contain one ID: {errors:?}"
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R234")),
+                        "Invoice AllowanceCharge TaxCategory must contain one ID: {errors:?}"
         );
 
         let duplicate_category_id = invoice.replace(
@@ -14548,8 +14554,10 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&duplicate_category_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R234")),
-            "Invoice AllowanceCharge TaxCategory must reject duplicate IDs: {errors:?}"
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R234")),
+                        "Invoice AllowanceCharge TaxCategory must reject duplicate IDs: {errors:?}"
         );
 
         let missing_scheme_id = invoice.replace(
@@ -14558,8 +14566,10 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_scheme_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R233")),
-            "Invoice AllowanceCharge TaxScheme must contain one ID: {errors:?}"
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R233")),
+                        "Invoice AllowanceCharge TaxScheme must contain one ID: {errors:?}"
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
@@ -14569,8 +14579,10 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_credit_category).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R162")),
-            "CreditNote AllowanceCharge must contain one TaxCategory: {errors:?}"
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R162")),
+                        "CreditNote AllowanceCharge must contain one TaxCategory: {errors:?}"
         );
     }
 
