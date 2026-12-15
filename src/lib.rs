@@ -10650,13 +10650,8 @@ mod tests {
 
     #[test]
     fn peppol_party_tax_scheme_rejects_empty_scheme_ids_for_seller_and_buyer() {
-        let invoice = peppol_invoice_with_countries(
-            "380",
-            "DE123456789",
-            "DE987654321",
-            "DE",
-            "DE",
-        );
+        let invoice =
+            peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE");
 
         // An existing but empty Buyer TaxScheme/ID must not bypass the
         // requirement that the Buyer PartyTaxScheme identifies VAT.
