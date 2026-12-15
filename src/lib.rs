@@ -11104,7 +11104,9 @@ mod tests {
     fn peppol_party_legal_entity_cardinality_rejects_missing_group_for_all_party_contexts() {
         let remove_legal_entity = |xml: &str, account_name: &str| {
             let account_open = format!("<cac:{account_name}>");
-            let account_start = xml.find(&account_open).expect("accounting party must exist");
+            let account_start = xml
+                .find(&account_open)
+                .expect("accounting party must exist");
             let account_close = format!("</cac:{account_name}>");
             let account_end = account_start
                 + xml[account_start..]
@@ -11160,30 +11162,27 @@ mod tests {
     #[test]
     fn peppol_party_tax_scheme_required_children_are_checked_for_all_party_contexts() {
         // Invoice Buyer: CompanyID is required when PartyTaxScheme is supplied (R214).
-        let invoice_buyer_missing_company_id = peppol_invoice_with_countries(
-            "380", "DE123456789", "DE987654321", "DE", "DE",
-        )
-        .replace(
-            "<cbc:CompanyID>DE987654321</cbc:CompanyID>",
-            "",
-        );
+        let invoice_buyer_missing_company_id =
+            peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE")
+                .replace("<cbc:CompanyID>DE987654321</cbc:CompanyID>", "");
         let errors = validate(&invoice_buyer_missing_company_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R214")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R214")),
             "Invoice Buyer PartyTaxScheme without CompanyID must trigger R214: {errors:?}"
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
         let seller_group = "<cac:PartyTaxScheme>\n                <cbc:CompanyID>DE 123456789</cbc:CompanyID>\n                <cac:TaxScheme>\n                    <cbc:ID>VAT</cbc:ID>\n                </cac:TaxScheme>\n            </cac:PartyTaxScheme>";
-        let seller_without_tax_scheme_id = seller_group.replace(
-            "<cbc:ID>VAT</cbc:ID>",
-            "",
-        );
+        let seller_without_tax_scheme_id = seller_group.replace("<cbc:ID>VAT</cbc:ID>", "");
         let credit_note_seller_missing_tax_scheme_id =
             credit_note.replace(seller_group, &seller_without_tax_scheme_id);
         let errors = validate(&credit_note_seller_missing_tax_scheme_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R154")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R154")),
             "CreditNote Seller PartyTaxScheme without TaxScheme/ID must trigger R154: {errors:?}"
         );
 
@@ -11199,31 +11198,26 @@ mod tests {
             "CreditNote Buyer PartyTaxScheme fixture must be inserted"
         );
 
-        let buyer_without_company_id = buyer_group.replace(
-            "<cbc:CompanyID>DE987654321</cbc:CompanyID>",
-            "",
-        );
-        let missing_buyer_company = credit_note_with_buyer_group.replace(
-            buyer_group,
-            &buyer_without_company_id,
-        );
+        let buyer_without_company_id =
+            buyer_group.replace("<cbc:CompanyID>DE987654321</cbc:CompanyID>", "");
+        let missing_buyer_company =
+            credit_note_with_buyer_group.replace(buyer_group, &buyer_without_company_id);
         let errors = validate(&missing_buyer_company).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R145")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R145")),
             "CreditNote Buyer PartyTaxScheme without CompanyID must trigger R145: {errors:?}"
         );
 
-        let buyer_without_tax_scheme_id = buyer_group.replace(
-            "<cbc:ID>VAT</cbc:ID>",
-            "",
-        );
-        let missing_buyer_tax_scheme_id = credit_note_with_buyer_group.replace(
-            buyer_group,
-            &buyer_without_tax_scheme_id,
-        );
+        let buyer_without_tax_scheme_id = buyer_group.replace("<cbc:ID>VAT</cbc:ID>", "");
+        let missing_buyer_tax_scheme_id =
+            credit_note_with_buyer_group.replace(buyer_group, &buyer_without_tax_scheme_id);
         let errors = validate(&missing_buyer_tax_scheme_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R144")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R144")),
             "CreditNote Buyer PartyTaxScheme without TaxScheme/ID must trigger R144: {errors:?}"
         );
     }
