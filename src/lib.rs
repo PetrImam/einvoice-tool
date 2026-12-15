@@ -5221,14 +5221,14 @@ fn validate_party_postal_address_cardinality(
         }
 
         for country in countries {
-            let identification_codes = country
+            let identification_codes: Vec<Node> = country
                 .children()
                 .filter(|node| {
                     node.is_element()
                         && node.tag_name().name() == "IdentificationCode"
                         && node.tag_name().namespace() == Some(CBC_NS)
                 })
-                .count();
+                .collect();
             if identification_codes.len() != 1 {
                 errors.push(format!(
                     "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain exactly one cbc:IdentificationCode; found {}",
@@ -19284,8 +19284,24 @@ mod peppol_common_rule_tests {
             (as_peppol_credit_note(VALID_CREDIT_NOTE), "CreditNote"),
         ] {
             for (account_name, party_label, rule) in [
-                ("AccountingSupplierParty", "Seller", if document_kind == "Invoice" { "R225" } else { "R156" }),
-                ("AccountingCustomerParty", "Buyer", if document_kind == "Invoice" { "R215" } else { "R146" }),
+                (
+                    "AccountingSupplierParty",
+                    "Seller",
+                    if document_kind == "Invoice" {
+                        "R225"
+                    } else {
+                        "R156"
+                    },
+                ),
+                (
+                    "AccountingCustomerParty",
+                    "Buyer",
+                    if document_kind == "Invoice" {
+                        "R215"
+                    } else {
+                        "R146"
+                    },
+                ),
             ] {
                 let account_start = xml
                     .find(&format!("<cac:{account_name}>"))
@@ -19391,8 +19407,10 @@ mod peppol_common_rule_tests {
             "missing IdentificationCode must be rejected"
         );
 
-        let empty_country_code =
-            valid.replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>  </cbc:IdentificationCode>");
+        let empty_country_code = valid.replace(
+            "<cbc:IdentificationCode>DE</cbc:IdentificationCode>",
+            "<cbc:IdentificationCode>  </cbc:IdentificationCode>",
+        );
         assert!(
             validate_party(&empty_country_code)
                 .iter()
