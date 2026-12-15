@@ -5904,19 +5904,24 @@ fn validate_peppol_delivery_address_cardinality(
     }
 }
 
-fn validate_peppol_line_cardinality(
-    root: Node,
-    is_credit_note: bool,
-    errors: &mut Vec<String>,
-) {
+fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &mut Vec<String>) {
     let line_element = if is_credit_note {
         "CreditNoteLine"
     } else {
         "InvoiceLine"
     };
-    let (item_rule, property_value_rule, classified_category_rule, tax_scheme_id_rule,
-        category_id_rule, classification_code_rule, origin_country_code_rule,
-        item_name_rule, price_rule, quantity_rule) = if is_credit_note {
+    let (
+        item_rule,
+        property_value_rule,
+        classified_category_rule,
+        tax_scheme_id_rule,
+        category_id_rule,
+        classification_code_rule,
+        origin_country_code_rule,
+        item_name_rule,
+        price_rule,
+        quantity_rule,
+    ) = if is_credit_note {
         (
             Some("R168"),
             "R169",
@@ -5931,16 +5936,7 @@ fn validate_peppol_line_cardinality(
         )
     } else {
         (
-            None,
-            "R241",
-            "R242",
-            "R244",
-            "R245",
-            "R246",
-            "R247",
-            "R248",
-            "R249",
-            "R250",
+            None, "R241", "R242", "R244", "R245", "R246", "R247", "R248", "R249", "R250",
         )
     };
 
@@ -10338,7 +10334,8 @@ mod tests {
             "<cbc:InvoiceTypeCode>261</cbc:InvoiceTypeCode>",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|error| error.contains("P0100")));
+        assert!(errors.iter().any(|error| error.contains("P0100"))
+            );
     }
 
     #[test]
@@ -10347,15 +10344,14 @@ mod tests {
         assert!(validate(&xml).unwrap().is_empty());
     }
 
-    fn edit_first_line(
-        xml: &str,
-        line_element: &str,
-        edit: impl FnOnce(&str) -> String,
-    ) -> String {
+    fn edit_first_line(xml: &str, line_element: &str, edit: impl FnOnce(&str) -> String) -> String {
         let opening = format!("<cac:{line_element}>");
         let start = xml.find(&opening).expect("line opening tag must exist");
         let closing = format!("</cac:{line_element}>");
-        let end_start = xml[start..].find(&closing).expect("line closing tag must exist") + start;
+        let end_start = xml[start..]
+            .find(&closing)
+            .expect("line closing tag must exist")
+            + start;
         let end = end_start + closing.len();
         format!("{}{}{}", &xml[..start], edit(&xml[start..end]), &xml[end..])
     }
@@ -10363,7 +10359,11 @@ mod tests {
     fn remove_first_element(xml: &str, element: &str) -> String {
         let opening = format!("<{element}");
         let start = xml.find(&opening).expect("element opening tag must exist");
-        let opening_end = xml[start..].find('>').expect("element start tag must close") + start + 1;
+        let opening_end = xml[start..]
+            .find('>')
+            .expect("element start tag must close")
+            + start
+            + 1;
         let closing = format!("</{element}>");
         let closing_start = xml[opening_end..]
             .find(&closing)
@@ -10376,7 +10376,11 @@ mod tests {
     fn duplicate_first_element(xml: &str, element: &str) -> String {
         let opening = format!("<{element}");
         let start = xml.find(&opening).expect("element opening tag must exist");
-        let opening_end = xml[start..].find('>').expect("element start tag must close") + start + 1;
+        let opening_end = xml[start..]
+            .find('>')
+            .expect("element start tag must close")
+            + start
+            + 1;
         let closing = format!("</{element}>");
         let closing_start = xml[opening_end..]
             .find(&closing)
@@ -14532,10 +14536,7 @@ mod peppol_reference_period_tests {
         assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R241")));
 
         let missing_classification_code = edit_first_line(&invoice, "InvoiceLine", |line| {
-            line.replace(
-                "</cac:Item>",
-                "<cac:CommodityClassification/></cac:Item>",
-            )
+            line.replace("</cac:Item>", "<cac:CommodityClassification/></cac:Item>")
         });
         let errors = validate(&missing_classification_code).unwrap();
         assert!(errors.iter().any(|error| error.contains("PEPPOL-EN16931-R246")));
