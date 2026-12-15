@@ -14517,7 +14517,9 @@ mod tests {
             VALID.replacen("</cac:InvoiceLine>", "<cac:Delivery/></cac:InvoiceLine>", 1);
         let errors = validate(&line_level_delivery).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("cac:Delivery должен быть дочерним элементом")),
+            !errors
+                .iter()
+                .any(|error| error.contains("cac:Delivery должен быть дочерним элементом")),
             "UBL InvoiceLine may contain Delivery groups: {errors:?}"
         );
 
