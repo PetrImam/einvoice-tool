@@ -8310,6 +8310,154 @@ pub fn validate_js(text: &str) -> String {
             lines.join("\n")
         }
     }
+    #[test]
+    fn tax_subtotal_rejects_missing_and_duplicate_tax_category_structure() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let missing = base
+            .replace("<cac:TaxCategory>", "<cac:RemovedTaxCategory>")
+            .replace("</cac:TaxCategory>", "</cac:RemovedTaxCategory>");
+        let errors = validate(&missing).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxSubtotal должен содержать ровно один cac:TaxCategory")
+                    && error.contains("найдено 0")
+            }),
+            "missing TaxCategory must be rejected: {errors:?}"
+        );
+
+        let duplicate = base.replace(
+            "</cac:TaxCategory>",
+            "</cac:TaxCategory><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+        );
+        let errors = validate(&duplicate).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxSubtotal должен содержать ровно один cac:TaxCategory")
+                    && error.contains("найдено 2")
+            }),
+            "duplicate TaxCategory must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn tax_category_rejects_duplicate_scheme_and_singleton_identifiers() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let duplicate_scheme = base.replace(
+            "</cac:TaxScheme></cac:TaxCategory>",
+            "</cac:TaxScheme><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
+        );
+        let errors = validate(&duplicate_scheme).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxCategory должен содержать ровно один cac:TaxScheme")
+                    && error.contains("найдено 2")
+            }),
+            "duplicate TaxScheme must be rejected: {errors:?}"
+        );
+
+        let duplicate_category_id =
+            base.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID>");
+        let errors = validate(&duplicate_category_id).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxCategory допускает не более одного cbc:ID")
+            }),
+            "duplicate TaxCategory/ID must be rejected: {errors:?}"
+        );
+
+        let duplicate_scheme_id = base.replace(
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+        );
+        let errors = validate(&duplicate_scheme_id).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("TaxScheme допускает не более одного cbc:ID")
+            }),
+            "duplicate TaxScheme/ID must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn delivery_allows_multiple_groups_but_rejects_duplicate_singleton_children() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let repeated = base.replace("</Invoice>", "<cac:Delivery/><cac:Delivery/></Invoice>");
+        let errors = validate(&repeated).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("Delivery допускает")),
+            "UBL permits repeated Delivery groups: {errors:?}"
+        );
+
+        let duplicate_location = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation/><cac:DeliveryLocation/></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_location).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("Delivery допускает не более одного cac:DeliveryLocation")
+            }),
+            "duplicate DeliveryLocation must be rejected: {errors:?}"
+        );
+
+        let duplicate_address = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address/><cac:Address/></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&duplicate_address).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("DeliveryLocation допускает не более одного cac:Address")
+            }),
+            "duplicate DeliveryLocation/Address must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn tax_groups_reject_invalid_parent_contexts() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let misplaced_subtotal = base.replace(
+            "</Invoice>",
+            "<cac:TaxSubtotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:TaxSubtotal></Invoice>",
+        );
+        let errors = validate(&misplaced_subtotal).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains(
+                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal",
+                )
+            }),
+            "TaxSubtotal outside TaxTotal must be rejected: {errors:?}"
+        );
+
+        let misplaced_party_tax_scheme = base.replace(
+            "</Invoice>",
+            "<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></Invoice>",
+        );
+        let errors = validate(&misplaced_party_tax_scheme).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
+            }),
+            "PartyTaxScheme outside Party context must be rejected: {errors:?}"
+        );
+
+        let misplaced_representative =
+            base.replace("</cac:Party>", "<cac:TaxRepresentativeParty/><cac:Party>");
+        let errors = validate(&misplaced_representative).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains(
+                    "TaxRepresentativeParty должен быть непосредственным дочерним элементом корня",
+                )
+            }),
+            "TaxRepresentativeParty outside document root must be rejected: {errors:?}"
+        );
+    }
+
+
 }
 
 #[cfg(all(test, test_fixtures_available))]
@@ -20096,152 +20244,5 @@ mod peppol_common_rule_tests {
             "AddressLine without one direct CBC Line must be rejected"
         );
     }
-    #[test]
-    fn tax_subtotal_rejects_missing_and_duplicate_tax_category_structure() {
-        let base = peppol_invoice_with_endpoint_ids(true, true);
-        let missing = base
-            .replace("<cac:TaxCategory>", "<cac:RemovedTaxCategory>")
-            .replace("</cac:TaxCategory>", "</cac:RemovedTaxCategory>");
-        let errors = validate(&missing).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("TaxSubtotal должен содержать ровно один cac:TaxCategory")
-                    && error.contains("найдено 0")
-            }),
-            "missing TaxCategory must be rejected: {errors:?}"
-        );
-
-        let duplicate = base.replace(
-            "</cac:TaxCategory>",
-            "</cac:TaxCategory><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
-        );
-        let errors = validate(&duplicate).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("TaxSubtotal должен содержать ровно один cac:TaxCategory")
-                    && error.contains("найдено 2")
-            }),
-            "duplicate TaxCategory must be rejected: {errors:?}"
-        );
-    }
-
-    #[test]
-    fn tax_category_rejects_duplicate_scheme_and_singleton_identifiers() {
-        let base = peppol_invoice_with_endpoint_ids(true, true);
-        let duplicate_scheme = base.replace(
-            "</cac:TaxScheme></cac:TaxCategory>",
-            "</cac:TaxScheme><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>",
-        );
-        let errors = validate(&duplicate_scheme).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("TaxCategory должен содержать ровно один cac:TaxScheme")
-                    && error.contains("найдено 2")
-            }),
-            "duplicate TaxScheme must be rejected: {errors:?}"
-        );
-
-        let duplicate_category_id =
-            base.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID>");
-        let errors = validate(&duplicate_category_id).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("TaxCategory допускает не более одного cbc:ID")
-            }),
-            "duplicate TaxCategory/ID must be rejected: {errors:?}"
-        );
-
-        let duplicate_scheme_id = base.replace(
-            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-        );
-        let errors = validate(&duplicate_scheme_id).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("TaxScheme допускает не более одного cbc:ID")
-            }),
-            "duplicate TaxScheme/ID must be rejected: {errors:?}"
-        );
-    }
-
-    #[test]
-    fn delivery_allows_multiple_groups_but_rejects_duplicate_singleton_children() {
-        let base = peppol_invoice_with_endpoint_ids(true, true);
-        let repeated = base.replace("</Invoice>", "<cac:Delivery/><cac:Delivery/></Invoice>");
-        let errors = validate(&repeated).unwrap();
-        assert!(
-            !errors
-                .iter()
-                .any(|error| error.contains("Delivery допускает")),
-            "UBL permits repeated Delivery groups: {errors:?}"
-        );
-
-        let duplicate_location = base.replace(
-            "</Invoice>",
-            "<cac:Delivery><cac:DeliveryLocation/><cac:DeliveryLocation/></cac:Delivery></Invoice>",
-        );
-        let errors = validate(&duplicate_location).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("Delivery допускает не более одного cac:DeliveryLocation")
-            }),
-            "duplicate DeliveryLocation must be rejected: {errors:?}"
-        );
-
-        let duplicate_address = base.replace(
-            "</Invoice>",
-            "<cac:Delivery><cac:DeliveryLocation><cac:Address/><cac:Address/></cac:DeliveryLocation></cac:Delivery></Invoice>",
-        );
-        let errors = validate(&duplicate_address).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("DeliveryLocation допускает не более одного cac:Address")
-            }),
-            "duplicate DeliveryLocation/Address must be rejected: {errors:?}"
-        );
-    }
-
-    #[test]
-    fn tax_groups_reject_invalid_parent_contexts() {
-        let base = peppol_invoice_with_endpoint_ids(true, true);
-        let misplaced_subtotal = base.replace(
-            "</Invoice>",
-            "<cac:TaxSubtotal><cbc:TaxAmount currencyID=\"EUR\">0.00</cbc:TaxAmount></cac:TaxSubtotal></Invoice>",
-        );
-        let errors = validate(&misplaced_subtotal).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains(
-                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal",
-                )
-            }),
-            "TaxSubtotal outside TaxTotal must be rejected: {errors:?}"
-        );
-
-        let misplaced_party_tax_scheme = base.replace(
-            "</Invoice>",
-            "<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></Invoice>",
-        );
-        let errors = validate(&misplaced_party_tax_scheme).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
-            }),
-            "PartyTaxScheme outside Party context must be rejected: {errors:?}"
-        );
-
-        let misplaced_representative =
-            base.replace("</cac:Party>", "<cac:TaxRepresentativeParty/><cac:Party>");
-        let errors = validate(&misplaced_representative).unwrap();
-        assert!(
-            errors.iter().any(|error| {
-                error.contains(
-                    "TaxRepresentativeParty должен быть непосредственным дочерним элементом корня",
-                )
-            }),
-            "TaxRepresentativeParty outside document root must be rejected: {errors:?}"
-        );
-    }
-
 
 }
