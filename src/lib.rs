@@ -19838,7 +19838,9 @@ mod peppol_common_rule_tests {
 
         for rule in ["R187", "R188", "R189", "R190", "R191", "R192"] {
             assert!(
-                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "missing expected {rule} cardinality finding: {errors:?}"
             );
         }
