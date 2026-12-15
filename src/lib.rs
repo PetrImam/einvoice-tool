@@ -5812,6 +5812,19 @@ fn validate_document(root: Node) -> Vec<String> {
         &profile,
         ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
     ) {
+        // Peppol BIS Billing narrows UBL 2.1 Invoice/CreditNote Delivery
+        // cardinality from 0..n to 0..1.
+        let delivery_count = root_cac_count("Delivery");
+        if delivery_count > 1 {
+            errors.push(format!(
+                "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery допускается не более одной группы; найдено {delivery_count}"
+            ));
+        }
+    }
+    if matches!(
+        &profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    ) {
         // PEPPOL-EN16931 R221/R222 and R211/R212 (Invoice), or
         // R152/R153 and R142/R143 (CreditNote), require exactly one
         // PartyLegalEntity and exactly one RegistrationName in that group.
@@ -13359,18 +13372,43 @@ mod tests {
     }
 
     #[test]
-    fn delivery_allows_multiple_groups_but_rejects_duplicate_singleton_children() {
-        let base = peppol_invoice_with_endpoint_ids(true, true);
-        let repeated = base.replace("</Invoice>", "<cac:Delivery/><cac:Delivery/></Invoice>");
-        let errors = validate(&repeated).unwrap();
+    fn delivery_cardinality_differs_between_ubl_and_peppol_profiles() {
+        let peppol_invoice = peppol_invoice_with_endpoint_ids(true, true);
+        let repeated_peppol_invoice =
+            peppol_invoice.replace("</Invoice>", "<cac:Delivery/><cac:Delivery/></Invoice>");
+        let errors = validate(&repeated_peppol_invoice).unwrap();
         assert!(
-            !errors
-                .iter()
-                .any(|error| error.contains("Delivery допускает")),
-            "UBL permits repeated Delivery groups: {errors:?}"
+            errors.iter().any(|error| {
+                error.contains("PEPPOL-STRUCTURE-CARDINALITY")
+                    && error.contains("cac:Delivery")
+                    && error.contains("найдено 2")
+            }),
+            "Peppol Invoice must reject repeated Delivery groups: {errors:?}"
         );
 
-        let duplicate_location = base.replace(
+        let repeated_ubl_invoice =
+            VALID.replace("</Invoice>", "<cac:Delivery/><cac:Delivery/></Invoice>");
+        let errors = validate(&repeated_ubl_invoice).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-STRUCTURE-CARDINALITY")),
+            "base UBL/XRechnung syntax permits repeated Delivery groups: {errors:?}"
+        );
+
+        let peppol_credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
+            "</ubl:CreditNote>",
+            "<cac:Delivery/><cac:Delivery/></ubl:CreditNote>",
+        );
+        let errors = validate(&peppol_credit_note).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("PEPPOL-STRUCTURE-CARDINALITY")
+                    && error.contains("cac:Delivery")
+                    && error.contains("найдено 2")
+            }),
+            "Peppol CreditNote must reject repeated Delivery groups: {errors:?}"
+        );
+
+        let duplicate_location = peppol_invoice.replace(
             "</Invoice>",
             "<cac:Delivery><cac:DeliveryLocation/><cac:DeliveryLocation/></cac:Delivery></Invoice>",
         );
