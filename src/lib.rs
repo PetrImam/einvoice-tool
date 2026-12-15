@@ -1951,8 +1951,36 @@ fn validate_peppol_endpoint_addresses(
         return;
     }
 
-    // R010/R020 test for the presence of the EndpointID element in both
-    // UBL Invoice and UBL CreditNote. R008 separately rejects empty elements.
+    // R010/R020 require the EndpointID to be present. The 2026-Q4
+    // cardinality assertions additionally require exactly one direct child.
+    let is_credit_note = root.tag_name().name() == "CreditNote";
+    let (buyer_cardinality_rule, seller_cardinality_rule) = if is_credit_note {
+        ("R150", "R160")
+    } else {
+        ("R219", "R229")
+    };
+    for (account_name, party_label, rule) in [
+        ("AccountingCustomerParty", "Buyer", buyer_cardinality_rule),
+        ("AccountingSupplierParty", "Seller", seller_cardinality_rule),
+    ] {
+        let endpoint_count = find_path(root, &[account_name, "Party"])
+            .map(|party| {
+                party
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == "EndpointID"
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count()
+            })
+            .unwrap_or(0);
+        if endpoint_count != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{rule}: {party_label} MUST contain exactly one cbc:EndpointID; found {endpoint_count}"
+            ));
+        }
+    }
     if find_path(root, &["AccountingCustomerParty", "Party", "EndpointID"]).is_none() {
         errors.push(
             "PEPPOL-EN16931-R010: отсутствует электронный адрес покупателя (EndpointID)"
@@ -11565,6 +11593,67 @@ mod tests {
             errors
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R146"))
+        );
+    }
+
+    #[test]
+    fn peppol_endpoint_id_cardinality_is_exactly_one_for_invoice_and_credit_note() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+        let duplicate_seller = invoice.replacen(
+            "</cac:Party>",
+            "<cbc:EndpointID schemeID=\"EM\">seller-duplicate@example.test</cbc:EndpointID></cac:Party>",
+            1,
+        );
+        let errors = validate(&duplicate_seller).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R229")),
+            "Invoice Seller must not repeat EndpointID: {errors:?}"
+        );
+
+        let (before_buyer, buyer_xml) = invoice
+            .split_once("<cac:AccountingCustomerParty>")
+            .expect("Invoice Buyer wrapper must exist");
+        let duplicate_buyer = format!(
+            "{before_buyer}<cac:AccountingCustomerParty>{}",
+            buyer_xml.replacen(
+                "</cac:Party>",
+                "<cbc:EndpointID schemeID=\"EM\">buyer-duplicate@example.test</cbc:EndpointID></cac:Party>",
+                1,
+            )
+        );
+        let errors = validate(&duplicate_buyer).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R219")),
+            "Invoice Buyer must not repeat EndpointID: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let duplicate_credit_seller = credit_note.replacen(
+            "</cac:Party>",
+            "<cbc:EndpointID schemeID=\"EM\">seller-duplicate@example.test</cbc:EndpointID></cac:Party>",
+            1,
+        );
+        let errors = validate(&duplicate_credit_seller).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R160")),
+            "CreditNote Seller must not repeat EndpointID: {errors:?}"
+        );
+
+        let (before_buyer, buyer_xml) = credit_note
+            .split_once("<cac:AccountingCustomerParty>")
+            .expect("CreditNote Buyer wrapper must exist");
+        let duplicate_credit_buyer = format!(
+            "{before_buyer}<cac:AccountingCustomerParty>{}",
+            buyer_xml.replacen(
+                "</cac:Party>",
+                "<cbc:EndpointID schemeID=\"EM\">buyer-duplicate@example.test</cbc:EndpointID></cac:Party>",
+                1,
+            )
+        );
+        let errors = validate(&duplicate_credit_buyer).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R150")),
+            "CreditNote Buyer must not repeat EndpointID: {errors:?}"
         );
     }
 
