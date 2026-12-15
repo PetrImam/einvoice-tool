@@ -11189,13 +11189,40 @@ mod tests {
         // CreditNote Buyer has no PartyTaxScheme in the base fixture; add one
         // and independently test its required CompanyID and TaxScheme/ID.
         let buyer_group = "<cac:PartyTaxScheme><cbc:CompanyID>DE987654321</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
-        let credit_note_with_buyer_group = credit_note.replace(
-            "<cac:PartyLegalEntity>",
-            &format!("{buyer_group}<cac:PartyLegalEntity>"),
-        );
+        let buyer_account_start = credit_note
+            .find("<cac:AccountingCustomerParty>")
+            .expect("CreditNote must contain AccountingCustomerParty");
+        let buyer_account_end = credit_note[buyer_account_start..]
+            .find("</cac:AccountingCustomerParty>")
+            .map(|offset| buyer_account_start + offset)
+            .expect("AccountingCustomerParty must be closed");
+        let buyer_party_start = credit_note[buyer_account_start..buyer_account_end]
+            .find("<cac:Party>")
+            .map(|offset| buyer_account_start + offset)
+            .expect("AccountingCustomerParty must contain Party");
+        let buyer_party_end = credit_note[buyer_party_start..buyer_account_end]
+            .find("</cac:Party>")
+            .map(|offset| buyer_party_start + offset)
+            .expect("Buyer Party must be closed");
+        let buyer_legal_entity_start = credit_note[buyer_party_start..buyer_party_end]
+            .find("<cac:PartyLegalEntity>")
+            .map(|offset| buyer_party_start + offset)
+            .expect("CreditNote Buyer must contain PartyLegalEntity");
+
+        let mut credit_note_with_buyer_group = credit_note.clone();
+        credit_note_with_buyer_group.insert_str(buyer_legal_entity_start, buyer_group);
         assert!(
-            credit_note_with_buyer_group.contains(buyer_group),
+            credit_note_with_buyer_group[buyer_party_start..buyer_party_end + buyer_group.len()]
+                .contains(buyer_group),
             "CreditNote Buyer PartyTaxScheme fixture must be inserted"
+        );
+        assert_eq!(
+            credit_note_with_buyer_group
+                [buyer_account_start..buyer_account_end + buyer_group.len()]
+                .matches("<cac:PartyTaxScheme>")
+                .count(),
+            1,
+            "only CreditNote Buyer must receive the additional PartyTaxScheme"
         );
 
         let buyer_without_company_id =
