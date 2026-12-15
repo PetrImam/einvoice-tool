@@ -13570,7 +13570,9 @@ mod tests {
         );
         let errors = validate(&duplicate_country).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R237")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R237")),
             "duplicate Delivery Address Country must be rejected: {errors:?}"
         );
 
@@ -13607,8 +13609,7 @@ mod tests {
         let errors = validate(&duplicate_location_id).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("DeliveryLocation")
-                    && error.contains("не более одного cbc:ID")
+                error.contains("DeliveryLocation") && error.contains("не более одного cbc:ID")
             }),
             "DeliveryLocation must not repeat ID: {errors:?}"
         );
