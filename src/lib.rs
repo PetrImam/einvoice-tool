@@ -3773,96 +3773,6 @@ fn validate_peppol_vat_country_prefix(
     }
 }
 
-fn validate_peppol_party_postal_addresses(
-    root: Node,
-    profile: &ProfileDetection,
-    is_credit_note: bool,
-    errors: &mut Vec<String>,
-) {
-    if !matches!(
-        profile,
-        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
-    ) {
-        return;
-    }
-
-    let parties = [
-        (
-            "AccountingSupplierParty",
-            "поставщика",
-            if is_credit_note { "R156" } else { "R225" },
-            if is_credit_note { "R158" } else { "R227" },
-            if is_credit_note { "R159" } else { "R228" },
-        ),
-        (
-            "AccountingCustomerParty",
-            "покупателя",
-            if is_credit_note { "R146" } else { "R215" },
-            if is_credit_note { "R148" } else { "R217" },
-            if is_credit_note { "R149" } else { "R218" },
-        ),
-    ];
-
-    for (account_path, label, address_rule, country_rule, code_rule) in parties {
-        let Some(account) = child(root, account_path) else {
-            continue;
-        };
-        let Some(party) = child(account, "Party") else {
-            continue;
-        };
-        let addresses: Vec<Node> = party
-            .children()
-            .filter(|node| {
-                node.is_element()
-                    && node.tag_name().name() == "PostalAddress"
-                    && node.tag_name().namespace() == Some(CAC_NS)
-            })
-            .collect();
-
-        if addresses.len() != 1 {
-            errors.push(format!(
-                "PEPPOL-EN16931-{address_rule}: у {label} должен быть ровно один PostalAddress; найдено {}",
-                addresses.len()
-            ));
-            continue;
-        }
-
-        let countries: Vec<Node> = addresses[0]
-            .children()
-            .filter(|node| {
-                node.is_element()
-                    && node.tag_name().name() == "Country"
-                    && node.tag_name().namespace() == Some(CAC_NS)
-            })
-            .collect();
-        if countries.len() != 1 {
-            errors.push(format!(
-                "PEPPOL-EN16931-{country_rule}: у {label} в PostalAddress должен быть ровно один Country; найдено {}",
-                countries.len()
-            ));
-            continue;
-        }
-
-        let identification_codes: Vec<Node> = countries[0]
-            .children()
-            .filter(|node| {
-                node.is_element()
-                    && node.tag_name().name() == "IdentificationCode"
-                    && node.tag_name().namespace() == Some(CBC_NS)
-            })
-            .collect();
-        if identification_codes.len() != 1
-            || identification_codes[0]
-                .text()
-                .is_none_or(|value| value.trim().is_empty())
-        {
-            errors.push(format!(
-                "PEPPOL-EN16931-{code_rule}: у {label} в Country должен быть ровно один непустой IdentificationCode"
-            ));
-        }
-    }
-}
-
 fn validate_xrechnung_mandatory_fields(
     root: Node,
     lines: &[Node],
@@ -5319,9 +5229,17 @@ fn validate_party_postal_address_cardinality(
                         && node.tag_name().namespace() == Some(CBC_NS)
                 })
                 .count();
-            if identification_codes != 1 {
+            if identification_codes.len() != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain exactly one cbc:IdentificationCode; found {identification_codes}"
+                    "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain exactly one cbc:IdentificationCode; found {}",
+                    identification_codes.len()
+                ));
+            } else if identification_codes[0]
+                .text()
+                .is_none_or(|value| value.trim().is_empty())
+            {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain one non-empty cbc:IdentificationCode"
                 ));
             }
         }
@@ -5727,7 +5645,6 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_document_notes(root, &profile, &mut errors);
     validate_peppol_allowance_charge_rules(root, &profile, &mut errors);
     validate_peppol_endpoint_addresses(root, &profile, &mut errors);
-    validate_peppol_party_postal_addresses(root, &profile, is_credit_note, &mut errors);
     validate_peppol_vat_identifiers(root, &profile, is_credit_note, &mut errors);
     validate_peppol_conditional_vat_identifiers(root, &profile, &mut errors);
     validate_peppol_no_empty_elements(root, &profile, &mut errors);
@@ -19361,6 +19278,48 @@ mod peppol_common_rule_tests {
         assert!(!has_r058_warning(&xml), "non-VAT TaxScheme is outside R058");
     }
     #[test]
+    fn peppol_postal_address_presence_is_checked_for_both_parties_and_documents() {
+        for (xml, document_kind) in [
+            (peppol_invoice_with_endpoint_ids(true, true), "Invoice"),
+            (as_peppol_credit_note(VALID_CREDIT_NOTE), "CreditNote"),
+        ] {
+            for (account_name, party_label, rule) in [
+                ("AccountingSupplierParty", "Seller", if document_kind == "Invoice" { "R225" } else { "R156" }),
+                ("AccountingCustomerParty", "Buyer", if document_kind == "Invoice" { "R215" } else { "R146" }),
+            ] {
+                let account_start = xml
+                    .find(&format!("<cac:{account_name}>"))
+                    .expect("fixture must contain accounting party");
+                let account_end = xml[account_start..]
+                    .find(&format!("</cac:{account_name}>"))
+                    .map(|offset| account_start + offset)
+                    .expect("accounting party must be closed");
+                let group_start = xml[account_start..account_end]
+                    .find("<cac:PostalAddress>")
+                    .map(|offset| account_start + offset)
+                    .expect("party must contain PostalAddress");
+                let group_end = xml[group_start..account_end]
+                    .find("</cac:PostalAddress>")
+                    .map(|offset| group_start + offset + "</cac:PostalAddress>".len())
+                    .expect("PostalAddress must be closed");
+
+                let mut missing_address = xml.clone();
+                missing_address.replace_range(group_start..group_end, "");
+                let errors = validate(&missing_address).unwrap();
+                let matching: Vec<_> = errors
+                    .iter()
+                    .filter(|error| error.contains(&format!("PEPPOL-EN16931-{rule}")))
+                    .collect();
+                assert_eq!(
+                    matching.len(),
+                    1,
+                    "{document_kind} {party_label} missing PostalAddress must produce exactly one rule finding: {errors:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn peppol_party_postal_address_and_country_cardinality_is_checked() {
         let valid = r#"<cac:Party xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PostalAddress><cbc:StreetName>Main Street</cbc:StreetName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:Party>"#;
         let validate_party = |xml: &str| {
@@ -19430,6 +19389,15 @@ mod peppol_common_rule_tests {
                 .iter()
                 .any(|error| error.contains("R228") && error.contains("found 0")),
             "missing IdentificationCode must be rejected"
+        );
+
+        let empty_country_code =
+            valid.replace("<cbc:IdentificationCode>DE</cbc:IdentificationCode>", "<cbc:IdentificationCode>  </cbc:IdentificationCode>");
+        assert!(
+            validate_party(&empty_country_code)
+                .iter()
+                .any(|error| error.contains("R228") && error.contains("non-empty")),
+            "empty IdentificationCode must be rejected"
         );
 
         let duplicate_country_code = valid.replace(
