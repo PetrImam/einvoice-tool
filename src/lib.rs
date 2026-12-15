@@ -14530,9 +14530,9 @@ mod tests {
         );
         let errors = validate(&credit_line_tax_total).unwrap();
         assert!(
-            !errors
-                .iter()
-                .any(|error| error.contains("cac:TaxTotal имеет недопустимый родительский контекст")),
+            !errors.iter().any(
+                |error| error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
+            ),
             "UBL CreditNoteLine may contain TaxTotal: {errors:?}"
         );
 
