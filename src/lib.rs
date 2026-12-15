@@ -13431,7 +13431,9 @@ mod tests {
         let errors = validate(&wrong_namespace_subtotal_parent).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal")
+                error.contains(
+                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal",
+                )
             }),
             "TaxSubtotal under a same-local-name parent in a foreign namespace must be rejected: {errors:?}"
         );
