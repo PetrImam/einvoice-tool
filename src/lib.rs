@@ -14090,21 +14090,27 @@ mod tests {
         let missing_taxable_amount = remove_first_element(&invoice, "cbc:TaxableAmount");
         let errors = validate(&missing_taxable_amount).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R272")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R272")),
             "Invoice TaxSubtotal must contain one TaxableAmount: {errors:?}"
         );
 
         let duplicate_taxable_amount = duplicate_first_element(&invoice, "cbc:TaxableAmount");
         let errors = validate(&duplicate_taxable_amount).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R272")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R272")),
             "Invoice TaxSubtotal must reject duplicate TaxableAmount: {errors:?}"
         );
 
         let missing_category_id = invoice.replace("<cbc:ID>S</cbc:ID>", "");
         let errors = validate(&missing_category_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R271")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R271")),
             "Invoice TaxSubtotal TaxCategory must contain one ID: {errors:?}"
         );
 
@@ -14114,16 +14120,19 @@ mod tests {
         );
         let errors = validate(&missing_tax_scheme_id).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R270")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R270")),
             "Invoice TaxSubtotal TaxScheme must contain one ID: {errors:?}"
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
-        let missing_credit_taxable_amount =
-            remove_first_element(&credit_note, "cbc:TaxableAmount");
+        let missing_credit_taxable_amount = remove_first_element(&credit_note, "cbc:TaxableAmount");
         let errors = validate(&missing_credit_taxable_amount).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R204")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R204")),
             "CreditNote TaxSubtotal must contain one TaxableAmount: {errors:?}"
         );
     }
