@@ -15366,6 +15366,18 @@ mod peppol_reference_period_tests {
     #[test]
     fn peppol_external_reference_uri_cardinality_is_exactly_one() {
         let invoice_base = peppol_invoice_with_endpoint_ids(true, true);
+        let valid_invoice_uri = invoice_base.replace(
+            "</Invoice>",
+            "<cac:AdditionalDocumentReference><cbc:ID>SUPPORT-1</cbc:ID><cac:Attachment><cac:ExternalReference><cbc:URI>https://one.example</cbc:URI></cac:ExternalReference></cac:Attachment></cac:AdditionalDocumentReference></Invoice>",
+        );
+        let errors = validate(&valid_invoice_uri).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R230")),
+            "Invoice ExternalReference with one URI must be accepted: {errors:?}"
+        );
+
         let missing_invoice_uri = invoice_base.replace(
             "</Invoice>",
             "<cac:AdditionalDocumentReference><cbc:ID>SUPPORT-1</cbc:ID><cac:Attachment><cac:ExternalReference/></cac:Attachment></cac:AdditionalDocumentReference></Invoice>",
@@ -15391,6 +15403,18 @@ mod peppol_reference_period_tests {
         );
 
         let credit_base = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let valid_credit_uri = credit_base.replace(
+            "</ubl:CreditNote>",
+            "<cac:AdditionalDocumentReference><cbc:ID>SUPPORT-1</cbc:ID><cac:Attachment><cac:ExternalReference><cbc:URI>https://one.example</cbc:URI></cac:ExternalReference></cac:Attachment></cac:AdditionalDocumentReference></ubl:CreditNote>",
+        );
+        let errors = validate(&valid_credit_uri).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R161")),
+            "CreditNote ExternalReference with one URI must be accepted: {errors:?}"
+        );
+
         let missing_credit_uri = credit_base.replace(
             "</ubl:CreditNote>",
             "<cac:AdditionalDocumentReference><cbc:ID>SUPPORT-1</cbc:ID><cac:Attachment><cac:ExternalReference/></cac:Attachment></cac:AdditionalDocumentReference></ubl:CreditNote>",
@@ -15401,6 +15425,18 @@ mod peppol_reference_period_tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R161")),
             "CreditNote ExternalReference must contain exactly one URI: {errors:?}"
+        );
+
+        let duplicate_credit_uri = credit_base.replace(
+            "</ubl:CreditNote>",
+            "<cac:AdditionalDocumentReference><cbc:ID>SUPPORT-1</cbc:ID><cac:Attachment><cac:ExternalReference><cbc:URI>https://one.example</cbc:URI><cbc:URI>https://two.example</cbc:URI></cac:ExternalReference></cac:Attachment></cac:AdditionalDocumentReference></ubl:CreditNote>",
+        );
+        let errors = validate(&duplicate_credit_uri).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R161")),
+            "CreditNote ExternalReference must reject duplicate URI: {errors:?}"
         );
     }
 
