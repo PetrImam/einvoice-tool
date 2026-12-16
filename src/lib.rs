@@ -14423,6 +14423,59 @@ mod tests {
     }
 
     #[test]
+    fn peppol_legal_monetary_total_cardinality_does_not_apply_to_non_peppol_documents() {
+        for (xml, rules) in [
+            (
+                VALID,
+                [
+                    ("LineExtensionAmount", "R252"),
+                    ("TaxExclusiveAmount", "R253"),
+                    ("TaxInclusiveAmount", "R254"),
+                ],
+            ),
+            (
+                VALID_CREDIT_NOTE,
+                [
+                    ("LineExtensionAmount", "R184"),
+                    ("TaxExclusiveAmount", "R185"),
+                    ("TaxInclusiveAmount", "R186"),
+                ],
+            ),
+        ] {
+            for (element, rule) in rules {
+                let missing = remove_legal_monetary_total_element(xml, element);
+                let errors = validate(&missing).unwrap();
+                assert!(
+                    !errors
+                        .iter()
+                        .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                    "non-Peppol document must not trigger {rule} for missing {element}: {errors:?}"
+                );
+
+                let duplicate = duplicate_legal_monetary_total_element(xml, element);
+                let errors = validate(&duplicate).unwrap();
+                assert!(
+                    !errors
+                        .iter()
+                        .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                    "non-Peppol document must not trigger {rule} for duplicate {element}: {errors:?}"
+                );
+            }
+
+            let missing_total = remove_first_element(xml, "cac:LegalMonetaryTotal");
+            let errors = validate(&missing_total).unwrap();
+            assert!(
+                !errors.iter().any(|error| {
+                    rules.iter().any(|(_, rule)| {
+                        error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                    })
+                }),
+                "missing LegalMonetaryTotal context must not trigger its Peppol assertions: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn duplicate_monetary_total_amount_is_reported() {
         let xml = VALID.replace(
             "</cac:LegalMonetaryTotal>",
