@@ -11429,6 +11429,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn accounting_party_wrappers_require_exactly_one_direct_party() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
 
