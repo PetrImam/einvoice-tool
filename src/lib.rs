@@ -6601,11 +6601,25 @@ fn validate_document(root: Node) -> Vec<String> {
         }
     }
 
-    // UBL AccountingSupplierParty and AccountingCustomerParty each contain
-    // exactly one direct cac:Party. Check this explicitly because the
-    // downstream party validators intentionally resolve a single Party path.
-    for account_name in ["AccountingSupplierParty", "AccountingCustomerParty"] {
-        if let Some(accounting_party) = child(root, account_name) {
+    let peppol_cardinality_checked = has_peppol_profile_evidence(root);
+
+    // Each existing Accounting*Party context must contain exactly one direct
+    // cac:Party. Peppol has document-specific assertions for this cardinality;
+    // other profiles retain the generic UBL structure diagnostic.
+    for (account_name, invoice_rule, credit_note_rule) in [
+        ("AccountingSupplierParty", "R220", "R151"),
+        ("AccountingCustomerParty", "R210", "R141"),
+    ] {
+        let rule = if is_credit_note {
+            credit_note_rule
+        } else {
+            invoice_rule
+        };
+        for accounting_party in root.children().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == account_name
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
             let party_count = accounting_party
                 .children()
                 .filter(|node| {
@@ -6615,9 +6629,15 @@ fn validate_document(root: Node) -> Vec<String> {
                 })
                 .count();
             if party_count != 1 {
-                errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{account_name} должен содержать ровно один cac:Party; найдено {party_count}"
-                ));
+                if peppol_cardinality_checked {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{rule}: cac:{account_name} MUST contain exactly one cac:Party; found {party_count}"
+                    ));
+                } else {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{account_name} должен содержать ровно один cac:Party; найдено {party_count}"
+                    ));
+                }
             }
         }
     }
@@ -6635,7 +6655,6 @@ fn validate_document(root: Node) -> Vec<String> {
     } else {
         detect_profile(customization_id.as_deref(), profile_id.as_deref())
     };
-    let peppol_cardinality_checked = has_peppol_profile_evidence(root);
     if peppol_cardinality_checked {
         validate_peppol_root_cardinality(root, is_credit_note, &mut errors);
     }
@@ -11223,9 +11242,9 @@ mod tests {
     fn accounting_party_wrappers_require_exactly_one_direct_party() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
 
-        for (account_name, label) in [
-            ("AccountingSupplierParty", "продавца"),
-            ("AccountingCustomerParty", "покупателя"),
+        for (account_name, label, rule) in [
+            ("AccountingSupplierParty", "продавца", "R220"),
+            ("AccountingCustomerParty", "покупателя", "R210"),
         ] {
             let duplicate = invoice.replacen(
                 &format!("</cac:{account_name}>"),
@@ -11234,13 +11253,11 @@ mod tests {
             );
             let errors = validate(&duplicate).unwrap();
             assert!(
-                errors.iter().any(|error| {
-                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains(account_name)
-                        && error.contains("ровно один cac:Party")
-                        && error.contains("найдено 2")
-                }),
-                "multiple direct Party elements for {label} must be rejected: {errors:?}"
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                        && error.contains("found 2")),
+                "multiple direct Party elements for {label} must trigger {rule}: {errors:?}"
             );
 
             let account_start = invoice
@@ -11258,13 +11275,11 @@ mod tests {
             missing.replace_range(party_start..party_end, "");
             let errors = validate(&missing).unwrap();
             assert!(
-                errors.iter().any(|error| {
-                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains(account_name)
-                        && error.contains("ровно один cac:Party")
-                        && error.contains("найдено 0")
-                }),
-                "missing direct Party element for {label} must be rejected: {errors:?}"
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                        && error.contains("found 0")),
+                "missing direct Party element for {label} must trigger {rule}: {errors:?}"
             );
         }
 
@@ -11275,12 +11290,9 @@ mod tests {
         let errors = validate(&credit_note).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                    && error.contains("AccountingCustomerParty")
-                    && error.contains("ровно один cac:Party")
-                    && error.contains("найдено 2")
+                error.contains("PEPPOL-EN16931-R141") && error.contains("found 2")
             }),
-            "CreditNote must enforce the same accounting party cardinality: {errors:?}"
+            "CreditNote Buyer duplicate Party must trigger R141: {errors:?}"
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
@@ -11292,12 +11304,9 @@ mod tests {
         let errors = validate(&duplicate_supplier).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                    && error.contains("AccountingSupplierParty")
-                    && error.contains("ровно один cac:Party")
-                    && error.contains("найдено 2")
+                error.contains("PEPPOL-EN16931-R151") && error.contains("found 2")
             }),
-            "CreditNote Seller duplicate Party must be rejected: {errors:?}"
+            "CreditNote Seller duplicate Party must trigger R151: {errors:?}"
         );
 
         let account_start = credit_note
@@ -11316,12 +11325,9 @@ mod tests {
         let errors = validate(&missing_supplier).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                    && error.contains("AccountingSupplierParty")
-                    && error.contains("ровно один cac:Party")
-                    && error.contains("найдено 0")
+                error.contains("PEPPOL-EN16931-R151") && error.contains("found 0")
             }),
-            "CreditNote Seller missing Party must be rejected: {errors:?}"
+            "CreditNote Seller missing Party must trigger R151: {errors:?}"
         );
     }
 
