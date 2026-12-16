@@ -1568,14 +1568,12 @@ fn has_peppol_profile_evidence(root: Node) -> bool {
 fn validate_peppol_root_cardinality(root: Node, is_credit_note: bool, errors: &mut Vec<String>) {
     let rules: &[(&str, &str)] = if is_credit_note {
         &[
-            ("CreditNoteTypeCode", "R205"),
             ("CustomizationID", "R206"),
             ("DocumentCurrencyCode", "R207"),
             ("ProfileID", "R208"),
         ]
     } else {
         &[
-            ("InvoiceTypeCode", "R275"),
             ("CustomizationID", "R273"),
             ("DocumentCurrencyCode", "R274"),
             ("ProfileID", "R276"),
@@ -1635,11 +1633,9 @@ fn validate_credit_note_type_code(
     // UBL CreditNote syntax and Peppol R205 require exactly one BT-3.
     // The generic mandatory-field check reports the missing (zero) case.
     if type_codes.len() > 1 {
-        if !peppol_cardinality_checked {
-            errors.push(
-                "UBL-STRUCTURE-CARDINALITY: cbc:CreditNoteTypeCode должен присутствовать не более одного раза".to_string(),
-            );
-        }
+        errors.push(
+            "R205: CreditNoteTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
+        );
         return;
     }
 
@@ -1683,7 +1679,12 @@ fn validate_invoice_type_code(
     // UBL Invoice requires exactly one BT-3. The generic mandatory-field
     // check reports the missing (zero) case; this catches duplicates.
     if type_codes.len() > 1 {
-        if !peppol_cardinality_checked {
+        if peppol_cardinality_checked {
+            errors.push(
+                "PEPPOL-EN16931-R275: cbc:InvoiceTypeCode должен присутствовать ровно один раз"
+                    .to_string(),
+            );
+        } else {
             errors.push(
                 "BR-04: InvoiceTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
             );
