@@ -153,13 +153,13 @@ The source file was fetched from the immutable OpenPeppol commit above. The corr
 
 ## Stage 2 implementation crosswalk
 
-Snapshot audited: `src/lib.rs` at commit `34e135fe84410d26863e661ded0b20cf1a2dddde`.
+Snapshot audited: `src/lib.rs` at commit `8c35fb07cfa1a5cee2af59d052432ac7ee965a16`.
 
 The normative table above remains the source of truth for each assertion's XPath, `count(...)=1` condition, document type, and severity. This crosswalk maps those assertions to the validator and the regression-test families that exercise them.
 
 | Assertions | Validator implementation | Regression tests |
 |---|---|---|
-| R141–R160 and R210–R229 (AccountingCustomerParty, AccountingSupplierParty, PartyLegalEntity, RegistrationName, PartyTaxScheme, PostalAddress, Country, EndpointID) | `validate_document`; `validate_party_legal_entity_cardinality`; `validate_peppol_vat_identifiers`; `validate_party_postal_address_cardinality`; `validate_peppol_endpoint_addresses` | `peppol_party_tax_scheme_group_cardinality_respects_seller_and_buyer_limits`; `peppol_invoice_requires_company_id_and_tax_scheme_id_in_supplied_party_tax_schemes`; `peppol_credit_note_party_tax_scheme_company_id_is_required_when_group_is_present`; `peppol_invoice_requires_exactly_one_postal_address_and_country_code_per_party`; `peppol_credit_note_requires_seller_and_buyer_postal_addresses`; `peppol_endpoint_id_cardinality_is_exactly_one_for_invoice_and_credit_note` |
+| R141–R160 and R210–R229 (AccountingCustomerParty, AccountingSupplierParty, PartyLegalEntity, RegistrationName, PartyTaxScheme, PostalAddress, Country, EndpointID) | `validate_document`; `validate_party_legal_entity_cardinality`; `validate_peppol_vat_identifiers`; `validate_party_postal_address_cardinality`; `validate_peppol_endpoint_addresses` | `accounting_party_wrappers_require_exactly_one_direct_party`; `peppol_nested_party_cardinality_checks_every_party_context`; `peppol_party_legal_entity_cardinality_rejects_missing_group_for_all_party_contexts`; `peppol_party_tax_scheme_group_cardinality_respects_seller_and_buyer_limits`; `peppol_invoice_requires_company_id_and_tax_scheme_id_in_supplied_party_tax_schemes`; `peppol_credit_note_party_tax_scheme_company_id_is_required_when_group_is_present`; `peppol_party_tax_scheme_cardinality_does_not_apply_to_non_peppol_documents`; `peppol_accounting_party_postal_cardinality_covers_all_invoice_and_credit_note_rules`; `peppol_accounting_party_postal_cardinality_does_not_apply_to_non_peppol_documents`; `peppol_accounting_party_cardinality_does_not_apply_to_non_peppol_documents`; `peppol_endpoint_id_cardinality_is_exactly_one_for_invoice_and_credit_note`; `peppol_endpoint_id_cardinality_rejects_missing_ids_for_invoice_and_credit_note` |
 | R161, R230 (ExternalReference/URI) | `validate_peppol_reference_and_period_rules` | `peppol_external_reference_uri_cardinality_is_exactly_one`; `peppol_external_reference_uri_cardinality_does_not_apply_to_non_peppol_documents` |
 | R162, R164, R165, R231, R233, R234 (AllowanceCharge/TaxCategory/TaxScheme) | `validate_peppol_allowance_tax_cardinality` | `peppol_allowance_charge_tax_cardinality_is_exact_for_invoice_and_credit_note` |
 | R166, R235 (BillingReference/InvoiceDocumentReference) | `validate_billing_references` | `rejects_billing_reference_without_invoice_document_reference`; `rejects_multiple_invoice_document_references_in_one_billing_reference` |
@@ -175,7 +175,8 @@ The normative table above remains the source of truth for each assertion's XPath
 ### Audit status and remaining verification
 
 - All 120 active assertions have an identified implementation path in the code, grouped into the 12 crosswalk families above.
-- ExternalReference/URI (R161/R230) now has explicit positive/negative cardinality coverage for Peppol documents and a separate non-Peppol profile-isolation regression test for Invoice and CreditNote.
+- The AccountingParty family now has explicit direct-Party cardinality coverage, all four Invoice/CreditNote Seller/Buyer PostalAddress/Country/IdentificationCode mappings, and non-Peppol isolation tests for Party, PartyLegalEntity, RegistrationName, PartyTaxScheme, PostalAddress, and EndpointID.
+- ExternalReference/URI (R161/R230) has positive/negative cardinality coverage for Peppol documents and a separate non-Peppol profile-isolation regression test for Invoice and CreditNote.
 - The crosswalk maps assertions to regression-test families; it does **not** claim that every assertion already has its own isolated test.
 - Remaining work in stage 2: complete the assertion-by-assertion evidence matrix for positive and negative cases, especially mirrored CreditNote/Invoice assertions, and verify correct profile/document-root isolation for each family.
 - UBL XSD constraints, EN 16931 business rules, Peppol BIS assertions, and XRechnung CIUS constraints must remain separate. In particular, UBL permits repeated root-level `cac:Delivery` groups, while the November 2026 Peppol UBL syntax restricts them to at most one.
