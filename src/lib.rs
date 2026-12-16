@@ -17480,6 +17480,33 @@ mod peppol_reference_period_tests {
     }
 
     #[test]
+    fn peppol_line_document_reference_cardinality_does_not_apply_to_non_peppol_documents() {
+        let documents = [
+            (VALID, "InvoiceLine", "R240"),
+            (VALID_CREDIT_NOTE, "CreditNoteLine", "R167"),
+        ];
+        let fragments = [
+            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID></cac:DocumentReference>",
+            "<cac:DocumentReference><cbc:ID>OBJ-1</cbc:ID><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode><cbc:DocumentTypeCode>130</cbc:DocumentTypeCode></cac:DocumentReference>",
+        ];
+
+        for (xml, line_element, rule) in documents {
+            let closing = format!("</cac:{line_element}>");
+            for fragment in fragments {
+                let mutated = xml.replacen(&closing, &format!("{fragment}{closing}"), 1);
+                assert_ne!(mutated, xml, "fixture line must be replaced");
+                let errors = validate(&mutated).unwrap();
+                assert!(
+                    !errors.iter().any(|error| {
+                        error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
+                    }),
+                    "non-Peppol document must not trigger {rule} for line DocumentReference mutation: {errors:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn peppol_line_document_reference_requires_exactly_one_document_type_code() {
         let invoice_base = peppol_invoice_with_endpoint_ids(true, true);
         let missing_invoice_code = invoice_base.replace(
