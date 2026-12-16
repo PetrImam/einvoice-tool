@@ -153,7 +153,7 @@ The source file was fetched from the immutable OpenPeppol commit above. The corr
 
 ## Stage 2 implementation crosswalk
 
-Snapshot audited: `src/lib.rs` at commit `ba1af935a261f2cf53bd772052799c8f6a0ed2ac`.
+Snapshot audited: `src/lib.rs` at commit `aa103c0cdf7d26d3d53889238aa9392baf6beaf8`.
 
 The normative table above remains the source of truth for each assertion's XPath, `count(...)=1` condition, document type, and severity. This crosswalk maps those assertions to the validator and the regression-test families that exercise them.
 
@@ -163,7 +163,7 @@ The normative table above remains the source of truth for each assertion's XPath
 | R161, R230 (ExternalReference/URI) | `validate_peppol_reference_and_period_rules` | `peppol_external_reference_uri_cardinality_is_exactly_one`; `peppol_external_reference_uri_cardinality_does_not_apply_to_non_peppol_documents` |
 | R162, R164, R165, R231, R233, R234 (AllowanceCharge/TaxCategory/TaxScheme) | `validate_peppol_allowance_tax_cardinality` | `peppol_allowance_charge_tax_cardinality_is_exact_for_invoice_and_credit_note`; `peppol_allowance_tax_category_and_scheme_cardinality_covers_both_documents`; `peppol_allowance_tax_cardinality_does_not_apply_to_non_peppol_documents` |
 | R166, R235 (BillingReference/InvoiceDocumentReference) | `validate_billing_references` | `rejects_billing_reference_without_invoice_document_reference`; `rejects_multiple_invoice_document_references_in_one_billing_reference`; `peppol_billing_reference_cardinality_uses_document_specific_rules`; `peppol_billing_reference_cardinality_does_not_apply_to_non_peppol_documents` |
-| R167, R240 (line DocumentReference/DocumentTypeCode) | `validate_peppol_reference_and_period_rules` | `peppol_line_document_reference_requires_exactly_one_document_type_code` |
+| R167, R240 (line DocumentReference/DocumentTypeCode) | `validate_peppol_reference_and_period_rules` | `peppol_line_document_reference_requires_exactly_one_document_type_code`; `peppol_line_document_reference_cardinality_does_not_apply_to_non_peppol_documents` |
 | R168–R179 and R241–R250 (CreditNoteLine/InvoiceLine nested item, category, price, quantity and amount groups) | `validate_peppol_line_cardinality` | `peppol_invoice_line_item_cardinality_covers_nested_groups`; `peppol_credit_note_line_item_cardinality_covers_required_groups`; `peppol_line_document_reference_requires_exactly_one_document_type_code` |
 | R181–R183 and R237–R239 (Delivery address and DeliveryParty) | `validate_tax_and_delivery_structure`; `validate_peppol_delivery_address_cardinality` | `delivery_cardinality_differs_between_ubl_and_peppol_profiles`; `peppol_delivery_address_enforces_country_and_child_cardinality`; `peppol_delivery_party_requires_exactly_one_party_name` |
 | R184–R186 and R252–R254 (LegalMonetaryTotal amounts) | `validate_peppol_legal_monetary_total_cardinality`; Peppol profile gate in `validate_document`; `validate_duplicate_monetary_elements` | `peppol_legal_monetary_total_cardinality_uses_document_specific_rules`; `peppol_legal_monetary_total_cardinality_does_not_apply_to_non_peppol_documents`; `duplicate_monetary_total_amount_is_reported`; `complete_monetary_totals_reconcile_with_allowance_charge_prepaid_and_rounding` |
@@ -177,7 +177,8 @@ The normative table above remains the source of truth for each assertion's XPath
 - All 120 active assertions have an identified implementation path in the code, grouped into the 12 crosswalk families above.
 - The AccountingParty family now has explicit direct-Party cardinality coverage, all four Invoice/CreditNote Seller/Buyer PostalAddress/Country/IdentificationCode mappings, and non-Peppol isolation tests for Party, PartyLegalEntity, RegistrationName, PartyTaxScheme, PostalAddress, and EndpointID.
 - AllowanceCharge/TaxCategory/TaxScheme (R162/R164/R165 and R231/R233/R234) now has positive/negative coverage for both document roots and a non-Peppol profile-isolation regression test.
-- BillingReference/InvoiceDocumentReference (R166/R235) now has positive/negative coverage for Invoice and CreditNote and a non-Peppol profile-isolation regression test.
+- BillingReference/InvoiceDocumentReference (R166/R235) has positive/negative coverage for Invoice and CreditNote and a non-Peppol profile-isolation regression test.
+- Line DocumentReference/DocumentTypeCode (R167/R240) has positive/negative coverage for Invoice and CreditNote and a non-Peppol profile-isolation regression test.
 - ExternalReference/URI (R161/R230) has positive/negative cardinality coverage for Peppol documents and a separate non-Peppol profile-isolation regression test for Invoice and CreditNote.
 - The crosswalk maps assertions to regression-test families; it does **not** claim that every assertion already has its own isolated test.
 - Remaining work in stage 2: complete the assertion-by-assertion evidence matrix for positive and negative cases, especially mirrored CreditNote/Invoice assertions, and verify correct profile/document-root isolation for each family.
