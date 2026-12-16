@@ -16415,13 +16415,16 @@ mod peppol_reference_period_tests {
             "AdditionalItemProperty with duplicate Value must trigger R169: {errors:?}"
         );
 
-        let duplicate_classified_category =
-            edit_first_line(&credit_note, "CreditNoteLine", |line| {
+        let duplicate_classified_category = edit_first_line(
+            &credit_note,
+            "CreditNoteLine",
+            |line| {
                 line.replace(
                     "</cac:Item>",
                     "<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item>",
                 )
-            });
+            },
+        );
         let errors = validate(&duplicate_classified_category).unwrap();
         assert!(
             errors
@@ -16431,10 +16434,7 @@ mod peppol_reference_period_tests {
         );
 
         let duplicate_tax_scheme_id = edit_first_line(&credit_note, "CreditNoteLine", |line| {
-            line.replace(
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-            )
+            line.replace("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID>")
         });
         let errors = validate(&duplicate_tax_scheme_id).unwrap();
         assert!(
