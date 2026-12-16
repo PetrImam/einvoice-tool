@@ -15666,6 +15666,23 @@ mod tests {
     }
 
     #[test]
+    fn peppol_tax_subtotal_cardinality_does_not_apply_to_non_peppol_documents() {
+        for (xml, rule) in [
+            (VALID, "R272"),
+            (VALID_CREDIT_NOTE, "R204"),
+        ] {
+            let missing_taxable_amount = remove_first_element(xml, "cbc:TaxableAmount");
+            let errors = validate(&missing_taxable_amount).unwrap();
+            assert!(
+                !errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "non-Peppol document must not trigger {rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_tax_subtotal_cardinality_checks_each_root_subtotal_independently() {
         let xml = peppol_invoice_with_endpoint_ids(true, true);
         let additional_subtotal = concat!(
