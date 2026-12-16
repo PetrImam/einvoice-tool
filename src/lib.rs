@@ -23969,6 +23969,118 @@ mod peppol_common_rule_tests {
     }
 
     #[test]
+    fn peppol_accounting_party_postal_cardinality_covers_all_invoice_and_credit_note_rules() {
+        let valid = r#"<cac:Party xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PostalAddress><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:Party>"#;
+        let postal_address = "<cac:PostalAddress><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>";
+        let country = "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>";
+        let identification_code = "<cbc:IdentificationCode>DE</cbc:IdentificationCode>";
+
+        let validate_for_rules =
+            |xml: &str, party_label: &str, postal_rule: &str, country_rule: &str, code_rule: &str| {
+                let document = parse_document(xml).expect("test Party XML must parse");
+                let mut errors = Vec::new();
+                validate_party_postal_address_cardinality(
+                    document.root_element(),
+                    party_label,
+                    postal_rule,
+                    country_rule,
+                    code_rule,
+                    None,
+                    &mut errors,
+                );
+                errors
+            };
+
+        for (document_kind, party_label, postal_rule, country_rule, code_rule) in [
+            ("Invoice", "Seller", "R225", "R227", "R228"),
+            ("Invoice", "Buyer", "R215", "R217", "R218"),
+            ("CreditNote", "Seller", "R156", "R158", "R159"),
+            ("CreditNote", "Buyer", "R146", "R148", "R149"),
+        ] {
+            assert!(
+                validate_for_rules(valid, party_label, postal_rule, country_rule, code_rule)
+                    .is_empty(),
+                "{document_kind} {party_label}: one PostalAddress/Country/IdentificationCode must pass"
+            );
+
+            let missing_address = valid.replace(postal_address, "");
+            let errors =
+                validate_for_rules(&missing_address, party_label, postal_rule, country_rule, code_rule);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{postal_rule}"))
+                        && error.contains("found 0")
+                }),
+                "{document_kind} {party_label}: missing PostalAddress must trigger {postal_rule}: {errors:?}"
+            );
+
+            let duplicate_address = valid.replace(
+                "</cac:Party>",
+                &format!("{postal_address}</cac:Party>"),
+            );
+            let errors =
+                validate_for_rules(&duplicate_address, party_label, postal_rule, country_rule, code_rule);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{postal_rule}"))
+                        && error.contains("found 2")
+                }),
+                "{document_kind} {party_label}: duplicate PostalAddress must trigger {postal_rule}: {errors:?}"
+            );
+
+            let missing_country = valid.replace(country, "");
+            let errors =
+                validate_for_rules(&missing_country, party_label, postal_rule, country_rule, code_rule);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{country_rule}"))
+                        && error.contains("found 0")
+                }),
+                "{document_kind} {party_label}: missing Country must trigger {country_rule}: {errors:?}"
+            );
+
+            let duplicate_country = valid.replace(
+                "</cac:PostalAddress>",
+                "<cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+            );
+            let errors =
+                validate_for_rules(&duplicate_country, party_label, postal_rule, country_rule, code_rule);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{country_rule}"))
+                        && error.contains("found 2")
+                }),
+                "{document_kind} {party_label}: duplicate Country must trigger {country_rule}: {errors:?}"
+            );
+
+            let missing_code = valid.replace(identification_code, "");
+            let errors =
+                validate_for_rules(&missing_code, party_label, postal_rule, country_rule, code_rule);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{code_rule}"))
+                        && error.contains("found 0")
+                }),
+                "{document_kind} {party_label}: missing IdentificationCode must trigger {code_rule}: {errors:?}"
+            );
+
+            let duplicate_code = valid.replace(
+                "</cac:Country>",
+                "<cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
+            );
+            let errors =
+                validate_for_rules(&duplicate_code, party_label, postal_rule, country_rule, code_rule);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{code_rule}"))
+                        && error.contains("found 2")
+                }),
+                "{document_kind} {party_label}: duplicate IdentificationCode must trigger {code_rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_party_postal_address_and_country_cardinality_is_checked() {
         let valid = r#"<cac:Party xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PostalAddress><cbc:StreetName>Main Street</cbc:StreetName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:Party>"#;
         let validate_party = |xml: &str| {
