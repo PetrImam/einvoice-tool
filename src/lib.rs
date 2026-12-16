@@ -12804,6 +12804,111 @@ mod tests {
     }
 
     #[test]
+    fn peppol_buyer_party_tax_scheme_children_enforce_cardinality_on_invoice_and_credit_note() {
+        let invoice =
+            peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE");
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let valid_buyer_group = "<cac:PartyTaxScheme><cbc:CompanyID>FR123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
+
+        let mutate_buyer = |document: &str, old: &str, new: &str| -> String {
+            let start = document
+                .find("<cac:AccountingCustomerParty>")
+                .expect("Buyer accounting wrapper must exist");
+            let close = "</cac:AccountingCustomerParty>";
+            let end = document[start..]
+                .find(close)
+                .map(|offset| start + offset + close.len())
+                .expect("Buyer accounting wrapper must be closed");
+            let buyer = &document[start..end];
+            let changed_buyer = buyer.replacen(old, new, 1);
+            assert_ne!(changed_buyer, buyer, "Buyer mutation must change the XML");
+            format!("{}{}{}", &document[..start], changed_buyer, &document[end..])
+        };
+
+        for (document_kind, source, company_rule, scheme_rule) in [
+            ("Invoice", invoice, "R214", "R213"),
+            ("CreditNote", credit_note, "R145", "R144"),
+        ] {
+            // CreditNote's valid fixture omits the optional Buyer PartyTaxScheme.
+            // Add one so the following mutations exercise the same Schematron context.
+            let buyer_with_group = if source.contains("<cac:AccountingCustomerParty>")
+                && source
+                    .split_once("<cac:AccountingCustomerParty>")
+                    .and_then(|(_, tail)| tail.split_once("</cac:AccountingCustomerParty>"))
+                    .is_some_and(|(buyer, _)| buyer.contains("<cac:PartyTaxScheme>"))
+            {
+                source.clone()
+            } else {
+                mutate_buyer(
+                    &source,
+                    "<cac:PartyLegalEntity>",
+                    &format!("{valid_buyer_group}<cac:PartyLegalEntity>"),
+                )
+            };
+
+            let buyer_missing_company_id = mutate_buyer(
+                &buyer_with_group,
+                "<cbc:CompanyID>FR123456789</cbc:CompanyID>",
+                "",
+            );
+            let errors = validate(&buyer_missing_company_id).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{company_rule}"))
+                        && error.contains("PartyTaxScheme #1")
+                        && error.contains("найдено 0")
+                }),
+                "{document_kind}: missing Buyer CompanyID must trigger {company_rule}: {errors:?}"
+            );
+
+            let buyer_duplicate_company_id = mutate_buyer(
+                &buyer_with_group,
+                "<cbc:CompanyID>FR123456789</cbc:CompanyID>",
+                "<cbc:CompanyID>FR123456789</cbc:CompanyID><cbc:CompanyID>FR987654321</cbc:CompanyID>",
+            );
+            let errors = validate(&buyer_duplicate_company_id).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{company_rule}"))
+                        && error.contains("PartyTaxScheme #1")
+                        && error.contains("найдено 2")
+                }),
+                "{document_kind}: duplicate Buyer CompanyID must trigger {company_rule}: {errors:?}"
+            );
+
+            let buyer_missing_tax_scheme_id = mutate_buyer(
+                &buyer_with_group,
+                "<cbc:ID>VAT</cbc:ID>",
+                "",
+            );
+            let errors = validate(&buyer_missing_tax_scheme_id).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))
+                        && error.contains("PartyTaxScheme #1")
+                        && error.contains("найдено 0")
+                }),
+                "{document_kind}: missing Buyer TaxScheme ID must trigger {scheme_rule}: {errors:?}"
+            );
+
+            let buyer_duplicate_tax_scheme_id = mutate_buyer(
+                &buyer_with_group,
+                "<cbc:ID>VAT</cbc:ID>",
+                "<cbc:ID>VAT</cbc:ID><cbc:ID>TAX</cbc:ID>",
+            );
+            let errors = validate(&buyer_duplicate_tax_scheme_id).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))
+                        && error.contains("PartyTaxScheme #1")
+                        && error.contains("найдено 2")
+                }),
+                "{document_kind}: duplicate Buyer TaxScheme ID must trigger {scheme_rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_tax_representative_requires_vat_identifier_and_complete_address() {
         let valid_representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
         let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
