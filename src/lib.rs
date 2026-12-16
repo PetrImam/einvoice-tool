@@ -12772,8 +12772,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains("Seller PartyTaxScheme #1")
-                        && error.contains("ровно один cac:TaxScheme")
+                        && error.contains("PartyTaxScheme #1 должен содержать ровно один cac:TaxScheme")
                 }),
                 "{document_kind}: multiple TaxScheme children must be rejected by UBL structure validation: {errors:?}"
             );
