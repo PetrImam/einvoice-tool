@@ -12825,9 +12825,9 @@ mod tests {
             format!("{}{}{}", &document[..start], changed_buyer, &document[end..])
         };
 
-        for (document_kind, source, company_rule, scheme_rule) in [
-            ("Invoice", invoice, "R214", "R213"),
-            ("CreditNote", credit_note, "R145", "R144"),
+        for (document_kind, source, buyer_company_id, company_rule, scheme_rule) in [
+            ("Invoice", invoice, "DE987654321", "R214", "R213"),
+            ("CreditNote", credit_note, "FR123456789", "R145", "R144"),
         ] {
             // CreditNote's valid fixture omits the optional Buyer PartyTaxScheme.
             // Add one so the following mutations exercise the same Schematron context.
@@ -12848,7 +12848,7 @@ mod tests {
 
             let buyer_missing_company_id = mutate_buyer(
                 &buyer_with_group,
-                "<cbc:CompanyID>FR123456789</cbc:CompanyID>",
+                &format!("<cbc:CompanyID>{buyer_company_id}</cbc:CompanyID>"),
                 "",
             );
             let errors = validate(&buyer_missing_company_id).unwrap();
@@ -12863,8 +12863,8 @@ mod tests {
 
             let buyer_duplicate_company_id = mutate_buyer(
                 &buyer_with_group,
-                "<cbc:CompanyID>FR123456789</cbc:CompanyID>",
-                "<cbc:CompanyID>FR123456789</cbc:CompanyID><cbc:CompanyID>FR987654321</cbc:CompanyID>",
+                &format!("<cbc:CompanyID>{buyer_company_id}</cbc:CompanyID>"),
+                &format!("<cbc:CompanyID>{buyer_company_id}</cbc:CompanyID><cbc:CompanyID>FR987654321</cbc:CompanyID>"),
             );
             let errors = validate(&buyer_duplicate_company_id).unwrap();
             assert!(
