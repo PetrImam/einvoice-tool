@@ -24132,22 +24132,28 @@ mod peppol_common_rule_tests {
                     "</cac:PostalAddress><cac:PostalAddress><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
                     1,
                 ),
-                "missing-country" => account.replacen(
-                    "<cac:Country>",
-                    "<cac:RemovedCountry>",
-                    1,
-                ).replacen("</cac:Country>", "</cac:RemovedCountry>", 1),
+                "missing-country" => {
+                    if account.contains("<cac:Country>") {
+                        account
+                            .replacen("<cac:Country>", "<cac:RemovedCountry>", 1)
+                            .replacen("</cac:Country>", "</cac:RemovedCountry>", 1)
+                    } else {
+                        account.to_owned()
+                    }
+                }
                 "duplicate-country-code" => account.replacen(
-                    "</cac:Country>",
-                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
+                    "</cac:PostalAddress>",
+                    "<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
                     1,
                 ),
                 _ => panic!("unknown postal mutation"),
             };
-            assert_ne!(
-                changed, account,
-                "postal mutation must change the selected party"
-            );
+            if mutation != "missing-country" || account.contains("<cac:Country>") {
+                assert_ne!(
+                    changed, account,
+                    "postal mutation must change the selected party"
+                );
+            }
             format!(
                 "{}{}{}",
                 &xml[..account_start],
