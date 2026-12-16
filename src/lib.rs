@@ -2052,31 +2052,79 @@ fn validate_peppol_endpoint_addresses(
         ("AccountingCustomerParty", "Buyer", buyer_cardinality_rule),
         ("AccountingSupplierParty", "Seller", seller_cardinality_rule),
     ] {
-        let endpoint_count = find_path(root, &[account_name, "Party"])
-            .map(|party| {
-                party
-                    .children()
-                    .filter(|node| {
-                        node.is_element()
-                            && node.tag_name().name() == "EndpointID"
-                            && node.tag_name().namespace() == Some(CBC_NS)
-                    })
-                    .count()
+        let parties: Vec<Node> = root
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == account_name
+                    && node.tag_name().namespace() == Some(CAC_NS)
             })
-            .unwrap_or(0);
-        if endpoint_count != 1 {
+            .flat_map(|accounting_party| {
+                accounting_party.children().filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "Party"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+            })
+            .collect();
+
+        if parties.is_empty() {
             errors.push(format!(
-                "PEPPOL-EN16931-{rule}: {party_label} MUST contain exactly one cbc:EndpointID; found {endpoint_count}"
+                "PEPPOL-EN16931-{rule}: {party_label} MUST contain exactly one cbc:EndpointID; found 0"
             ));
         }
+        for (index, party) in parties.iter().enumerate() {
+            let endpoint_count = party
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "EndpointID"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if endpoint_count != 1 {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{rule}: {party_label} Party #{} MUST contain exactly one cbc:EndpointID; found {endpoint_count}",
+                    index + 1
+                ));
+            }
+        }
     }
-    if find_path(root, &["AccountingCustomerParty", "Party", "EndpointID"]).is_none() {
+    if !root.descendants().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "EndpointID"
+            && node.tag_name().namespace() == Some(CBC_NS)
+            && node.ancestors().any(|ancestor| {
+                ancestor.is_element()
+                    && ancestor.tag_name().name() == "Party"
+                    && ancestor.tag_name().namespace() == Some(CAC_NS)
+                    && ancestor.ancestors().any(|wrapper| {
+                        wrapper.is_element()
+                            && wrapper.tag_name().name() == "AccountingCustomerParty"
+                            && wrapper.tag_name().namespace() == Some(CAC_NS)
+                    })
+            })
+    }) {
         errors.push(
             "PEPPOL-EN16931-R010: отсутствует электронный адрес покупателя (EndpointID)"
                 .to_string(),
         );
     }
-    if find_path(root, &["AccountingSupplierParty", "Party", "EndpointID"]).is_none() {
+    if !root.descendants().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "EndpointID"
+            && node.tag_name().namespace() == Some(CBC_NS)
+            && node.ancestors().any(|ancestor| {
+                ancestor.is_element()
+                    && ancestor.tag_name().name() == "Party"
+                    && ancestor.tag_name().namespace() == Some(CAC_NS)
+                    && ancestor.ancestors().any(|wrapper| {
+                        wrapper.is_element()
+                            && wrapper.tag_name().name() == "AccountingSupplierParty"
+                            && wrapper.tag_name().namespace() == Some(CAC_NS)
+                    })
+            })
+    }) {
         errors.push(
             "PEPPOL-EN16931-R020: отсутствует электронный адрес продавца (EndpointID)".to_string(),
         );
@@ -3491,9 +3539,24 @@ fn validate_peppol_vat_identifiers(
     ];
 
     for (account_name, label, tax_scheme_rule, company_id_rule) in party_specs {
-        let Some(party) = find_path(root, &[account_name, "Party"]) else {
-            continue;
-        };
+        let parties: Vec<Node> = root
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == account_name
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            })
+            .flat_map(|accounting_party| {
+                accounting_party.children().filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "Party"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                })
+            })
+            .collect();
+
+        for (party_index, party) in parties.iter().enumerate() {
+        let party_label = format!("{label} Party #{}", party_index + 1);
         let groups: Vec<Node> = party
             .children()
             .filter(|node| {
@@ -3627,6 +3690,7 @@ fn validate_peppol_vat_identifiers(
             errors.push(
                 "PEPPOL-STRUCTURE-SEMANTICS: две группы Seller PartyTaxScheme должны представлять ровно один VAT identifier и один tax registration identifier".to_string()
             );
+        }
         }
     }
 
@@ -12940,6 +13004,64 @@ mod tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R146"))
         );
+    }
+
+    #[test]
+    fn peppol_endpoint_and_vat_cardinality_check_every_accounting_party() {
+        let cases = [
+            (
+                peppol_invoice_with_endpoint_ids(true, true),
+                "AccountingCustomerParty",
+                "R219",
+                "R214",
+            ),
+            (
+                peppol_invoice_with_endpoint_ids(true, true),
+                "AccountingSupplierParty",
+                "R229",
+                "R224",
+            ),
+            (
+                as_peppol_credit_note(VALID_CREDIT_NOTE),
+                "AccountingCustomerParty",
+                "R150",
+                "R145",
+            ),
+            (
+                as_peppol_credit_note(VALID_CREDIT_NOTE),
+                "AccountingSupplierParty",
+                "R160",
+                "R155",
+            ),
+        ];
+
+        let second_party = concat!(
+            "<cac:Party>",
+            "<cac:PartyTaxScheme><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+            "</cac:Party>"
+        );
+
+        for (xml, account_name, endpoint_rule, company_id_rule) in cases {
+            let with_second_party = xml.replace(
+                &format!("</cac:{account_name}>"),
+                &format!("{second_party}</cac:{account_name}>"),
+            );
+            let errors = validate(&with_second_party).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{endpoint_rule}"))
+                        && error.contains("found 0")
+                }),
+                "the second {account_name}/Party without EndpointID must trigger {endpoint_rule}: {errors:?}"
+            );
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{company_id_rule}"))
+                        && error.contains("found 0")
+                }),
+                "the second {account_name}/Party without CompanyID must trigger {company_id_rule}: {errors:?}"
+            );
+        }
     }
 
     #[test]
