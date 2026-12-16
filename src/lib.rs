@@ -1568,12 +1568,14 @@ fn has_peppol_profile_evidence(root: Node) -> bool {
 fn validate_peppol_root_cardinality(root: Node, is_credit_note: bool, errors: &mut Vec<String>) {
     let rules: &[(&str, &str)] = if is_credit_note {
         &[
+            ("CreditNoteTypeCode", "R205"),
             ("CustomizationID", "R206"),
             ("DocumentCurrencyCode", "R207"),
             ("ProfileID", "R208"),
         ]
     } else {
         &[
+            ("InvoiceTypeCode", "R275"),
             ("CustomizationID", "R273"),
             ("DocumentCurrencyCode", "R274"),
             ("ProfileID", "R276"),
@@ -1589,7 +1591,9 @@ fn validate_peppol_root_cardinality(root: Node, is_credit_note: bool, errors: &m
                     && node.tag_name().namespace() == Some(CBC_NS)
             })
             .count();
-        if count != 1 {
+        let type_code_duplicate_is_reported_by_type_validator =
+            count > 1 && matches!(*element_name, "InvoiceTypeCode" | "CreditNoteTypeCode");
+        if count != 1 && !type_code_duplicate_is_reported_by_type_validator {
             errors.push(format!(
                 "PEPPOL-EN16931-{rule_id}: cbc:{element_name} должен присутствовать ровно один раз; найдено {count}"
             ));
