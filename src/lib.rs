@@ -9420,6 +9420,47 @@ mod tests {
         );
     }
 
+    #[test]
+    fn peppol_root_cardinality_fallback_requires_peppol_profile_id_when_customization_id_is_missing() {
+        // With BT-24 absent, a recognized Peppol BT-23 is the only remaining
+        // evidence for the Peppol root-cardinality assertions.
+        let missing_customization = mutate_root_cbc_element(VALID, "CustomizationID", false);
+        let duplicate_currency =
+            mutate_root_cbc_element(&missing_customization, "DocumentCurrencyCode", true);
+        let errors = validate(&duplicate_currency).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-EN16931-R274:")),
+            "missing BT-24 with a Peppol BT-23 must retain the Peppol root-cardinality check: {errors:?}"
+        );
+
+        // An arbitrary BT-23 must not activate Peppol checks just because BT-24
+        // is absent.
+        let profile_open = missing_customization
+            .find("<cbc:ProfileID>")
+            .expect("fixture must contain ProfileID")
+            + "<cbc:ProfileID>".len();
+        let profile_close = missing_customization[profile_open..]
+            .find("</cbc:ProfileID>")
+            .map(|offset| profile_open + offset)
+            .expect("fixture must close ProfileID");
+        let non_peppol_profile = format!(
+            "{}urn:example:non-peppol{}",
+            &missing_customization[..profile_open],
+            &missing_customization[profile_close..]
+        );
+        let duplicate_currency =
+            mutate_root_cbc_element(&non_peppol_profile, "DocumentCurrencyCode", true);
+        let errors = validate(&duplicate_currency).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-EN16931-R274:")),
+            "missing BT-24 with an unrecognized BT-23 must not activate Peppol root-cardinality checks: {errors:?}"
+        );
+    }
+
     fn replace_payment_means(xml: &str, payment_means: &str) -> String {
         let start = xml
             .find("<cac:PaymentMeans>")
