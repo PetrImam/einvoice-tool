@@ -41,6 +41,16 @@ const PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID: &str = "urn:peppol:bis:billing_wi
 const PEPPOL_FRANCE_REGULATED_PROFILE_ID: &str = "urn:peppol:france:billing:regulated";
 const PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID: &str = "urn:peppol:france:billing:non-regulated";
 
+pub(super) fn is_peppol_profile_id(value: &str) -> bool {
+    matches!(
+        value,
+        PEPPOL_BILLING_PROFILE_ID
+            | PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID
+            | PEPPOL_FRANCE_REGULATED_PROFILE_ID
+            | PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID
+    )
+}
+
 /// Identifies a supported UBL profile from its BT-24 and BT-23 values.
 ///
 /// Surrounding whitespace is trimmed. For generic EN 16931 and XRechnung,
