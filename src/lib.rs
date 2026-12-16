@@ -16585,6 +16585,67 @@ mod peppol_reference_period_tests {
     }
 
     #[test]
+    fn peppol_allowance_tax_cardinality_does_not_apply_to_non_peppol_documents() {
+        let documents = [
+            (VALID, "</Invoice>", "R231", "R233", "R234"),
+            (
+                VALID_CREDIT_NOTE,
+                "</ubl:CreditNote>",
+                "R162",
+                "R164",
+                "R165",
+            ),
+        ];
+
+        for (xml, closing, category_rule, scheme_rule, id_rule) in documents {
+            let cases = [
+                (
+                    "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount></cac:AllowanceCharge>",
+                    category_rule,
+                    "missing TaxCategory",
+                ),
+                (
+                    "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>",
+                    category_rule,
+                    "duplicate TaxCategory",
+                ),
+                (
+                    "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>",
+                    id_rule,
+                    "missing TaxCategory/ID",
+                ),
+                (
+                    "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>",
+                    id_rule,
+                    "duplicate TaxCategory/ID",
+                ),
+                (
+                    "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme/></cac:TaxCategory></cac:AllowanceCharge>",
+                    scheme_rule,
+                    "missing TaxScheme/ID",
+                ),
+                (
+                    "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount><cac:TaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:AllowanceCharge>",
+                    scheme_rule,
+                    "duplicate TaxScheme/ID",
+                ),
+            ];
+
+            for (fragment, rule, description) in cases {
+                let mutated = xml.replace(closing, &format!("{fragment}{closing}"));
+                assert_ne!(mutated, xml, "fixture root must be replaced");
+                let errors = validate(&mutated).unwrap();
+                assert!(
+                    !errors.iter().any(|error| {
+                        error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
+                    }),
+                    "non-Peppol document must not trigger {rule} for {description}: {errors:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn peppol_allowance_tax_category_and_scheme_cardinality_covers_both_documents() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
