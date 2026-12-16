@@ -3556,7 +3556,6 @@ fn validate_peppol_vat_identifiers(
             .collect();
 
         for (party_index, party) in parties.iter().enumerate() {
-        let party_label = format!("{label} Party #{}", party_index + 1);
         let groups: Vec<Node> = party
             .children()
             .filter(|node| {
