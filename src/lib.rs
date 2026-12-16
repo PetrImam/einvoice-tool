@@ -14873,8 +14873,7 @@ mod tests {
                 result
             };
 
-            let missing_scheme_id =
-                rewrite_tax_subtotal_scheme_id(&xml, "");
+            let missing_scheme_id = rewrite_tax_subtotal_scheme_id(&xml, "");
             let errors = validate(&missing_scheme_id).unwrap();
             assert!(
                 errors
@@ -14883,10 +14882,8 @@ mod tests {
                 "missing TaxScheme/ID must trigger {scheme_rule}: {errors:?}"
             );
 
-            let duplicate_scheme_id = rewrite_tax_subtotal_scheme_id(
-                &xml,
-                "<cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID>",
-            );
+            let duplicate_scheme_id =
+                rewrite_tax_subtotal_scheme_id(&xml, "<cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID>");
             let errors = validate(&duplicate_scheme_id).unwrap();
             assert!(
                 errors
