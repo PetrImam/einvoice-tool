@@ -9371,6 +9371,41 @@ mod tests {
     }
 
     #[test]
+    fn peppol_party_tax_scheme_cardinality_does_not_apply_to_non_peppol_documents() {
+        // The shared fixture has mismatched XRechnung/Peppol identifiers,
+        // so it must not be treated as a detected Peppol BIS Billing profile.
+        let missing_company_id =
+            VALID.replacen("<cbc:CompanyID>DE123456789</cbc:CompanyID>", "", 1);
+        assert_ne!(missing_company_id, VALID, "seller CompanyID mutation must apply");
+        let errors = validate(&missing_company_id).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.starts_with("PEPPOL-EN16931-R224:")
+                    || error.starts_with("PEPPOL-EN16931-R155:")
+            }),
+            "non-Peppol document must not receive Peppol PartyTaxScheme CompanyID rules: {errors:?}"
+        );
+
+        let duplicate_tax_scheme_id = VALID.replacen(
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>TAX</cbc:ID></cac:TaxScheme>",
+            1,
+        );
+        assert_ne!(
+            duplicate_tax_scheme_id, VALID,
+            "seller TaxScheme ID mutation must apply"
+        );
+        let errors = validate(&duplicate_tax_scheme_id).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.starts_with("PEPPOL-EN16931-R223:")
+                    || error.starts_with("PEPPOL-EN16931-R154:")
+            }),
+            "non-Peppol document must not receive Peppol PartyTaxScheme TaxScheme ID rules: {errors:?}"
+        );
+    }
+
+    #[test]
     fn peppol_root_cardinality_does_not_apply_to_non_peppol_documents() {
         let duplicate_currency = mutate_root_cbc_element(VALID, "DocumentCurrencyCode", true);
         let errors = validate(&duplicate_currency).unwrap();
