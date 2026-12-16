@@ -676,7 +676,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             ),
         }
     }
-    if let (Some(g), Some(p), true, true) = (gross, payable, third_party_ok, optional_totals_valid) {
+    if let (Some(g), Some(p), true, true) = (gross, payable, third_party_ok, optional_totals_valid)
+    {
         match g.checked_sub(prepaid)
             .and_then(|v| v.checked_add(rounding))
             .and_then(|v| v.checked_add(third_party))
