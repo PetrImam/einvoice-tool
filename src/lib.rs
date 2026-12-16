@@ -11254,8 +11254,7 @@ mod tests {
             let errors = validate(&duplicate).unwrap();
             assert!(
                 errors.iter().any(|error| {
-                    error.contains(&format!("PEPPOL-EN16931-{rule}"))
-                        && error.contains("found 2")
+                    error.contains(&format!("PEPPOL-EN16931-{rule}")) && error.contains("found 2")
                 }),
                 "multiple direct Party elements for {label} must trigger {rule}: {errors:?}"
             );
@@ -11276,8 +11275,7 @@ mod tests {
             let errors = validate(&missing).unwrap();
             assert!(
                 errors.iter().any(|error| {
-                    error.contains(&format!("PEPPOL-EN16931-{rule}"))
-                        && error.contains("found 0")
+                    error.contains(&format!("PEPPOL-EN16931-{rule}")) && error.contains("found 0")
                 }),
                 "missing direct Party element for {label} must trigger {rule}: {errors:?}"
             );
