@@ -11294,6 +11294,28 @@ mod tests {
         );
 
         let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let account_start = credit_note
+            .find("<cac:AccountingCustomerParty>")
+            .expect("CreditNote Buyer wrapper must exist");
+        let party_start = credit_note[account_start..]
+            .find("<cac:Party>")
+            .map(|offset| account_start + offset)
+            .expect("CreditNote Buyer wrapper must contain Party");
+        let party_end = credit_note[party_start..]
+            .find("</cac:Party>")
+            .map(|offset| party_start + offset + "</cac:Party>".len())
+            .expect("CreditNote Buyer Party must be closed");
+        let mut missing_buyer = credit_note.clone();
+        missing_buyer.replace_range(party_start..party_end, "");
+        let errors = validate(&missing_buyer).unwrap();
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("PEPPOL-EN16931-R141") && error.contains("found 0")
+            }),
+            "CreditNote Buyer missing Party must trigger R141: {errors:?}"
+        );
+
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
         let duplicate_supplier = credit_note.replacen(
             "</cac:AccountingSupplierParty>",
             "<cac:Party/></cac:AccountingSupplierParty>",
