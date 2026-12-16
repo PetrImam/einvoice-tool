@@ -11,7 +11,7 @@ mod profile;
 /// Supported profile detection results and helper.
 pub use profile::{ProfileDetection, ProfileKind, detect_profile};
 
-use profile::{is_peppol_profile_id, PEPPOL_CUSTOMIZATION_ID};
+use profile::{PEPPOL_CUSTOMIZATION_ID, is_peppol_profile_id};
 use roxmltree::{Document, Node};
 
 const INVOICE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
@@ -9239,9 +9239,7 @@ mod tests {
                 assert_eq!(
                     errors
                         .iter()
-                        .filter(|error| {
-                            error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
-                        })
+.filter(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) })
                         .count(),
                     1,
                     "duplicate cbc:{element} must trigger {rule} exactly once: {errors:?}"
