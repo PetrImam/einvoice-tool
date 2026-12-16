@@ -194,12 +194,13 @@ fn validate_currency_attributes(
     tax_currency: Option<&str>,
     errors: &mut Vec<String>,
 ) {
-    if let Some(currency) = document_currency {
-        if !valid_currency_code(currency) {
+    match document_currency {
+        Some(currency) if !valid_currency_code(currency) => {
             errors.push(format!(
                 "DocumentCurrencyCode содержит некорректный код валюты: {currency}"
             ));
         }
+        _ => {}
     }
 
     if let Some(currency) = tax_currency {
@@ -488,14 +489,15 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                     j + 1
                 ));
             }
-            if let Some(percent) = subtotal.percent.as_deref() {
-                if !valid_decimal(percent) {
+            match subtotal.percent.as_deref() {
+                Some(percent) if !valid_decimal(percent) => {
                     errors.push(format!(
                         "TaxTotal {}, TaxSubtotal {}: некорректная ставка TaxCategory/Percent",
                         i + 1,
                         j + 1
                     ));
                 }
+                _ => {}
             }
         }
 
@@ -515,8 +517,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             .unwrap_or(false);
 
         if subtotal_amounts_valid && subtotal_currencies_match {
-            if let Some(total_amount) = total.tax_amount.as_ref() {
-                if subtotal_tax_sum != total_amount.amount_cents {
+            match total.tax_amount.as_ref() {
+                Some(total_amount) if subtotal_tax_sum != total_amount.amount_cents => {
                     errors.push(format!(
                         "TaxTotal {}: сумма TaxSubtotal TaxAmount ({}) не равна TaxTotal TaxAmount ({})",
                         i + 1,
@@ -524,6 +526,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                         fmt(total_amount.amount_cents)
                     ));
                 }
+                _ => {}
             }
         }
     }
@@ -631,32 +634,36 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
     require(tax, "Сумма налога TaxTotal/TaxAmount (BT-110)", &mut errors);
 
     if lines_ok {
-        if let Some(t) = line_total {
-            if t != lines_sum {
+        match line_total {
+            Some(t) if t != lines_sum => {
                 errors.push(format!(
                     "Сумма строк ({}) не равна LineExtensionAmount ({})",
                     fmt(lines_sum),
                     fmt(t)
                 ));
             }
+            _ => {}
         }
     }
     if optional_totals_valid {
-        if let (Some(a), Some(b)) = (line_total, net) {
-            match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
-            Some(expected) => {
-                if b != expected {
-                    errors.push(format!(
-                        "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
-                        fmt(b),
-                        fmt(expected)
-                    ));
+        match (line_total, net) {
+            (Some(a), Some(b)) => {
+                match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
+                    Some(expected) => {
+                        if b != expected {
+                            errors.push(format!(
+                                "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
+                                fmt(b),
+                                fmt(expected)
+                            ));
+                        }
+                    }
+                    None => errors.push(
+                        "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
+                    ),
                 }
             }
-            None => errors.push(
-                "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
-            ),
-        }
+            _ => {}
         }
     }
 
@@ -677,8 +684,8 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             ),
         }
     }
-    if let (Some(g), Some(p)) = (gross, payable) {
-        if third_party_ok && optional_totals_valid {
+    match (gross, payable, third_party_ok, optional_totals_valid) {
+        (Some(g), Some(p), true, true) => {
             match g.checked_sub(prepaid)
                 .and_then(|v| v.checked_add(rounding))
                 .and_then(|v| v.checked_add(third_party))
@@ -697,6 +704,7 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
                 ),
             }
         }
+        _ => {}
     }
 
     Ok(errors)
