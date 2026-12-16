@@ -1612,7 +1612,6 @@ fn optional_text(node: Node, path: &[&str]) -> Option<String> {
 fn validate_credit_note_type_code(
     root: Node,
     profile: &ProfileDetection,
-    peppol_cardinality_checked: bool,
     errors: &mut Vec<String>,
 ) {
     // EN 16931 BR-CL-01: CreditNoteTypeCode has its own UNTDID 1001 subset.
@@ -6797,7 +6796,7 @@ fn validate_document(root: Node) -> Vec<String> {
         }
     }
     if is_credit_note {
-        validate_credit_note_type_code(root, &profile, peppol_cardinality_checked, &mut errors);
+        validate_credit_note_type_code(root, &profile, &mut errors);
     } else {
         validate_invoice_type_code(root, &profile, peppol_cardinality_checked, &mut errors);
     }
