@@ -16454,13 +16454,13 @@ mod peppol_reference_period_tests {
     #[test]
     fn peppol_billing_reference_cardinality_uses_document_specific_rules() {
         let invoice_base = peppol_invoice_with_endpoint_ids(true, true);
-        let missing_invoice_reference = invoice_base.replace(
-            "</Invoice>",
-            "<cac:BillingReference/></Invoice>",
-        );
+        let missing_invoice_reference =
+            invoice_base.replace("</Invoice>", "<cac:BillingReference/></Invoice>");
         let errors = validate(&missing_invoice_reference).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R235")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R235")),
             "Invoice BillingReference must emit R235 when InvoiceDocumentReference is missing: {errors:?}"
         );
 
@@ -16470,7 +16470,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&duplicate_invoice_references).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R235")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R235")),
             "Invoice BillingReference must emit R235 for duplicate InvoiceDocumentReference: {errors:?}"
         );
 
@@ -16480,7 +16482,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&valid_invoice_reference).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R235")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R235")),
             "Invoice BillingReference with exactly one InvoiceDocumentReference must pass R235: {errors:?}"
         );
 
@@ -16491,7 +16495,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&missing_credit_reference).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R166")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R166")),
             "CreditNote BillingReference must emit R166 when InvoiceDocumentReference is missing: {errors:?}"
         );
 
@@ -16501,7 +16507,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&duplicate_credit_references).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R166")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R166")),
             "CreditNote BillingReference must emit R166 for duplicate InvoiceDocumentReference: {errors:?}"
         );
 
@@ -16511,7 +16519,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&valid_credit_reference).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R166")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R166")),
             "CreditNote BillingReference with exactly one InvoiceDocumentReference must pass R166: {errors:?}"
         );
     }
