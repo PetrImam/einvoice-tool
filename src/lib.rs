@@ -6715,45 +6715,68 @@ fn validate_document(root: Node) -> Vec<String> {
         } else {
             ("R221", "R222", "R211", "R212")
         };
-        if let Some(seller) = find_path(root, &["AccountingSupplierParty", "Party"]) {
-            validate_party_name_cardinality(seller, "Seller", &mut errors);
-            validate_party_contact_cardinality(seller, "Seller", &mut errors);
-            validate_party_postal_address_cardinality(
-                seller,
-                "Seller",
-                if is_credit_note { "R156" } else { "R225" },
-                if is_credit_note { "R158" } else { "R227" },
-                if is_credit_note { "R159" } else { "R228" },
-                None,
-                &mut errors,
-            );
-            validate_party_legal_entity_cardinality(
-                seller,
+        // Schematron contexts select every direct Party beneath every
+        // matching Accounting*Party wrapper. Do not use find_path here:
+        // malformed duplicate wrappers/Party nodes must not hide later
+        // contexts from their document-specific cardinality assertions.
+        for (
+            account_name,
+            party_label,
+            legal_entity_rule,
+            registration_name_rule,
+            postal_rule,
+            country_rule,
+            country_code_rule,
+        ) in [
+            (
+                "AccountingSupplierParty",
                 "Seller",
                 seller_legal_entity_rule,
                 seller_registration_name_rule,
-                &mut errors,
-            );
-        }
-        if let Some(buyer) = find_path(root, &["AccountingCustomerParty", "Party"]) {
-            validate_party_name_cardinality(buyer, "Buyer", &mut errors);
-            validate_party_contact_cardinality(buyer, "Buyer", &mut errors);
-            validate_party_postal_address_cardinality(
-                buyer,
-                "Buyer",
-                if is_credit_note { "R146" } else { "R215" },
-                if is_credit_note { "R148" } else { "R217" },
-                if is_credit_note { "R149" } else { "R218" },
-                None,
-                &mut errors,
-            );
-            validate_party_legal_entity_cardinality(
-                buyer,
+                if is_credit_note { "R156" } else { "R225" },
+                if is_credit_note { "R158" } else { "R227" },
+                if is_credit_note { "R159" } else { "R228" },
+            ),
+            (
+                "AccountingCustomerParty",
                 "Buyer",
                 buyer_legal_entity_rule,
                 buyer_registration_name_rule,
-                &mut errors,
-            );
+                if is_credit_note { "R146" } else { "R215" },
+                if is_credit_note { "R148" } else { "R217" },
+                if is_credit_note { "R149" } else { "R218" },
+            ),
+        ] {
+            for accounting_party in root.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == account_name
+                    && node.tag_name().namespace() == Some(CAC_NS)
+            }) {
+                for party in accounting_party.children().filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "Party"
+                        && node.tag_name().namespace() == Some(CAC_NS)
+                }) {
+                    validate_party_name_cardinality(party, party_label, &mut errors);
+                    validate_party_contact_cardinality(party, party_label, &mut errors);
+                    validate_party_postal_address_cardinality(
+                        party,
+                        party_label,
+                        postal_rule,
+                        country_rule,
+                        country_code_rule,
+                        None,
+                        &mut errors,
+                    );
+                    validate_party_legal_entity_cardinality(
+                        party,
+                        party_label,
+                        legal_entity_rule,
+                        registration_name_rule,
+                        &mut errors,
+                    );
+                }
+            }
         }
 
         // Peppol BIS narrows UBL PartyIdentification cardinality by context:
@@ -11501,6 +11524,64 @@ mod tests {
                     && error.contains("exactly one cbc:RegistrationName")
                     && error.contains("found 0")),
                 "CreditNote {account_name} missing RegistrationName must trigger {name_rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_nested_party_cardinality_checks_every_party_context() {
+        let cases = [
+            (
+                as_peppol_credit_note(VALID_CREDIT_NOTE),
+                "AccountingSupplierParty",
+                "R152",
+                "R153",
+            ),
+            (
+                as_peppol_credit_note(VALID_CREDIT_NOTE),
+                "AccountingCustomerParty",
+                "R142",
+                "R143",
+            ),
+            (
+                peppol_invoice_with_endpoint_ids(true, true),
+                "AccountingSupplierParty",
+                "R221",
+                "R222",
+            ),
+            (
+                peppol_invoice_with_endpoint_ids(true, true),
+                "AccountingCustomerParty",
+                "R211",
+                "R212",
+            ),
+        ];
+
+        for (xml, account_name, legal_entity_rule, registration_name_rule) in cases {
+            let duplicate_without_legal_entity = xml.replacen(
+                &format!("</cac:{account_name}>"),
+                "<cac:Party/></cac:{account_name}>",
+                1,
+            );
+            let errors = validate(&duplicate_without_legal_entity).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(legal_entity_rule)
+                    && error.contains("exactly one cac:PartyLegalEntity")
+                    && error.contains("found 0")),
+                "every {account_name}/Party context must be checked for {legal_entity_rule}: {errors:?}"
+            );
+
+            let duplicate_without_registration_name = xml.replacen(
+                &format!("</cac:{account_name}>"),
+                "<cac:Party><cac:PartyLegalEntity/></cac:Party></cac:{account_name}>",
+                1,
+            );
+            let errors = validate(&duplicate_without_registration_name).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(registration_name_rule)
+                    && error.contains("exactly one cbc:RegistrationName")
+                    && error.contains("found 0")),
+                "every {account_name}/PartyLegalEntity context must be checked for {registration_name_rule}: {errors:?}"
             );
         }
     }
