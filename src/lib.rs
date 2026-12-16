@@ -15945,6 +15945,82 @@ mod peppol_reference_period_tests {
     }
 
     #[test]
+    fn peppol_allowance_tax_category_and_scheme_cardinality_covers_both_documents() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+
+        let valid_category = "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>";
+        let missing_category_id = "<cac:TaxCategory><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>";
+        let duplicate_category_id = "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>";
+        let missing_scheme_id = "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme/></cac:TaxCategory>";
+        let duplicate_scheme_id = "<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>";
+        let allowance = |categories: &str| {
+            format!(
+                "<cac:AllowanceCharge><cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID=\"EUR\">0.00</cbc:Amount>{categories}</cac:AllowanceCharge>"
+            )
+        };
+        let append = |base: &str, closing: &str, fragment: &str| {
+            base.replace(closing, &format!("{fragment}{closing}"))
+        };
+
+        for (document, closing, category_rule, scheme_rule, id_rule) in [
+            (&invoice, "</Invoice>", "R231", "R233", "R234"),
+            (&credit_note, "</ubl:CreditNote>", "R162", "R164", "R165"),
+        ] {
+            let valid = append(
+                document,
+                closing,
+                &allowance(valid_category),
+            );
+            let valid_errors = validate(&valid).unwrap();
+            for rule in [category_rule, scheme_rule, id_rule] {
+                assert!(
+                    !valid_errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                    "{rule} must accept exactly one child: {valid_errors:?}"
+                );
+            }
+
+            let missing_category = append(document, closing, &allowance(""));
+            assert!(
+                validate(&missing_category).unwrap().iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
+                "{category_rule} must reject a missing TaxCategory"
+            );
+
+            let duplicate_categories = append(
+                document,
+                closing,
+                &allowance(&format!("{valid_category}{valid_category}")),
+            );
+            assert!(
+                validate(&duplicate_categories).unwrap().iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
+                "{category_rule} must reject duplicate TaxCategory children"
+            );
+
+            for (fragment, description) in [
+                (missing_category_id, "missing TaxCategory/ID"),
+                (duplicate_category_id, "duplicate TaxCategory/ID"),
+            ] {
+                let xml = append(document, closing, &allowance(fragment));
+                assert!(
+                    validate(&xml).unwrap().iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{id_rule}"))),
+                    "{id_rule} must reject {description}"
+                );
+            }
+
+            for (fragment, description) in [
+                (missing_scheme_id, "missing TaxScheme/ID"),
+                (duplicate_scheme_id, "duplicate TaxScheme/ID"),
+            ] {
+                let xml = append(document, closing, &allowance(fragment));
+                assert!(
+                    validate(&xml).unwrap().iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))),
+                    "{scheme_rule} must reject {description}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn peppol_invoice_line_item_cardinality_covers_nested_groups() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
 
