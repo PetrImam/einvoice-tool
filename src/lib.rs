@@ -11325,7 +11325,9 @@ mod tests {
         let errors = validate(&without_seller_party).unwrap();
         for rule in ["R020", "R160"] {
             assert!(
-                !errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                !errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "CreditNote without Seller Party must not trigger Party-scoped {rule}: {errors:?}"
             );
         }
