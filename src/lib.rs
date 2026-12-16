@@ -14466,9 +14466,9 @@ mod tests {
             let errors = validate(&missing_total).unwrap();
             assert!(
                 !errors.iter().any(|error| {
-                    rules.iter().any(|(_, rule)| {
-                        error.contains(&format!("PEPPOL-EN16931-{rule}"))
-                    })
+                    rules
+                        .iter()
+                        .any(|(_, rule)| error.contains(&format!("PEPPOL-EN16931-{rule}")))
                 }),
                 "missing LegalMonetaryTotal context must not trigger its Peppol assertions: {errors:?}"
             );
