@@ -11,7 +11,7 @@ mod profile;
 /// Supported profile detection results and helper.
 pub use profile::{ProfileDetection, ProfileKind, detect_profile};
 
-use profile::PEPPOL_CUSTOMIZATION_ID;
+use profile::{is_peppol_profile_id, PEPPOL_CUSTOMIZATION_ID};
 use roxmltree::{Document, Node};
 
 const INVOICE_NS: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
@@ -1536,6 +1536,57 @@ fn profile_identifier_counts(root: Node) -> (usize, usize) {
     (customization_id_count, profile_id_count)
 }
 
+fn has_peppol_profile_evidence(root: Node) -> bool {
+    let has_peppol_customization_id = root.children().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "CustomizationID"
+            && node.tag_name().namespace() == Some(CBC_NS)
+            && node.text().map(str::trim) == Some(PEPPOL_CUSTOMIZATION_ID)
+    });
+    let has_peppol_process_id = root.children().any(|node| {
+        node.is_element()
+            && node.tag_name().name() == "ProfileID"
+            && node.tag_name().namespace() == Some(CBC_NS)
+            && node.text().map(str::trim).is_some_and(is_peppol_profile_id)
+    });
+
+    has_peppol_customization_id || has_peppol_process_id
+}
+
+fn validate_peppol_root_cardinality(root: Node, is_credit_note: bool, errors: &mut Vec<String>) {
+    let rules: &[(&str, &str)] = if is_credit_note {
+        &[
+            ("CreditNoteTypeCode", "R205"),
+            ("CustomizationID", "R206"),
+            ("DocumentCurrencyCode", "R207"),
+            ("ProfileID", "R208"),
+        ]
+    } else {
+        &[
+            ("InvoiceTypeCode", "R275"),
+            ("CustomizationID", "R273"),
+            ("DocumentCurrencyCode", "R274"),
+            ("ProfileID", "R276"),
+        ]
+    };
+
+    for (element_name, rule_id) in rules {
+        let count = root
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == *element_name
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if count != 1 {
+            errors.push(format!(
+                "PEPPOL-EN16931-{rule_id}: cbc:{element_name} должен присутствовать ровно один раз; найдено {count}"
+            ));
+        }
+    }
+}
+
 fn has_unambiguous_profile_identifiers(root: Node) -> bool {
     profile_identifier_counts(root) == (1, 1)
 }
@@ -1551,6 +1602,7 @@ fn optional_text(node: Node, path: &[&str]) -> Option<String> {
 fn validate_credit_note_type_code(
     root: Node,
     profile: &ProfileDetection,
+    peppol_cardinality_checked: bool,
     errors: &mut Vec<String>,
 ) {
     // EN 16931 BR-CL-01: CreditNoteTypeCode has its own UNTDID 1001 subset.
@@ -1571,9 +1623,11 @@ fn validate_credit_note_type_code(
     // UBL CreditNote syntax and Peppol R205 require exactly one BT-3.
     // The generic mandatory-field check reports the missing (zero) case.
     if type_codes.len() > 1 {
-        errors.push(
-            "R205: CreditNoteTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
-        );
+        if !peppol_cardinality_checked {
+            errors.push(
+                "UBL-STRUCTURE-CARDINALITY: cbc:CreditNoteTypeCode должен присутствовать не более одного раза".to_string(),
+            );
+        }
         return;
     }
 
@@ -1599,7 +1653,12 @@ fn validate_credit_note_type_code(
     }
 }
 
-fn validate_invoice_type_code(root: Node, profile: &ProfileDetection, errors: &mut Vec<String>) {
+fn validate_invoice_type_code(
+    root: Node,
+    profile: &ProfileDetection,
+    peppol_cardinality_checked: bool,
+    errors: &mut Vec<String>,
+) {
     let type_codes: Vec<Node> = root
         .children()
         .filter(|node| {
@@ -1612,8 +1671,11 @@ fn validate_invoice_type_code(root: Node, profile: &ProfileDetection, errors: &m
     // UBL Invoice requires exactly one BT-3. The generic mandatory-field
     // check reports the missing (zero) case; this catches duplicates.
     if type_codes.len() > 1 {
-        errors
-            .push("BR-04: InvoiceTypeCode (BT-3) должен присутствовать ровно один раз".to_string());
+        if !peppol_cardinality_checked {
+            errors.push(
+                "BR-04: InvoiceTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
+            );
+        }
         return;
     }
 
@@ -6530,6 +6592,10 @@ fn validate_document(root: Node) -> Vec<String> {
     } else {
         detect_profile(customization_id.as_deref(), profile_id.as_deref())
     };
+    let peppol_cardinality_checked = has_peppol_profile_evidence(root);
+    if peppol_cardinality_checked {
+        validate_peppol_root_cardinality(root, is_credit_note, &mut errors);
+    }
     if matches!(
         &profile,
         ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
@@ -6718,9 +6784,9 @@ fn validate_document(root: Node) -> Vec<String> {
         }
     }
     if is_credit_note {
-        validate_credit_note_type_code(root, &profile, &mut errors);
+        validate_credit_note_type_code(root, &profile, peppol_cardinality_checked, &mut errors);
     } else {
-        validate_invoice_type_code(root, &profile, &mut errors);
+        validate_invoice_type_code(root, &profile, peppol_cardinality_checked, &mut errors);
     }
     validate_profile_buyer_reference(root, &profile, &mut errors);
     validate_peppol_german_domestic_rules(root, &profile, &mut errors);
@@ -9111,6 +9177,89 @@ mod tests {
             "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
             "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
         )
+    }
+
+    fn mutate_root_cbc_element(xml: &str, name: &str, duplicate: bool) -> String {
+        let opening = format!("<cbc:{name}");
+        let start = xml.find(&opening).expect("root CBC element must exist");
+        let opening_end = xml[start..].find('>').expect("element must open") + start + 1;
+        let closing = format!("</cbc:{name}>");
+        let end_start = xml[opening_end..]
+            .find(&closing)
+            .expect("element must close")
+            + opening_end;
+        let end = end_start + closing.len();
+
+        if duplicate {
+            let element = &xml[start..end];
+            format!("{}{}{}", &xml[..end], element, &xml[end..])
+        } else {
+            format!("{}{}", &xml[..start], &xml[end..])
+        }
+    }
+
+    #[test]
+    fn peppol_root_cardinality_rules_cover_missing_and_duplicate_header_elements() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let documents = [
+            (
+                invoice,
+                [
+                    ("InvoiceTypeCode", "R275"),
+                    ("CustomizationID", "R273"),
+                    ("DocumentCurrencyCode", "R274"),
+                    ("ProfileID", "R276"),
+                ],
+            ),
+            (
+                credit_note,
+                [
+                    ("CreditNoteTypeCode", "R205"),
+                    ("CustomizationID", "R206"),
+                    ("DocumentCurrencyCode", "R207"),
+                    ("ProfileID", "R208"),
+                ],
+            ),
+        ];
+
+        for (xml, rules) in documents {
+            for (element, rule) in rules {
+                let missing = mutate_root_cbc_element(&xml, element, false);
+                let errors = validate(&missing).unwrap();
+                assert!(
+                    errors
+                        .iter()
+                        .any(|error| error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))),
+                    "missing cbc:{element} must trigger {rule}: {errors:?}"
+                );
+
+                let duplicate = mutate_root_cbc_element(&xml, element, true);
+                let errors = validate(&duplicate).unwrap();
+                assert_eq!(
+                    errors
+                        .iter()
+                        .filter(|error| {
+                            error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
+                        })
+                        .count(),
+                    1,
+                    "duplicate cbc:{element} must trigger {rule} exactly once: {errors:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn peppol_root_cardinality_does_not_apply_to_non_peppol_documents() {
+        let duplicate_currency = mutate_root_cbc_element(VALID, "DocumentCurrencyCode", true);
+        let errors = validate(&duplicate_currency).unwrap();
+        assert!(
+            !errors
+                .iter()
+                .any(|error| error.starts_with("PEPPOL-EN16931-R274:")),
+            "XRechnung must not receive Peppol root-cardinality rules: {errors:?}"
+        );
     }
 
     fn replace_payment_means(xml: &str, payment_means: &str) -> String {
