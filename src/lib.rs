@@ -14828,10 +14828,53 @@ mod tests {
                 "duplicate TaxCategory/ID must trigger {category_rule}: {errors:?}"
             );
 
-            let missing_scheme_id = xml.replace(
-                "<cac:TaxScheme>\n                    <cbc:ID>VAT</cbc:ID>\n                </cac:TaxScheme>",
-                "<cac:TaxScheme/>",
-            );
+            let rewrite_tax_subtotal_scheme_id = |source: &str, replacement: &str| {
+                let subtotal_start = source
+                    .find("<cac:TaxSubtotal")
+                    .expect("fixture must contain root TaxSubtotal");
+                let subtotal_content_start = source[subtotal_start..]
+                    .find('>')
+                    .map(|offset| subtotal_start + offset + 1)
+                    .expect("TaxSubtotal opening tag must be closed");
+                let subtotal_end = source[subtotal_content_start..]
+                    .find("</cac:TaxSubtotal>")
+                    .map(|offset| subtotal_content_start + offset)
+                    .expect("TaxSubtotal must be closed");
+                let category_start = source[subtotal_content_start..subtotal_end]
+                    .find("<cac:TaxCategory")
+                    .map(|offset| subtotal_content_start + offset)
+                    .expect("TaxSubtotal must contain TaxCategory");
+                let category_end = source[category_start..subtotal_end]
+                    .find("</cac:TaxCategory>")
+                    .map(|offset| category_start + offset)
+                    .expect("TaxCategory must be closed");
+                let scheme_start = source[category_start..category_end]
+                    .find("<cac:TaxScheme")
+                    .map(|offset| category_start + offset)
+                    .expect("TaxCategory must contain TaxScheme");
+                let scheme_content_start = source[scheme_start..]
+                    .find('>')
+                    .map(|offset| scheme_start + offset + 1)
+                    .expect("TaxScheme opening tag must be closed");
+                let scheme_end = source[scheme_content_start..category_end]
+                    .find("</cac:TaxScheme>")
+                    .map(|offset| scheme_content_start + offset)
+                    .expect("TaxScheme must be closed");
+                let id_start = source[scheme_content_start..scheme_end]
+                    .find("<cbc:ID")
+                    .map(|offset| scheme_content_start + offset)
+                    .expect("TaxScheme must contain cbc:ID");
+                let id_end = source[id_start..scheme_end]
+                    .find("</cbc:ID>")
+                    .map(|offset| id_start + offset + "</cbc:ID>".len())
+                    .expect("TaxScheme cbc:ID must be closed");
+                let mut result = source.to_owned();
+                result.replace_range(id_start..id_end, replacement);
+                result
+            };
+
+            let missing_scheme_id =
+                rewrite_tax_subtotal_scheme_id(&xml, "");
             let errors = validate(&missing_scheme_id).unwrap();
             assert!(
                 errors
@@ -14840,9 +14883,9 @@ mod tests {
                 "missing TaxScheme/ID must trigger {scheme_rule}: {errors:?}"
             );
 
-            let duplicate_scheme_id = xml.replace(
-                "<cac:TaxScheme>\n                    <cbc:ID>VAT</cbc:ID>\n                </cac:TaxScheme>",
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            let duplicate_scheme_id = rewrite_tax_subtotal_scheme_id(
+                &xml,
+                "<cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID>",
             );
             let errors = validate(&duplicate_scheme_id).unwrap();
             assert!(
