@@ -16434,7 +16434,10 @@ mod peppol_reference_period_tests {
         );
 
         let duplicate_tax_scheme_id = edit_first_line(&credit_note, "CreditNoteLine", |line| {
-            line.replace("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID>")
+            line.replace(
+                "<cbc:ID>VAT</cbc:ID>",
+                "<cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID>",
+            )
         });
         let errors = validate(&duplicate_tax_scheme_id).unwrap();
         assert!(
