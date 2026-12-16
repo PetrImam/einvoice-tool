@@ -9376,7 +9376,10 @@ mod tests {
         // so it must not be treated as a detected Peppol BIS Billing profile.
         let missing_company_id =
             VALID.replacen("<cbc:CompanyID>DE123456789</cbc:CompanyID>", "", 1);
-        assert_ne!(missing_company_id, VALID, "seller CompanyID mutation must apply");
+        assert_ne!(
+            missing_company_id, VALID,
+            "seller CompanyID mutation must apply"
+        );
         let errors = validate(&missing_company_id).unwrap();
         assert!(
             !errors.iter().any(|error| {
