@@ -24203,6 +24203,105 @@ mod peppol_common_rule_tests {
     }
 
     #[test]
+    fn peppol_accounting_party_cardinality_does_not_apply_to_non_peppol_documents() {
+        let mutate_account = |xml: &str, account_name: &str, mutation: &str| {
+            let account_open = format!("<cac:{account_name}>");
+            let account_start = xml
+                .find(&account_open)
+                .expect("accounting party wrapper must exist");
+            let account_close = format!("</cac:{account_name}>");
+            let account_end = account_start
+                + xml[account_start..]
+                    .find(&account_close)
+                    .expect("accounting party wrapper must close")
+                + account_close.len();
+            let account = &xml[account_start..account_end];
+            let changed = match mutation {
+                "missing-party" => {
+                    let party_start = account.find("<cac:Party>").expect("Party must exist");
+                    let party_end = party_start
+                        + account[party_start..]
+                            .find("</cac:Party>")
+                            .expect("Party must close")
+                        + "</cac:Party>".len();
+                    format!("{}{}", &account[..party_start], &account[party_end..])
+                }
+                "missing-legal-entity" => account
+                    .replacen(
+                        "<cac:PartyLegalEntity>",
+                        "<cac:RemovedPartyLegalEntity>",
+                        1,
+                    )
+                    .replacen(
+                        "</cac:PartyLegalEntity>",
+                        "</cac:RemovedPartyLegalEntity>",
+                        1,
+                    ),
+                "duplicate-registration-name" => account.replacen(
+                    "</cac:PartyLegalEntity>",
+                    "<cbc:RegistrationName>Duplicate</cbc:RegistrationName></cac:PartyLegalEntity>",
+                    1,
+                ),
+                "duplicate-endpoint" => account.replacen(
+                    "</cac:Party>",
+                    "<cbc:EndpointID schemeID=\"EM\">duplicate-1</cbc:EndpointID><cbc:EndpointID schemeID=\"EM\">duplicate-2</cbc:EndpointID></cac:Party>",
+                    1,
+                ),
+                _ => panic!("unknown accounting party mutation"),
+            };
+            assert_ne!(
+                changed, account,
+                "accounting party mutation must change the selected wrapper"
+            );
+            format!(
+                "{}{}{}",
+                &xml[..account_start],
+                changed,
+                &xml[account_end..]
+            )
+        };
+
+        let documents = [
+            (
+                VALID_INVOICE,
+                "Invoice",
+                [
+                    ("AccountingSupplierParty", "R220", "R221", "R222", "R229"),
+                    ("AccountingCustomerParty", "R210", "R211", "R212", "R219"),
+                ],
+            ),
+            (
+                VALID_CREDIT_NOTE,
+                "CreditNote",
+                [
+                    ("AccountingSupplierParty", "R151", "R152", "R153", "R160"),
+                    ("AccountingCustomerParty", "R141", "R142", "R143", "R150"),
+                ],
+            ),
+        ];
+
+        for (xml, document_kind, parties) in documents {
+            for (account_name, party_rule, legal_rule, name_rule, endpoint_rule) in parties {
+                for (mutation, rule) in [
+                    ("missing-party", party_rule),
+                    ("missing-legal-entity", legal_rule),
+                    ("duplicate-registration-name", name_rule),
+                    ("duplicate-endpoint", endpoint_rule),
+                ] {
+                    let mutated = mutate_account(xml, account_name, mutation);
+                    let errors = validate(&mutated).unwrap();
+                    assert!(
+                        !errors.iter().any(|error| {
+                            error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
+                        }),
+                        "non-Peppol {document_kind} {account_name} must not trigger {rule} for {mutation}: {errors:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn peppol_party_postal_address_and_country_cardinality_is_checked() {
         let valid = r#"<cac:Party xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PostalAddress><cbc:StreetName>Main Street</cbc:StreetName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:Party>"#;
         let validate_party = |xml: &str| {
