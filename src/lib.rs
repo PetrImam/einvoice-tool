@@ -11301,20 +11301,17 @@ mod tests {
     #[test]
     fn accounting_party_missing_context_does_not_trigger_party_scoped_endpoint_rules() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
-        let without_buyer_party = invoice
-            .replace(
-                "<cac:AccountingCustomerParty>",
-                "<cac:AccountingCustomerParty>",
-            )
-            .replacen(
-                "</cac:Party></cac:AccountingCustomerParty>",
-                "</cac:AccountingCustomerParty>",
-                1,
-            );
+        let without_buyer_party = invoice.replacen(
+            "</cac:Party></cac:AccountingCustomerParty>",
+            "</cac:AccountingCustomerParty>",
+            1,
+        );
         let errors = validate(&without_buyer_party).unwrap();
         for rule in ["R010", "R219"] {
             assert!(
-                !errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                !errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "Invoice without Buyer Party must not trigger Party-scoped {rule}: {errors:?}"
             );
         }
