@@ -12764,9 +12764,13 @@ mod tests {
             );
 
             let seller_with_two_tax_schemes = xml.replacen(
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme>",
+                "</cac:TaxScheme>",
+                "</cac:TaxScheme><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme>",
                 1,
+            );
+            assert_ne!(
+                seller_with_two_tax_schemes, xml,
+                "{document_kind}: multiple TaxScheme mutation must change the XML"
             );
             let errors = validate(&seller_with_two_tax_schemes).unwrap();
             assert!(
@@ -12778,9 +12782,13 @@ mod tests {
             );
 
             let seller_tax_scheme_with_duplicate_ids = xml.replacen(
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
-                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>TAX</cbc:ID></cac:TaxScheme>",
+                "<cbc:ID>VAT</cbc:ID>",
+                "<cbc:ID>VAT</cbc:ID><cbc:ID>TAX</cbc:ID>",
                 1,
+            );
+            assert_ne!(
+                seller_tax_scheme_with_duplicate_ids, xml,
+                "{document_kind}: duplicate TaxScheme ID mutation must change the XML"
             );
             let errors = validate(&seller_tax_scheme_with_duplicate_ids).unwrap();
             assert!(
