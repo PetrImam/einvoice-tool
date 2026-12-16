@@ -12822,7 +12822,12 @@ mod tests {
             let buyer = &document[start..end];
             let changed_buyer = buyer.replacen(old, new, 1);
             assert_ne!(changed_buyer, buyer, "Buyer mutation must change the XML");
-            format!("{}{}{}", &document[..start], changed_buyer, &document[end..])
+            format!(
+                "{}{}{}",
+                &document[..start],
+                changed_buyer,
+                &document[end..]
+            )
         };
 
         for (document_kind, source, buyer_company_id, company_rule, scheme_rule) in [
@@ -12864,7 +12869,9 @@ mod tests {
             let buyer_duplicate_company_id = mutate_buyer(
                 &buyer_with_group,
                 &format!("<cbc:CompanyID>{buyer_company_id}</cbc:CompanyID>"),
-                &format!("<cbc:CompanyID>{buyer_company_id}</cbc:CompanyID><cbc:CompanyID>FR987654321</cbc:CompanyID>"),
+                &format!(
+                    "<cbc:CompanyID>{buyer_company_id}</cbc:CompanyID><cbc:CompanyID>FR987654321</cbc:CompanyID>"
+                ),
             );
             let errors = validate(&buyer_duplicate_company_id).unwrap();
             assert!(
@@ -12876,11 +12883,8 @@ mod tests {
                 "{document_kind}: duplicate Buyer CompanyID must trigger {company_rule}: {errors:?}"
             );
 
-            let buyer_missing_tax_scheme_id = mutate_buyer(
-                &buyer_with_group,
-                "<cbc:ID>VAT</cbc:ID>",
-                "",
-            );
+            let buyer_missing_tax_scheme_id =
+                mutate_buyer(&buyer_with_group, "<cbc:ID>VAT</cbc:ID>", "");
             let errors = validate(&buyer_missing_tax_scheme_id).unwrap();
             assert!(
                 errors.iter().any(|error| {
