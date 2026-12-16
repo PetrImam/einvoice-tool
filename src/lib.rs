@@ -645,19 +645,17 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             _ => {}
         }
     }
-    if optional_totals_valid {
-        if let (Some(a), Some(b)) = (line_total, net) {
-            match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
-                Some(expected) if b != expected => errors.push(format!(
-                    "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
-                    fmt(b),
-                    fmt(expected)
-                )),
-                Some(_) => {}
-                None => errors.push(
-                    "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
-                ),
-            }
+    if let (true, Some(a), Some(b)) = (optional_totals_valid, line_total, net) {
+        match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
+            Some(expected) if b != expected => errors.push(format!(
+                "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
+                fmt(b),
+                fmt(expected)
+            )),
+            Some(_) => {}
+            None => errors.push(
+                "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
+            ),
         }
     }
 
