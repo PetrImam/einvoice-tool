@@ -17277,6 +17277,42 @@ mod peppol_reference_period_tests {
     }
 
     #[test]
+    fn peppol_external_reference_uri_cardinality_does_not_apply_to_non_peppol_documents() {
+        let documents = [
+            (VALID, "</Invoice>", "R230"),
+            (VALID_CREDIT_NOTE, "</ubl:CreditNote>", "R161"),
+        ];
+
+        for (xml, root_close, rule) in documents {
+            let missing_uri = xml.replace(
+                root_close,
+                &format!(
+                    "<cac:AdditionalDocumentReference><cac:Attachment><cac:ExternalReference/></cac:Attachment></cac:AdditionalDocumentReference>{root_close}"
+                ),
+            );
+            assert_ne!(missing_uri, xml, "test fixture root must be replaced");
+            let errors = validate(&missing_uri).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))),
+                "non-Peppol document must not trigger {rule} for a missing URI: {errors:?}"
+            );
+
+            let duplicate_uri = xml.replace(
+                root_close,
+                &format!(
+                    "<cac:AdditionalDocumentReference><cac:Attachment><cac:ExternalReference><cbc:URI>https://one.example</cbc:URI><cbc:URI>https://two.example</cbc:URI></cac:ExternalReference></cac:Attachment></cac:AdditionalDocumentReference>{root_close}"
+                ),
+            );
+            assert_ne!(duplicate_uri, xml, "test fixture root must be replaced");
+            let errors = validate(&duplicate_uri).unwrap();
+            assert!(
+                !errors.iter().any(|error| error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))),
+                "non-Peppol document must not trigger {rule} for duplicate URIs: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_billing_reference_cardinality_uses_document_specific_rules() {
         let invoice_base = peppol_invoice_with_endpoint_ids(true, true);
         let missing_invoice_reference =
