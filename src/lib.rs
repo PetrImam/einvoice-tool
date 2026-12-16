@@ -11578,9 +11578,11 @@ mod tests {
             );
             let errors = validate(&duplicate_without_registration_name).unwrap();
             assert!(
-                errors.iter().any(|error| error.contains(registration_name_rule)
-                    && error.contains("exactly one cbc:RegistrationName")
-                    && error.contains("found 0")),
+                errors
+                    .iter()
+                    .any(|error| error.contains(registration_name_rule)
+                        && error.contains("exactly one cbc:RegistrationName")
+                        && error.contains("found 0")),
                 "every {account_name}/PartyLegalEntity context must be checked for {registration_name_rule}: {errors:?}"
             );
         }
