@@ -9421,7 +9421,7 @@ mod tests {
     }
 
     #[test]
-    fn peppol_root_cardinality_fallback_requires_peppol_profile_id_when_customization_id_is_missing() {
+    fn peppol_root_cardinality_uses_profile_id_when_customization_is_missing() {
         // With BT-24 absent, a recognized Peppol BT-23 is the only remaining
         // evidence for the Peppol root-cardinality assertions.
         let missing_customization = mutate_root_cbc_element(VALID, "CustomizationID", false);
