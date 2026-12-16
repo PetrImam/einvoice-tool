@@ -2329,9 +2329,20 @@ fn validate_peppol_reference_and_period_rules(
     }
 }
 
-fn validate_billing_references(root: Node, errors: &mut Vec<String>) {
-    // BG-3 is optional (0..n). If a BillingReference is supplied, it must
-    // identify exactly one preceding invoice document (BR-55 / Peppol R166).
+fn validate_billing_references(
+    root: Node,
+    profile: &ProfileDetection,
+    is_credit_note: bool,
+    errors: &mut Vec<String>,
+) {
+    // BG-3 is optional (0..n). Each supplied BillingReference must contain
+    // exactly one InvoiceDocumentReference. Peppol has document-specific
+    // inferred cardinality assertions for this child element.
+    let peppol_rule = if is_credit_note { "R166" } else { "R235" };
+    let is_peppol = matches!(
+        profile,
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+    );
     let billing_references: Vec<Node> = root
         .children()
         .filter(|node| {
@@ -2352,10 +2363,18 @@ fn validate_billing_references(root: Node, errors: &mut Vec<String>) {
             .collect();
 
         if invoice_references.len() != 1 {
-            errors.push(format!(
-                "BG-3: BillingReference #{} должен содержать ровно один InvoiceDocumentReference",
-                index + 1
-            ));
+            if is_peppol {
+                errors.push(format!(
+                    "PEPPOL-EN16931-{peppol_rule}: BillingReference #{} должен содержать ровно один InvoiceDocumentReference; найдено {}",
+                    index + 1,
+                    invoice_references.len()
+                ));
+            } else {
+                errors.push(format!(
+                    "BG-3: BillingReference #{} должен содержать ровно один InvoiceDocumentReference",
+                    index + 1
+                ));
+            }
             continue;
         }
 
@@ -6828,7 +6847,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_vat_identifiers(root, &profile, is_credit_note, &mut errors);
     validate_peppol_conditional_vat_identifiers(root, &profile, &mut errors);
     validate_peppol_no_empty_elements(root, &profile, &mut errors);
-    validate_billing_references(root, &mut errors);
+    validate_billing_references(root, &profile, is_credit_note, &mut errors);
     validate_peppol_reference_and_period_rules(root, &profile, line_element, &mut errors);
 
     // 2. Document lines (InvoiceLine or CreditNoteLine).
@@ -16429,6 +16448,71 @@ mod peppol_reference_period_tests {
                 .iter()
                 .any(|error| error.contains("PEPPOL-EN16931-R161")),
             "CreditNote ExternalReference must reject duplicate URI: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_billing_reference_cardinality_uses_document_specific_rules() {
+        let invoice_base = peppol_invoice_with_endpoint_ids(true, true);
+        let missing_invoice_reference = invoice_base.replace(
+            "</Invoice>",
+            "<cac:BillingReference/></Invoice>",
+        );
+        let errors = validate(&missing_invoice_reference).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R235")),
+            "Invoice BillingReference must emit R235 when InvoiceDocumentReference is missing: {errors:?}"
+        );
+
+        let duplicate_invoice_references = invoice_base.replace(
+            "</Invoice>",
+            "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-1</cbc:ID></cac:InvoiceDocumentReference><cac:InvoiceDocumentReference><cbc:ID>INV-2</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference></Invoice>",
+        );
+        let errors = validate(&duplicate_invoice_references).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R235")),
+            "Invoice BillingReference must emit R235 for duplicate InvoiceDocumentReference: {errors:?}"
+        );
+
+        let valid_invoice_reference = invoice_base.replace(
+            "</Invoice>",
+            "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-1</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference></Invoice>",
+        );
+        let errors = validate(&valid_invoice_reference).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R235")),
+            "Invoice BillingReference with exactly one InvoiceDocumentReference must pass R235: {errors:?}"
+        );
+
+        let credit_base = as_peppol_credit_note(VALID_CREDIT_NOTE);
+        let missing_credit_reference = credit_base.replace(
+            "</ubl:CreditNote>",
+            "<cac:BillingReference/></ubl:CreditNote>",
+        );
+        let errors = validate(&missing_credit_reference).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R166")),
+            "CreditNote BillingReference must emit R166 when InvoiceDocumentReference is missing: {errors:?}"
+        );
+
+        let duplicate_credit_references = credit_base.replace(
+            "</ubl:CreditNote>",
+            "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-1</cbc:ID></cac:InvoiceDocumentReference><cac:InvoiceDocumentReference><cbc:ID>INV-2</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference></ubl:CreditNote>",
+        );
+        let errors = validate(&duplicate_credit_references).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R166")),
+            "CreditNote BillingReference must emit R166 for duplicate InvoiceDocumentReference: {errors:?}"
+        );
+
+        let valid_credit_reference = credit_base.replace(
+            "</ubl:CreditNote>",
+            "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-1</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference></ubl:CreditNote>",
+        );
+        let errors = validate(&valid_credit_reference).unwrap();
+        assert!(
+            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R166")),
+            "CreditNote BillingReference with exactly one InvoiceDocumentReference must pass R166: {errors:?}"
         );
     }
 
