@@ -11361,7 +11361,7 @@ mod tests {
             let errors = validate(&missing).unwrap();
             assert!(
                 errors.iter().any(|error| {
-                    error.contains(&format!("PEPPOL-EN16931-{rule}")) && error.contains("найдено 0")
+                    error.contains(&format!("PEPPOL-EN16931-{rule}")) && error.contains("found 0")
                 }),
                 "missing direct Party element for {label} must trigger {rule}: {errors:?}"
             );
@@ -13056,7 +13056,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{company_id_rule}"))
-                        && error.contains("found 0")
+                        && error.contains("найдено 0")
                 }),
                 "the second {account_name}/Party without CompanyID must trigger {company_id_rule}: {errors:?}"
             );
