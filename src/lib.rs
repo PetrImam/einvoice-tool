@@ -3556,140 +3556,140 @@ fn validate_peppol_vat_identifiers(
             .collect();
 
         for party in &parties {
-        let groups: Vec<Node> = party
-            .children()
-            .filter(|node| {
-                node.is_element()
-                    && node.tag_name().name() == "PartyTaxScheme"
-                    && node.tag_name().namespace() == Some(CAC_NS)
-            })
-            .collect();
-
-        // Peppol BIS narrows the UBL PartyTaxScheme repetition:
-        // Seller permits 0..2 groups, while Buyer permits 0..1.
-        // Validate the party-level limit in addition to each group's children.
-        let max_groups = if account_name == "AccountingSupplierParty" {
-            2
-        } else {
-            1
-        };
-        if groups.len() > max_groups {
-            errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:{account_name}/cac:Party/cac:PartyTaxScheme допускается не более {max_groups} групп; найдено {}",
-                groups.len()
-            ));
-        }
-
-        let mut seller_vat_groups = 0usize;
-        let mut seller_tax_registration_groups = 0usize;
-
-        for (index, group) in groups.iter().enumerate() {
-            let tax_schemes: Vec<Node> = group
+            let groups: Vec<Node> = party
                 .children()
                 .filter(|node| {
                     node.is_element()
-                        && node.tag_name().name() == "TaxScheme"
+                        && node.tag_name().name() == "PartyTaxScheme"
                         && node.tag_name().namespace() == Some(CAC_NS)
                 })
                 .collect();
-            if tax_schemes.len() != 1 {
+
+            // Peppol BIS narrows the UBL PartyTaxScheme repetition:
+            // Seller permits 0..2 groups, while Buyer permits 0..1.
+            // Validate the party-level limit in addition to each group's children.
+            let max_groups = if account_name == "AccountingSupplierParty" {
+                2
+            } else {
+                1
+            };
+            if groups.len() > max_groups {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: у {label} PartyTaxScheme #{} должен содержать ровно один cac:TaxScheme; найдено {}",
-                    index + 1,
-                    tax_schemes.len()
+                    "UBL-STRUCTURE-CARDINALITY: cac:{account_name}/cac:Party/cac:PartyTaxScheme допускается не более {max_groups} групп; найдено {}",
+                    groups.len()
                 ));
             }
-            for tax_scheme in &tax_schemes {
-                let ids: Vec<Node> = tax_scheme
+
+            let mut seller_vat_groups = 0usize;
+            let mut seller_tax_registration_groups = 0usize;
+
+            for (index, group) in groups.iter().enumerate() {
+                let tax_schemes: Vec<Node> = group
                     .children()
                     .filter(|node| {
                         node.is_element()
-                            && node.tag_name().name() == "ID"
-                            && node.tag_name().namespace() == Some(CBC_NS)
+                            && node.tag_name().name() == "TaxScheme"
+                            && node.tag_name().namespace() == Some(CAC_NS)
                     })
                     .collect();
-                if ids.len() != 1 {
+                if tax_schemes.len() != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{tax_scheme_rule}: у {label} PartyTaxScheme #{} TaxScheme должен содержать ровно один ID; найдено {}",
+                        "UBL-STRUCTURE-CARDINALITY: у {label} PartyTaxScheme #{} должен содержать ровно один cac:TaxScheme; найдено {}",
                         index + 1,
-                        ids.len()
+                        tax_schemes.len()
                     ));
                 }
-            }
+                for tax_scheme in &tax_schemes {
+                    let ids: Vec<Node> = tax_scheme
+                        .children()
+                        .filter(|node| {
+                            node.is_element()
+                                && node.tag_name().name() == "ID"
+                                && node.tag_name().namespace() == Some(CBC_NS)
+                        })
+                        .collect();
+                    if ids.len() != 1 {
+                        errors.push(format!(
+                            "PEPPOL-EN16931-{tax_scheme_rule}: у {label} PartyTaxScheme #{} TaxScheme должен содержать ровно один ID; найдено {}",
+                            index + 1,
+                            ids.len()
+                        ));
+                    }
+                }
 
-            let company_ids: Vec<Node> = group
-                .children()
-                .filter(|node| {
-                    node.is_element()
-                        && node.tag_name().name() == "CompanyID"
-                        && node.tag_name().namespace() == Some(CBC_NS)
-                })
-                .collect();
-            if company_ids.len() != 1 {
-                errors.push(format!(
-                    "PEPPOL-EN16931-{company_id_rule}: у {label} PartyTaxScheme #{} должен содержать ровно один CompanyID; найдено {}",
-                    index + 1,
-                    company_ids.len()
-                ));
-            }
-
-            let scheme_id = if tax_schemes.len() == 1 {
-                let ids: Vec<Node> = tax_schemes[0]
+                let company_ids: Vec<Node> = group
                     .children()
                     .filter(|node| {
                         node.is_element()
-                            && node.tag_name().name() == "ID"
+                            && node.tag_name().name() == "CompanyID"
                             && node.tag_name().namespace() == Some(CBC_NS)
                     })
                     .collect();
-                if ids.len() == 1 {
-                    ids[0].text().map(str::to_owned)
+                if company_ids.len() != 1 {
+                    errors.push(format!(
+                        "PEPPOL-EN16931-{company_id_rule}: у {label} PartyTaxScheme #{} должен содержать ровно один CompanyID; найдено {}",
+                        index + 1,
+                        company_ids.len()
+                    ));
+                }
+
+                let scheme_id = if tax_schemes.len() == 1 {
+                    let ids: Vec<Node> = tax_schemes[0]
+                        .children()
+                        .filter(|node| {
+                            node.is_element()
+                                && node.tag_name().name() == "ID"
+                                && node.tag_name().namespace() == Some(CBC_NS)
+                        })
+                        .collect();
+                    if ids.len() == 1 {
+                        ids[0].text().map(str::to_owned)
+                    } else {
+                        None
+                    }
                 } else {
                     None
-                }
-            } else {
-                None
-            };
-            let is_vat_scheme = scheme_id.as_deref() == Some("VAT");
+                };
+                let is_vat_scheme = scheme_id.as_deref() == Some("VAT");
 
-            if account_name == "AccountingSupplierParty" {
-                if let Some(value) = scheme_id.as_deref() {
-                    if value == "VAT" {
-                        seller_vat_groups += 1;
-                    } else {
-                        seller_tax_registration_groups += 1;
+                if account_name == "AccountingSupplierParty" {
+                    if let Some(value) = scheme_id.as_deref() {
+                        if value == "VAT" {
+                            seller_vat_groups += 1;
+                        } else {
+                            seller_tax_registration_groups += 1;
+                        }
+                    }
+                } else if account_name == "AccountingCustomerParty"
+                    && tax_schemes.len() == 1
+                    && !is_vat_scheme
+                {
+                    errors.push(format!(
+                        "PEPPOL-STRUCTURE-SEMANTICS: у {label} PartyTaxScheme TaxScheme/ID должен быть VAT; найдено {}",
+                        scheme_id.as_deref().unwrap_or_default()
+                    ));
+                }
+
+                if is_vat_scheme {
+                    for company_id in company_ids {
+                        if let Some(value) = company_id.text() {
+                            validate_peppol_vat_country_prefix(value, label, errors);
+                        }
                     }
                 }
-            } else if account_name == "AccountingCustomerParty"
-                && tax_schemes.len() == 1
-                && !is_vat_scheme
+            }
+
+            // The Seller may provide BT-31 (VAT identifier), BT-32 (tax
+            // registration identifier), or both. If both groups are supplied,
+            // exactly one must use VAT and the other must use a non-VAT scheme.
+            if account_name == "AccountingSupplierParty"
+                && groups.len() == 2
+                && (seller_vat_groups != 1 || seller_tax_registration_groups != 1)
             {
-                errors.push(format!(
-                    "PEPPOL-STRUCTURE-SEMANTICS: у {label} PartyTaxScheme TaxScheme/ID должен быть VAT; найдено {}",
-                    scheme_id.as_deref().unwrap_or_default()
-                ));
+                errors.push(
+                    "PEPPOL-STRUCTURE-SEMANTICS: две группы Seller PartyTaxScheme должны представлять ровно один VAT identifier и один tax registration identifier".to_string()
+                );
             }
-
-            if is_vat_scheme {
-                for company_id in company_ids {
-                    if let Some(value) = company_id.text() {
-                        validate_peppol_vat_country_prefix(value, label, errors);
-                    }
-                }
-            }
-        }
-
-        // The Seller may provide BT-31 (VAT identifier), BT-32 (tax
-        // registration identifier), or both. If both groups are supplied,
-        // exactly one must use VAT and the other must use a non-VAT scheme.
-        if account_name == "AccountingSupplierParty"
-            && groups.len() == 2
-            && (seller_vat_groups != 1 || seller_tax_registration_groups != 1)
-        {
-            errors.push(
-                "PEPPOL-STRUCTURE-SEMANTICS: две группы Seller PartyTaxScheme должны представлять ровно один VAT identifier и один tax registration identifier".to_string()
-            );
-        }
         }
     }
 
@@ -11361,7 +11361,7 @@ mod tests {
             let errors = validate(&missing).unwrap();
             assert!(
                 errors.iter().any(|error| {
-                    error.contains(&format!("PEPPOL-EN16931-{rule}")) && error.contains("found 0")
+                    error.contains(&format!("PEPPOL-EN16931-{rule}")) && error.contains("найдено 0")
                 }),
                 "missing direct Party element for {label} must trigger {rule}: {errors:?}"
             );
