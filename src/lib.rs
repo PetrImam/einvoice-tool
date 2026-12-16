@@ -16335,6 +16335,172 @@ mod peppol_reference_period_tests {
     }
 
     #[test]
+    fn peppol_invoice_line_cardinality_covers_missing_and_duplicate_nested_contexts() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+
+        let missing_classified_category = edit_first_line(&invoice, "InvoiceLine", |line| {
+            remove_first_element(line, "cac:ClassifiedTaxCategory")
+        });
+        let errors = validate(&missing_classified_category).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R242")),
+            "InvoiceLine Item without ClassifiedTaxCategory must trigger R242: {errors:?}"
+        );
+
+        let duplicate_classification_code = edit_first_line(&invoice, "InvoiceLine", |line| {
+            line.replace(
+                "</cac:Item>",
+                "<cac:CommodityClassification><cbc:ItemClassificationCode>ABC</cbc:ItemClassificationCode><cbc:ItemClassificationCode>DEF</cbc:ItemClassificationCode></cac:CommodityClassification></cac:Item>",
+            )
+        });
+        let errors = validate(&duplicate_classification_code).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R246")),
+            "CommodityClassification with duplicate ItemClassificationCode must trigger R246: {errors:?}"
+        );
+
+        let duplicate_origin_country_code = edit_first_line(&invoice, "InvoiceLine", |line| {
+            line.replace(
+                "</cac:Item>",
+                "<cac:OriginCountry><cbc:IdentificationCode>DE</cbc:IdentificationCode><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:OriginCountry></cac:Item>",
+            )
+        });
+        let errors = validate(&duplicate_origin_country_code).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R247")),
+            "OriginCountry with duplicate IdentificationCode must trigger R247: {errors:?}"
+        );
+
+        let errors = validate(&invoice).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                error.contains("PEPPOL-EN16931-R246") || error.contains("PEPPOL-EN16931-R247")
+            }),
+            "Absent optional CommodityClassification and OriginCountry contexts must not trigger R246/R247: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_credit_note_line_cardinality_rejects_duplicate_children() {
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+
+        let duplicate_item = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            duplicate_first_element(line, "cac:Item")
+        });
+        let errors = validate(&duplicate_item).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R168")),
+            "Duplicate CreditNoteLine Item must trigger R168: {errors:?}"
+        );
+
+        let duplicate_property_value = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace(
+                "</cac:Item>",
+                "<cac:AdditionalItemProperty><cbc:Value>Red</cbc:Value><cbc:Value>Blue</cbc:Value></cac:AdditionalItemProperty></cac:Item>",
+            )
+        });
+        let errors = validate(&duplicate_property_value).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R169")),
+            "AdditionalItemProperty with duplicate Value must trigger R169: {errors:?}"
+        );
+
+        let duplicate_classified_category =
+            edit_first_line(&credit_note, "CreditNoteLine", |line| {
+                line.replace(
+                    "</cac:Item>",
+                    "<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item>",
+                )
+            });
+        let errors = validate(&duplicate_classified_category).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R170")),
+            "Duplicate ClassifiedTaxCategory must trigger R170: {errors:?}"
+        );
+
+        let duplicate_tax_scheme_id = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace(
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+            )
+        });
+        let errors = validate(&duplicate_tax_scheme_id).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R172")),
+            "Duplicate ClassifiedTaxCategory TaxScheme ID must trigger R172: {errors:?}"
+        );
+
+        let duplicate_category_id = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID>")
+        });
+        let errors = validate(&duplicate_category_id).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R173")),
+            "Duplicate ClassifiedTaxCategory ID must trigger R173: {errors:?}"
+        );
+
+        let duplicate_classification_code = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace(
+                "</cac:Item>",
+                "<cac:CommodityClassification><cbc:ItemClassificationCode>ABC</cbc:ItemClassificationCode><cbc:ItemClassificationCode>DEF</cbc:ItemClassificationCode></cac:CommodityClassification></cac:Item>",
+            )
+        });
+        let errors = validate(&duplicate_classification_code).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R174")),
+            "Duplicate ItemClassificationCode must trigger R174: {errors:?}"
+        );
+
+        let duplicate_origin_country_code = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            line.replace(
+                "</cac:Item>",
+                "<cac:OriginCountry><cbc:IdentificationCode>DE</cbc:IdentificationCode><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:OriginCountry></cac:Item>",
+            )
+        });
+        let errors = validate(&duplicate_origin_country_code).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R175")),
+            "Duplicate OriginCountry IdentificationCode must trigger R175: {errors:?}"
+        );
+
+        let duplicate_item_name = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            duplicate_first_element(line, "cbc:Name")
+        });
+        let errors = validate(&duplicate_item_name).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R176")),
+            "Duplicate Item Name must trigger R176: {errors:?}"
+        );
+
+        let duplicate_price = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            duplicate_first_element(line, "cac:Price")
+        });
+        let errors = validate(&duplicate_price).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R177")),
+            "Duplicate CreditNoteLine Price must trigger R177: {errors:?}"
+        );
+
+        let duplicate_quantity = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            duplicate_first_element(line, "cbc:CreditedQuantity")
+        });
+        let errors = validate(&duplicate_quantity).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R178")),
+            "Duplicate CreditedQuantity must trigger R178: {errors:?}"
+        );
+
+        let duplicate_line_amount = edit_first_line(&credit_note, "CreditNoteLine", |line| {
+            duplicate_first_element(line, "cbc:LineExtensionAmount")
+        });
+        let errors = validate(&duplicate_line_amount).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R179")),
+            "Duplicate CreditNoteLine LineExtensionAmount must trigger R179: {errors:?}"
+        );
+    }
+
+    #[test]
     fn peppol_r100_and_r101_validate_invoice_and_credit_note_line_document_references() {
         let invoice_multiple = peppol_invoice_with_endpoint_ids(true, true).replace(
             "</cac:InvoiceLine>",
