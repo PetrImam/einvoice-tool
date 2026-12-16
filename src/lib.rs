@@ -12694,6 +12694,95 @@ mod tests {
     }
 
     #[test]
+    fn peppol_seller_party_tax_scheme_groups_validate_each_group_and_scheme() {
+        let invoice = peppol_invoice_with_countries("380", "DE123456789", "DE987654321", "DE", "DE");
+        let credit_note = as_peppol_credit_note(VALID_CREDIT_NOTE);
+
+        for (document_kind, xml, company_rule, scheme_rule) in [
+            ("Invoice", invoice, "R224", "R223"),
+            ("CreditNote", credit_note, "R155", "R154"),
+        ] {
+            let seller_two_vat_groups = xml.replacen(
+                "</cac:PartyTaxScheme>",
+                "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>DE111111111</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                1,
+            );
+            let errors = validate(&seller_two_vat_groups).unwrap();
+            assert!(
+                errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
+                    && error.contains("две группы Seller PartyTaxScheme")),
+                "{document_kind}: two Seller VAT groups must be rejected: {errors:?}"
+            );
+
+            let seller_two_non_vat_groups = xml
+                .replacen("<cbc:ID>VAT</cbc:ID>", "<cbc:ID>TAX</cbc:ID>", 1)
+                .replacen(
+                    "</cac:PartyTaxScheme>",
+                    "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>DE111111111</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                    1,
+                );
+            let errors = validate(&seller_two_non_vat_groups).unwrap();
+            assert!(
+                errors.iter().any(|error| error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
+                    && error.contains("две группы Seller PartyTaxScheme")),
+                "{document_kind}: two Seller non-VAT groups must be rejected: {errors:?}"
+            );
+
+            let seller_second_group_missing_company_id = xml.replacen(
+                "</cac:PartyTaxScheme>",
+                "</cac:PartyTaxScheme><cac:PartyTaxScheme><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                1,
+            );
+            let errors = validate(&seller_second_group_missing_company_id).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{company_rule}"))
+                    && error.contains("PartyTaxScheme #2")
+                    && error.contains("найдено 0")),
+                "{document_kind}: missing CompanyID in Seller group #2 must trigger {company_rule}: {errors:?}"
+            );
+
+            let seller_second_group_duplicate_company_id = xml.replacen(
+                "</cac:PartyTaxScheme>",
+                "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>DE111111111</cbc:CompanyID><cbc:CompanyID>DE222222222</cbc:CompanyID><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                1,
+            );
+            let errors = validate(&seller_second_group_duplicate_company_id).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{company_rule}"))
+                    && error.contains("PartyTaxScheme #2")
+                    && error.contains("найдено 2")),
+                "{document_kind}: duplicate CompanyID in Seller group #2 must trigger {company_rule}: {errors:?}"
+            );
+
+            let seller_with_two_tax_schemes = xml.replacen(
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme><cac:TaxScheme><cbc:ID>TAX</cbc:ID></cac:TaxScheme>",
+                1,
+            );
+            let errors = validate(&seller_with_two_tax_schemes).unwrap();
+            assert!(
+                errors.iter().any(|error| error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                    && error.contains("Seller PartyTaxScheme #1")
+                    && error.contains("ровно один cac:TaxScheme")),
+                "{document_kind}: multiple TaxScheme children must be rejected by UBL structure validation: {errors:?}"
+            );
+
+            let seller_tax_scheme_with_duplicate_ids = xml.replacen(
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>TAX</cbc:ID></cac:TaxScheme>",
+                1,
+            );
+            let errors = validate(&seller_tax_scheme_with_duplicate_ids).unwrap();
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))
+                    && error.contains("PartyTaxScheme #1")
+                    && error.contains("найдено 2")),
+                "{document_kind}: duplicate TaxScheme ID must trigger {scheme_rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_tax_representative_requires_vat_identifier_and_complete_address() {
         let valid_representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
         let xml = peppol_invoice_with_endpoint_ids(true, true).replace(
