@@ -1636,9 +1636,17 @@ fn validate_credit_note_type_code(
     // UBL CreditNote syntax and Peppol R205 require exactly one BT-3.
     // The generic mandatory-field check reports the missing (zero) case.
     if type_codes.len() > 1 {
-        errors.push(
-            "R205: CreditNoteTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
-        );
+        let rule = if matches!(
+            profile,
+            ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+        ) {
+            "PEPPOL-EN16931-R205"
+        } else {
+            "R205"
+        };
+        errors.push(format!(
+            "{rule}: CreditNoteTypeCode (BT-3) должен присутствовать ровно один раз"
+        ));
         return;
     }
 
