@@ -17497,9 +17497,9 @@ mod peppol_reference_period_tests {
                 assert_ne!(mutated, xml, "fixture line must be replaced");
                 let errors = validate(&mutated).unwrap();
                 assert!(
-                    !errors.iter().any(|error| {
-                        error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
-                    }),
+                    !errors
+                        .iter()
+                        .any(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) }),
                     "non-Peppol document must not trigger {rule} for line DocumentReference mutation: {errors:?}"
                 );
             }
