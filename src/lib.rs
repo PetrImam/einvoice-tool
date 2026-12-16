@@ -24081,6 +24081,81 @@ mod peppol_common_rule_tests {
     }
 
     #[test]
+    fn peppol_accounting_party_postal_cardinality_does_not_apply_to_non_peppol_documents() {
+        let mutate_account = |xml: &str, account_name: &str, mutation: &str| {
+            let account_open = format!("<cac:{account_name}>");
+            let account_start = xml
+                .find(&account_open)
+                .expect("accounting party wrapper must exist");
+            let account_close = format!("</cac:{account_name}>");
+            let account_end = account_start
+                + xml[account_start..]
+                    .find(&account_close)
+                    .expect("accounting party wrapper must close")
+                + account_close.len();
+            let account = &xml[account_start..account_end];
+            let changed = match mutation {
+                "duplicate-address" => account.replacen(
+                    "</cac:PostalAddress>",
+                    "</cac:PostalAddress><cac:PostalAddress><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+                    1,
+                ),
+                "missing-country" => account.replacen(
+                    "<cac:Country>",
+                    "<cac:RemovedCountry>",
+                    1,
+                ).replacen("</cac:Country>", "</cac:RemovedCountry>", 1),
+                "duplicate-country-code" => account.replacen(
+                    "</cac:Country>",
+                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
+                    1,
+                ),
+                _ => panic!("unknown postal mutation"),
+            };
+            assert_ne!(changed, account, "postal mutation must change the selected party");
+            format!("{}{}{}", &xml[..account_start], changed, &xml[account_end..])
+        };
+
+        let documents = [
+            (
+                VALID,
+                "Invoice",
+                [
+                    ("AccountingSupplierParty", "R225", "R227", "R228"),
+                    ("AccountingCustomerParty", "R215", "R217", "R218"),
+                ],
+            ),
+            (
+                VALID_CREDIT_NOTE,
+                "CreditNote",
+                [
+                    ("AccountingSupplierParty", "R156", "R158", "R159"),
+                    ("AccountingCustomerParty", "R146", "R148", "R149"),
+                ],
+            ),
+        ];
+
+        for (xml, document_kind, parties) in documents {
+            for (account_name, postal_rule, country_rule, code_rule) in parties {
+                for (mutation, rule) in [
+                    ("duplicate-address", postal_rule),
+                    ("missing-country", country_rule),
+                    ("duplicate-country-code", code_rule),
+                ] {
+                    let mutated = mutate_account(xml, account_name, mutation);
+                    let errors = validate(&mutated).unwrap();
+                    assert!(
+                        !errors.iter().any(|error| {
+                            error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
+                        }),
+                        "non-Peppol {document_kind} {account_name} must not trigger {rule} for {mutation}: {errors:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn peppol_party_postal_address_and_country_cardinality_is_checked() {
         let valid = r#"<cac:Party xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PostalAddress><cbc:StreetName>Main Street</cbc:StreetName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress></cac:Party>"#;
         let validate_party = |xml: &str| {
