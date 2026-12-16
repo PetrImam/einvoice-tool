@@ -24291,9 +24291,9 @@ mod peppol_common_rule_tests {
                     let mutated = mutate_account(xml, account_name, mutation);
                     let errors = validate(&mutated).unwrap();
                     assert!(
-                        !errors.iter().any(|error| {
-                            error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
-                        }),
+                        !errors
+                            .iter()
+                            .any(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) }),
                         "non-Peppol {document_kind} {account_name} must not trigger {rule} for {mutation}: {errors:?}"
                     );
                 }
