@@ -17379,6 +17379,32 @@ mod peppol_reference_period_tests {
     }
 
     #[test]
+    fn peppol_billing_reference_cardinality_does_not_apply_to_non_peppol_documents() {
+        let documents = [
+            (VALID, "</Invoice>", "R235"),
+            (VALID_CREDIT_NOTE, "</ubl:CreditNote>", "R166"),
+        ];
+        let fragments = [
+            "<cac:BillingReference/>",
+            "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-1</cbc:ID></cac:InvoiceDocumentReference><cac:InvoiceDocumentReference><cbc:ID>INV-2</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>",
+        ];
+
+        for (xml, closing, rule) in documents {
+            for fragment in fragments {
+                let mutated = xml.replace(closing, &format!("{fragment}{closing}"));
+                assert_ne!(mutated, xml, "fixture root must be replaced");
+                let errors = validate(&mutated).unwrap();
+                assert!(
+                    !errors.iter().any(|error| {
+                        error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
+                    }),
+                    "non-Peppol document must not trigger {rule} for BillingReference mutation: {errors:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn peppol_billing_reference_cardinality_uses_document_specific_rules() {
         let invoice_base = peppol_invoice_with_endpoint_ids(true, true);
         let missing_invoice_reference =
