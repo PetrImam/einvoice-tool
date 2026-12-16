@@ -16789,7 +16789,9 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&valid_invoice_reference).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R240")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R240")),
             "Invoice DocumentReference with exactly one DocumentTypeCode must pass R240: {errors:?}"
         );
 
@@ -16799,19 +16801,25 @@ mod peppol_reference_period_tests {
         );
         let errors = validate(&valid_credit_reference).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R167")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R167")),
             "CreditNote DocumentReference with exactly one DocumentTypeCode must pass R167: {errors:?}"
         );
 
         let errors = validate(&invoice_base).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R240")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R240")),
             "Invoice without a DocumentReference must not trigger R240: {errors:?}"
         );
 
         let errors = validate(&credit_base).unwrap();
         assert!(
-            !errors.iter().any(|error| error.contains("PEPPOL-EN16931-R167")),
+            !errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R167")),
             "CreditNote without a DocumentReference must not trigger R167: {errors:?}"
         );
     }
