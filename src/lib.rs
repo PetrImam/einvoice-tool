@@ -1537,20 +1537,32 @@ fn profile_identifier_counts(root: Node) -> (usize, usize) {
 }
 
 fn has_peppol_profile_evidence(root: Node) -> bool {
-    let has_peppol_customization_id = root.children().any(|node| {
-        node.is_element()
-            && node.tag_name().name() == "CustomizationID"
-            && node.tag_name().namespace() == Some(CBC_NS)
-            && node.text().map(str::trim) == Some(PEPPOL_CUSTOMIZATION_ID)
-    });
-    let has_peppol_process_id = root.children().any(|node| {
+    let customization_ids: Vec<&str> = root
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "CustomizationID"
+                && node.tag_name().namespace() == Some(CBC_NS)
+        })
+        .filter_map(|node| node.text().map(str::trim).filter(|value| !value.is_empty()))
+        .collect();
+
+    if customization_ids
+        .iter()
+        .any(|value| *value == PEPPOL_CUSTOMIZATION_ID)
+    {
+        return true;
+    }
+    if !customization_ids.is_empty() {
+        return false;
+    }
+
+    root.children().any(|node| {
         node.is_element()
             && node.tag_name().name() == "ProfileID"
             && node.tag_name().namespace() == Some(CBC_NS)
             && node.text().map(str::trim).is_some_and(is_peppol_profile_id)
-    });
-
-    has_peppol_customization_id || has_peppol_process_id
+    })
 }
 
 fn validate_peppol_root_cardinality(root: Node, is_credit_note: bool, errors: &mut Vec<String>) {
