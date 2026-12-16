@@ -11560,7 +11560,7 @@ mod tests {
         for (xml, account_name, legal_entity_rule, registration_name_rule) in cases {
             let duplicate_without_legal_entity = xml.replacen(
                 &format!("</cac:{account_name}>"),
-                "<cac:Party/></cac:{account_name}>",
+                &format!("<cac:Party/></cac:{account_name}>"),
                 1,
             );
             let errors = validate(&duplicate_without_legal_entity).unwrap();
@@ -11573,7 +11573,7 @@ mod tests {
 
             let duplicate_without_registration_name = xml.replacen(
                 &format!("</cac:{account_name}>"),
-                "<cac:Party><cac:PartyLegalEntity/></cac:Party></cac:{account_name}>",
+                &format!("<cac:Party><cac:PartyLegalEntity/></cac:Party></cac:{account_name}>"),
                 1,
             );
             let errors = validate(&duplicate_without_registration_name).unwrap();
