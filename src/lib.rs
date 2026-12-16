@@ -646,24 +646,18 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
         }
     }
     if optional_totals_valid {
-        match (line_total, net) {
-            (Some(a), Some(b)) => {
-                match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
-                    Some(expected) => {
-                        if b != expected {
-                            errors.push(format!(
-                                "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
-                                fmt(b),
-                                fmt(expected)
-                            ));
-                        }
-                    }
-                    None => errors.push(
-                        "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
-                    ),
-                }
+        if let (Some(a), Some(b)) = (line_total, net) {
+            match a.checked_sub(allowance).and_then(|v| v.checked_add(charge)) {
+                Some(expected) if b != expected => errors.push(format!(
+                    "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
+                    fmt(b),
+                    fmt(expected)
+                )),
+                Some(_) => {}
+                None => errors.push(
+                    "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
+                ),
             }
-            _ => {}
         }
     }
 
@@ -684,27 +678,21 @@ pub fn validate(text: &str) -> Result<Vec<String>, String> {
             ),
         }
     }
-    match (gross, payable, third_party_ok, optional_totals_valid) {
-        (Some(g), Some(p), true, true) => {
-            match g.checked_sub(prepaid)
-                .and_then(|v| v.checked_add(rounding))
-                .and_then(|v| v.checked_add(third_party))
-            {
-                Some(expected) => {
-                    if p != expected {
-                        errors.push(format!(
-                            "Сумма к оплате ({}) не сходится: ожидалось {}",
-                            fmt(p),
-                            fmt(expected)
-                        ));
-                    }
-                }
-                None => errors.push(
-                    "Переполнение при расчёте PayableAmount (TaxInclusiveAmount - PrepaidAmount + PayableRoundingAmount + сторонние платежи)".to_string(),
-                ),
-            }
+    if let (Some(g), Some(p), true, true) = (gross, payable, third_party_ok, optional_totals_valid) {
+        match g.checked_sub(prepaid)
+            .and_then(|v| v.checked_add(rounding))
+            .and_then(|v| v.checked_add(third_party))
+        {
+            Some(expected) if p != expected => errors.push(format!(
+                "Сумма к оплате ({}) не сходится: ожидалось {}",
+                fmt(p),
+                fmt(expected)
+            )),
+            Some(_) => {}
+            None => errors.push(
+                "Переполнение при расчёте PayableAmount (TaxInclusiveAmount - PrepaidAmount + PayableRoundingAmount + сторонние платежи)".to_string(),
+            ),
         }
-        _ => {}
     }
 
     Ok(errors)
