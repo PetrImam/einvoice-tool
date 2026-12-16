@@ -9432,6 +9432,15 @@ mod tests {
 
         for (xml, rule) in documents {
             let missing_customization = mutate_root_cbc_element(&xml, "CustomizationID", false);
+            let errors = validate(&missing_customization).unwrap();
+            let missing_customization_rule = if rule == "R274" { "R273" } else { "R206" };
+            assert!(
+                errors.iter().any(|error| {
+                    error.starts_with(&format!("PEPPOL-EN16931-{missing_customization_rule}:"))
+                }),
+                "missing BT-24 with a Peppol BT-23 must trigger {missing_customization_rule}: {errors:?}"
+            );
+
             let duplicate_currency =
                 mutate_root_cbc_element(&missing_customization, "DocumentCurrencyCode", true);
             let errors = validate(&duplicate_currency).unwrap();
