@@ -9431,8 +9431,7 @@ mod tests {
         ];
 
         for (xml, rule) in documents {
-            let missing_customization =
-                mutate_root_cbc_element(&xml, "CustomizationID", false);
+            let missing_customization = mutate_root_cbc_element(&xml, "CustomizationID", false);
             let duplicate_currency =
                 mutate_root_cbc_element(&missing_customization, "DocumentCurrencyCode", true);
             let errors = validate(&duplicate_currency).unwrap();
