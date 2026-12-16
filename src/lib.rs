@@ -16732,6 +16732,107 @@ mod peppol_reference_period_tests {
     }
 
     #[test]
+    fn peppol_line_item_cardinality_does_not_apply_to_non_peppol_documents() {
+        let invoice_cases = [
+            (
+                "<cac:InvoiceLine><cac:Item><cac:AdditionalItemProperty><cbc:Name>Colour</cbc:Name></cac:AdditionalItemProperty></cac:Item></cac:InvoiceLine>",
+                "R241",
+            ),
+            (
+                "<cac:InvoiceLine><cac:Item><cbc:Name>Item</cbc:Name></cac:Item></cac:InvoiceLine>",
+                "R242",
+            ),
+            (
+                "<cac:InvoiceLine><cac:Item><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme/></cac:ClassifiedTaxCategory></cac:Item></cac:InvoiceLine>",
+                "R244",
+            ),
+            (
+                "<cac:InvoiceLine><cac:Item><cac:ClassifiedTaxCategory><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item></cac:InvoiceLine>",
+                "R245",
+            ),
+            (
+                "<cac:InvoiceLine><cac:Item><cac:CommodityClassification/></cac:Item></cac:InvoiceLine>",
+                "R246",
+            ),
+            (
+                "<cac:InvoiceLine><cac:Item><cac:OriginCountry/></cac:Item></cac:InvoiceLine>",
+                "R247",
+            ),
+            (
+                "<cac:InvoiceLine><cac:Item><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item></cac:InvoiceLine>",
+                "R248",
+            ),
+            ("<cac:InvoiceLine/>", "R249"),
+            ("<cac:InvoiceLine/>", "R250"),
+        ];
+
+        for (fragment, rule) in invoice_cases {
+            let mutated = VALID.replace("</Invoice>", &format!("{fragment}</Invoice>"));
+            assert_ne!(mutated, VALID, "Invoice fixture root must be replaced");
+            let errors = validate(&mutated).unwrap();
+            assert!(
+                !errors
+                    .iter()
+                    .any(|error| error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))),
+                "non-Peppol Invoice must not trigger {rule} for a malformed InvoiceLine: {errors:?}"
+            );
+        }
+
+        let credit_note_cases = [
+            ("<cac:CreditNoteLine><cbc:ID>99</cbc:ID></cac:CreditNoteLine>", "R168"),
+            (
+                "<cac:CreditNoteLine><cac:Item><cac:AdditionalItemProperty><cbc:Name>Colour</cbc:Name></cac:AdditionalItemProperty></cac:Item></cac:CreditNoteLine>",
+                "R169",
+            ),
+            (
+                "<cac:CreditNoteLine><cac:Item><cbc:Name>Item</cbc:Name></cac:Item></cac:CreditNoteLine>",
+                "R170",
+            ),
+            (
+                "<cac:CreditNoteLine><cac:Item><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme/></cac:ClassifiedTaxCategory></cac:Item></cac:CreditNoteLine>",
+                "R172",
+            ),
+            (
+                "<cac:CreditNoteLine><cac:Item><cac:ClassifiedTaxCategory><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item></cac:CreditNoteLine>",
+                "R173",
+            ),
+            (
+                "<cac:CreditNoteLine><cac:Item><cac:CommodityClassification/></cac:Item></cac:CreditNoteLine>",
+                "R174",
+            ),
+            (
+                "<cac:CreditNoteLine><cac:Item><cac:OriginCountry/></cac:Item></cac:CreditNoteLine>",
+                "R175",
+            ),
+            (
+                "<cac:CreditNoteLine><cac:Item><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item></cac:CreditNoteLine>",
+                "R176",
+            ),
+            ("<cac:CreditNoteLine/>", "R177"),
+            ("<cac:CreditNoteLine/>", "R178"),
+            ("<cac:CreditNoteLine/>", "R179"),
+        ];
+
+        for (fragment, rule) in credit_note_cases {
+            let mutated = VALID_CREDIT_NOTE.replace(
+                "</ubl:CreditNote>",
+                &format!("{fragment}</ubl:CreditNote>"),
+            );
+            assert_ne!(
+                mutated, VALID_CREDIT_NOTE,
+                "CreditNote fixture root must be replaced"
+            );
+            let errors = validate(&mutated).unwrap();
+            assert!(
+                !errors
+                    .iter()
+                    .any(|error| error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))),
+                "non-Peppol CreditNote must not trigger {rule} for a malformed CreditNoteLine: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_invoice_line_item_cardinality_covers_nested_groups() {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
 
