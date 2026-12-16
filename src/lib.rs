@@ -16779,7 +16779,10 @@ mod peppol_reference_period_tests {
         }
 
         let credit_note_cases = [
-            ("<cac:CreditNoteLine><cbc:ID>99</cbc:ID></cac:CreditNoteLine>", "R168"),
+            (
+                "<cac:CreditNoteLine><cbc:ID>99</cbc:ID></cac:CreditNoteLine>",
+                "R168",
+            ),
             (
                 "<cac:CreditNoteLine><cac:Item><cac:AdditionalItemProperty><cbc:Name>Colour</cbc:Name></cac:AdditionalItemProperty></cac:Item></cac:CreditNoteLine>",
                 "R169",
@@ -16814,10 +16817,8 @@ mod peppol_reference_period_tests {
         ];
 
         for (fragment, rule) in credit_note_cases {
-            let mutated = VALID_CREDIT_NOTE.replace(
-                "</ubl:CreditNote>",
-                &format!("{fragment}</ubl:CreditNote>"),
-            );
+            let mutated = VALID_CREDIT_NOTE
+                .replace("</ubl:CreditNote>", &format!("{fragment}</ubl:CreditNote>"));
             assert_ne!(
                 mutated, VALID_CREDIT_NOTE,
                 "CreditNote fixture root must be replaced"
