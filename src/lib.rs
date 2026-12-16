@@ -9251,7 +9251,7 @@ mod tests {
                 assert_eq!(
                     errors
                         .iter()
-.filter(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) })
+                        .filter(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) })
                         .count(),
                     1,
                     "duplicate cbc:{element} must trigger {rule} exactly once: {errors:?}"
