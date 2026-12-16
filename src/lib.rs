@@ -11253,10 +11253,10 @@ mod tests {
             );
             let errors = validate(&duplicate).unwrap();
             assert!(
-                errors
-                    .iter()
-                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))
-                        && error.contains("found 2")),
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                        && error.contains("found 2")
+                }),
                 "multiple direct Party elements for {label} must trigger {rule}: {errors:?}"
             );
 
@@ -11275,10 +11275,10 @@ mod tests {
             missing.replace_range(party_start..party_end, "");
             let errors = validate(&missing).unwrap();
             assert!(
-                errors
-                    .iter()
-                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))
-                        && error.contains("found 0")),
+                errors.iter().any(|error| {
+                    error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                        && error.contains("found 0")
+                }),
                 "missing direct Party element for {label} must trigger {rule}: {errors:?}"
             );
         }
