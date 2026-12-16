@@ -17293,9 +17293,9 @@ mod peppol_reference_period_tests {
             assert_ne!(missing_uri, xml, "test fixture root must be replaced");
             let errors = validate(&missing_uri).unwrap();
             assert!(
-                !errors.iter().any(|error| {
-                    error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
-                }),
+                !errors
+                    .iter()
+                    .any(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) }),
                 "non-Peppol document must not trigger {rule} for a missing URI: {errors:?}"
             );
 
@@ -17308,7 +17308,9 @@ mod peppol_reference_period_tests {
             assert_ne!(duplicate_uri, xml, "test fixture root must be replaced");
             let errors = validate(&duplicate_uri).unwrap();
             assert!(
-                !errors.iter().any(|error| error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))),
+                !errors
+                    .iter()
+                    .any(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) }),
                 "non-Peppol document must not trigger {rule} for duplicate URIs: {errors:?}"
             );
         }
