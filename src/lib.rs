@@ -15967,22 +15967,23 @@ mod peppol_reference_period_tests {
             (&invoice, "</Invoice>", "R231", "R233", "R234"),
             (&credit_note, "</ubl:CreditNote>", "R162", "R164", "R165"),
         ] {
-            let valid = append(
-                document,
-                closing,
-                &allowance(valid_category),
-            );
+            let valid = append(document, closing, &allowance(valid_category));
             let valid_errors = validate(&valid).unwrap();
             for rule in [category_rule, scheme_rule, id_rule] {
                 assert!(
-                    !valid_errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                    !valid_errors
+                        .iter()
+                        .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                     "{rule} must accept exactly one child: {valid_errors:?}"
                 );
             }
 
             let missing_category = append(document, closing, &allowance(""));
             assert!(
-                validate(&missing_category).unwrap().iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
+                validate(&missing_category)
+                    .unwrap()
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
                 "{category_rule} must reject a missing TaxCategory"
             );
 
@@ -15992,7 +15993,10 @@ mod peppol_reference_period_tests {
                 &allowance(&format!("{valid_category}{valid_category}")),
             );
             assert!(
-                validate(&duplicate_categories).unwrap().iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
+                validate(&duplicate_categories)
+                    .unwrap()
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{category_rule}"))),
                 "{category_rule} must reject duplicate TaxCategory children"
             );
 
@@ -16002,7 +16006,10 @@ mod peppol_reference_period_tests {
             ] {
                 let xml = append(document, closing, &allowance(fragment));
                 assert!(
-                    validate(&xml).unwrap().iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{id_rule}"))),
+                    validate(&xml)
+                        .unwrap()
+                        .iter()
+                        .any(|error| error.contains(&format!("PEPPOL-EN16931-{id_rule}"))),
                     "{id_rule} must reject {description}"
                 );
             }
@@ -16013,7 +16020,10 @@ mod peppol_reference_period_tests {
             ] {
                 let xml = append(document, closing, &allowance(fragment));
                 assert!(
-                    validate(&xml).unwrap().iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))),
+                    validate(&xml)
+                        .unwrap()
+                        .iter()
+                        .any(|error| error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))),
                     "{scheme_rule} must reject {description}"
                 );
             }
