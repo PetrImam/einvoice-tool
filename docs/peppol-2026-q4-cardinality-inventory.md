@@ -172,24 +172,16 @@ The normative table above remains the source of truth for each assertion's XPath
 | R202–R204 and R270–R272 (TaxSubtotal/TaxCategory/TaxScheme/TaxableAmount) | `validate_peppol_tax_subtotal_cardinality`; `validate_tax_and_delivery_structure`; `validate_tax_category` | `tax_subtotal_rejects_missing_and_duplicate_tax_category_structure`; `tax_category_rejects_duplicate_scheme_and_singleton_identifiers`; `peppol_tax_subtotal_cardinality_covers_invoice_and_credit_note_contexts`; `peppol_tax_subtotal_cardinality_does_not_apply_to_non_peppol_documents`; `peppol_tax_subtotal_cardinality_checks_each_root_subtotal_independently` |
 | R205–R208 and R273–R276 (CreditNote/Invoice header fields) | `validate_credit_note_type_code`; `validate_invoice_type_code`; `profile_identifier_counts`; `validate_document` | `requires_credit_note_type_code`; `rejects_duplicate_credit_note_type_code`; `duplicate_invoice_type_code_is_rejected`; `duplicate_customization_id_is_reported_and_not_profile_detected`; `duplicate_profile_id_is_reported`; `duplicate_document_currency_code_is_reported`; `peppol_header_cardinality_rules_do_not_leak_into_non_peppol_profiles` |
 
-### Audit status and remaining verification
+### Final audit status
 
-- All 120 active assertions have an identified implementation path in the code, grouped into the 12 crosswalk families above.
-- The AccountingParty family now has explicit direct-Party cardinality coverage, all four Invoice/CreditNote Seller/Buyer PostalAddress/Country/IdentificationCode mappings, and non-Peppol isolation tests for Party, PartyLegalEntity, RegistrationName, PartyTaxScheme, PostalAddress, and EndpointID.
-- AllowanceCharge/TaxCategory/TaxScheme (R162/R164/R165 and R231/R233/R234) now has positive/negative coverage for both document roots and a non-Peppol profile-isolation regression test.
-- BillingReference/InvoiceDocumentReference (R166/R235) has positive/negative coverage for Invoice and CreditNote and a non-Peppol profile-isolation regression test.
-- Line DocumentReference/DocumentTypeCode (R167/R240) has positive/negative coverage for Invoice and CreditNote and a non-Peppol profile-isolation regression test.
-- InvoiceLine/CreditNoteLine nested cardinality rules (R168–R179 and R241–R250) now have a non-Peppol profile-isolation regression test covering the non-XSD-duplicate rules for both document roots.
-- ExternalReference/URI (R161/R230) has positive/negative cardinality coverage for Peppol documents and a separate non-Peppol profile-isolation regression test for Invoice and CreditNote.
-
-- Delivery (R181–R183/R237–R239) now has a positive Invoice case, explicit wrong-CAC/CBC-namespace cases, and separate non-Peppol isolation coverage for Invoice and CreditNote. Existing negative and positive CreditNote coverage remains in place.
-- Payee/PaymentMeans (R187–R192/R255–R260) now has a dedicated non-Peppol isolation regression test for both Invoice and CreditNote; positive, missing, and duplicate Peppol cases remain covered by the existing test family.
-- TaxRepresentativeParty (R193–R200/R261–R268) now has a non-Peppol isolation regression test for Invoice and CreditNote; existing Peppol tests cover valid and malformed CreditNote contexts and Invoice VAT/address requirements.
-- Header fields (R205–R208/R273–R276) now have a full non-Peppol isolation matrix for missing and duplicate values on both Invoice and CreditNote; Peppol tests already exercise both cases for all eight assertions.
-- The crosswalk maps assertions to regression-test families; it does **not** claim that every assertion already has its own isolated test.
-- Final source-to-spec comparison: all 120 active cardinality assertion IDs from the immutable official Schematron source are present in this inventory, in production code, and in regression-test functions. The inventory's 120 rows have zero XPath, context, document-type, or severity mismatches against the official source.
-- The 12 implementation families have been manually reviewed for direct-child XPath scope, CAC/CBC namespace handling, Invoice/CreditNote rule mapping, required versus optional parent contexts, and profile isolation.
-- Additional regression coverage added during final review: the TaxSubtotal non-Peppol isolation test now exercises missing and duplicate TaxableAmount, TaxCategory/ID, and TaxScheme/ID for both document types; the Invoice TaxRepresentativeParty test now checks all seven active Invoice assertions (R261–R268, excluding XSD-duplicate R266).
-- The latest source snapshot is commit `080beb1930463a622208e27bda8138537d973026`. Final closure remains conditional on all GitHub Actions checks for this exact source commit completing successfully.
+- Normative baseline: official OpenPeppol Peppol BIS Billing 3.1.0 UBL Schematron at immutable commit `35f81dfd97a01043af84e4c546686fd6ff824877`.
+- Scope: 120 active mandatory-cardinality assertions. The 17 omitted IDs are deliberately excluded because the corresponding mandatory 1..1 constraints are already enforced by UBL 2.1 XSD.
+- Exact source-to-inventory comparison: 120 official active assertions, 120 inventory rows, zero XPath/context/document-type/severity mismatches.
+- Implementation/test reference comparison: all 120 active assertion IDs are referenced in production code and in regression-test functions.
+- Manual review: all 12 implementation families were checked for direct-child XPath scope, CAC/CBC namespaces, document-specific rule IDs, optional-parent context, and Invoice/CreditNote profile isolation.
+- Final-review test additions:
+  - TaxSubtotal non-Peppol isolation now covers missing and duplicate TaxableAmount, TaxCategory/ID, and TaxScheme/ID for Invoice and CreditNote.
+  - Invoice TaxRepresentativeParty now has missing-child coverage for all seven active Invoice assertions R261–R268 (R266 is excluded as an XSD duplicate).
+- Audited source snapshot: `src/lib.rs` at commit `080beb1930463a622208e27bda8138537d973026`. Final closure is conditional on all GitHub Actions checks for this exact source commit completing successfully.
 - The crosswalk maps assertions to regression-test families; it does not claim that every assertion has its own isolated test.
-- UBL XSD constraints, EN 16931 business rules, Peppol BIS assertions, and XRechnung CIUS constraints must remain separate. In particular, UBL permits repeated root-level `cac:Delivery` groups, while the November 2026 Peppol UBL syntax restricts them to at most one.
+- UBL XSD constraints, EN 16931 business rules, Peppol BIS assertions, and XRechnung CIUS constraints remain separate. In particular, UBL permits repeated root-level `cac:Delivery` groups, while the November 2026 Peppol UBL syntax restricts them to at most one.
