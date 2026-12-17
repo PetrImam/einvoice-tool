@@ -9449,9 +9449,9 @@ mod tests {
                     let mutated = mutate_root_cbc_element(xml, element, duplicate);
                     let errors = validate(&mutated).unwrap();
                     assert!(
-                        !errors.iter().any(|error| {
-                            error.contains(&format!("PEPPOL-EN16931-{rule}"))
-                        }),
+                        !errors
+                            .iter()
+                            .any(|error| { error.contains(&format!("PEPPOL-EN16931-{rule}")) }),
                         "non-Peppol document must not trigger {rule} for cbc:{element} (duplicate={duplicate}): {errors:?}"
                     );
                 }
@@ -13252,8 +13252,14 @@ mod tests {
         );
 
         for (xml, rules) in [
-            (invoice, ["R261", "R262", "R263", "R264", "R265", "R267", "R268"]),
-            (credit_note, ["R193", "R194", "R195", "R196", "R197", "R199", "R200"]),
+            (
+                invoice,
+                ["R261", "R262", "R263", "R264", "R265", "R267", "R268"],
+            ),
+            (
+                credit_note,
+                ["R193", "R194", "R195", "R196", "R197", "R199", "R200"],
+            ),
         ] {
             let errors = validate(&xml).unwrap();
             assert!(
