@@ -153,7 +153,7 @@ The source file was fetched from the immutable OpenPeppol commit above. The corr
 
 ## Stage 2 implementation crosswalk
 
-Snapshot audited: `src/lib.rs` at commit `ff6ca4ac23676d106911d9fea852ff63a56d93a0`.
+Snapshot audited: `src/lib.rs` at commit `588a75ca55fcf8563908eb90a33fc79f0a8a155a`.
 
 The normative table above remains the source of truth for each assertion's XPath, `count(...)=1` condition, document type, and severity. This crosswalk maps those assertions to the validator and the regression-test families that exercise them.
 
@@ -168,9 +168,9 @@ The normative table above remains the source of truth for each assertion's XPath
 | R181–R183 and R237–R239 (Delivery address and DeliveryParty) | `validate_tax_and_delivery_structure`; `validate_peppol_delivery_address_cardinality` | `delivery_cardinality_differs_between_ubl_and_peppol_profiles`; `peppol_delivery_address_enforces_country_and_child_cardinality`; `peppol_delivery_party_requires_exactly_one_party_name`; `peppol_delivery_positive_invoice_and_namespace_contexts_are_verified`; `peppol_delivery_rule_ids_do_not_leak_into_non_peppol_profiles` |
 | R184–R186 and R252–R254 (LegalMonetaryTotal amounts) | `validate_peppol_legal_monetary_total_cardinality`; Peppol profile gate in `validate_document`; `validate_duplicate_monetary_elements` | `peppol_legal_monetary_total_cardinality_uses_document_specific_rules`; `peppol_legal_monetary_total_cardinality_does_not_apply_to_non_peppol_documents`; `duplicate_monetary_total_amount_is_reported`; `complete_monetary_totals_reconcile_with_allowance_charge_prepaid_and_rounding` |
 | R187–R192 and R255–R260 (PayeeParty and payment account groups) | `validate_peppol_payee_payment_cardinality` | `peppol_invoice_enforces_payee_and_payment_group_cardinality`; `peppol_credit_note_enforces_payee_and_payment_group_cardinality`; `peppol_payee_and_payment_group_cardinality_accepts_exactly_one_child`; `peppol_payee_and_payment_group_cardinality_rejects_duplicate_children`; `peppol_payee_payment_cardinality_does_not_apply_to_non_peppol_documents` |
-| R193–R200 and R261–R268 (TaxRepresentativeParty and PostalAddress) | `validate_peppol_vat_identifiers`; `validate_party_postal_address_cardinality` | `peppol_tax_representative_requires_vat_identifier_and_complete_address`; `peppol_credit_note_tax_representative_checks_all_credit_note_rule_contexts` |
+| R193–R200 and R261–R268 (TaxRepresentativeParty and PostalAddress) | `validate_peppol_vat_identifiers`; `validate_party_postal_address_cardinality` | `peppol_tax_representative_requires_vat_identifier_and_complete_address`; `peppol_credit_note_tax_representative_checks_all_credit_note_rule_contexts`; `peppol_tax_representative_rules_do_not_leak_into_non_peppol_profiles` |
 | R202–R204 and R270–R272 (TaxSubtotal/TaxCategory/TaxScheme/TaxableAmount) | `validate_peppol_tax_subtotal_cardinality`; `validate_tax_and_delivery_structure`; `validate_tax_category` | `tax_subtotal_rejects_missing_and_duplicate_tax_category_structure`; `tax_category_rejects_duplicate_scheme_and_singleton_identifiers`; `peppol_tax_subtotal_cardinality_uses_document_specific_rules` |
-| R205–R208 and R273–R276 (CreditNote/Invoice header fields) | `validate_credit_note_type_code`; `validate_invoice_type_code`; `profile_identifier_counts`; `validate_document` | `requires_credit_note_type_code`; `rejects_duplicate_credit_note_type_code`; `duplicate_invoice_type_code_is_rejected`; `duplicate_customization_id_is_reported`; `duplicate_profile_id_is_reported`; `duplicate_document_currency_code_is_reported` |
+| R205–R208 and R273–R276 (CreditNote/Invoice header fields) | `validate_credit_note_type_code`; `validate_invoice_type_code`; `profile_identifier_counts`; `validate_document` | `requires_credit_note_type_code`; `rejects_duplicate_credit_note_type_code`; `duplicate_invoice_type_code_is_rejected`; `duplicate_customization_id_is_reported`; `duplicate_profile_id_is_reported`; `duplicate_document_currency_code_is_reported`; `peppol_header_cardinality_rules_do_not_leak_into_non_peppol_profiles` |
 
 ### Audit status and remaining verification
 
@@ -184,6 +184,8 @@ The normative table above remains the source of truth for each assertion's XPath
 
 - Delivery (R181–R183/R237–R239) now has a positive Invoice case, explicit wrong-CAC/CBC-namespace cases, and separate non-Peppol isolation coverage for Invoice and CreditNote. Existing negative and positive CreditNote coverage remains in place.
 - Payee/PaymentMeans (R187–R192/R255–R260) now has a dedicated non-Peppol isolation regression test for both Invoice and CreditNote; positive, missing, and duplicate Peppol cases remain covered by the existing test family.
+- TaxRepresentativeParty (R193–R200/R261–R268) now has a non-Peppol isolation regression test for Invoice and CreditNote; existing Peppol tests cover valid and malformed CreditNote contexts and Invoice VAT/address requirements.
+- Header fields (R205–R208/R273–R276) now have a full non-Peppol isolation matrix for missing and duplicate values on both Invoice and CreditNote; Peppol tests already exercise both cases for all eight assertions.
 - The crosswalk maps assertions to regression-test families; it does **not** claim that every assertion already has its own isolated test.
 - Remaining work in stage 2: complete the assertion-by-assertion evidence matrix for positive and negative cases, especially mirrored CreditNote/Invoice assertions, and verify correct profile/document-root isolation for each family.
 - UBL XSD constraints, EN 16931 business rules, Peppol BIS assertions, and XRechnung CIUS constraints must remain separate. In particular, UBL permits repeated root-level `cac:Delivery` groups, while the November 2026 Peppol UBL syntax restricts them to at most one.
