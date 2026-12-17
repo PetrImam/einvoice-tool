@@ -5563,12 +5563,6 @@ fn validate_party_postal_address_cardinality(
                     && node.tag_name().namespace() == Some(CAC_NS)
             })
             .collect();
-        if address_lines.len() > 1 {
-            errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress допускает не более одной cac:AddressLine; найдено {}",
-                address_lines.len()
-            ));
-        }
         for (line_index, address_line) in address_lines.iter().enumerate() {
             let lines = address_line
                 .children()
@@ -6115,12 +6109,6 @@ fn validate_peppol_delivery_address_cardinality(
                             && node.tag_name().namespace() == Some(CAC_NS)
                     })
                     .collect();
-                if address_lines.len() > 1 {
-                    errors.push(format!(
-                        "PEPPOL-STRUCTURE-CARDINALITY: Delivery Address допускает не более одного cac:AddressLine; найдено {}",
-                        address_lines.len()
-                    ));
-                }
                 for address_line in address_lines {
                     let line_count = address_line
                         .children()
@@ -16297,16 +16285,14 @@ mod tests {
             "DeliveryLocation must not repeat ID: {errors:?}"
         );
 
-        let duplicate_address_line = base.replace(
+        let repeated_address_lines = base.replace(
             "</Invoice>",
             "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:AddressLine><cbc:Line>One</cbc:Line></cac:AddressLine><cac:AddressLine><cbc:Line>Two</cbc:Line></cac:AddressLine><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
         );
-        let errors = validate(&duplicate_address_line).unwrap();
+        let errors = validate(&repeated_address_lines).unwrap();
         assert!(
-            errors.iter().any(|error| {
-                error.contains("Delivery Address допускает не более одного cac:AddressLine")
-            }),
-            "Delivery Address must not repeat AddressLine: {errors:?}"
+            !errors.iter().any(|error| error.contains("AddressLine")),
+            "UBL 2.1 permits repeated Delivery AddressLine groups: {errors:?}"
         );
 
         let duplicate_line = base.replace(
@@ -25184,7 +25170,7 @@ mod peppol_common_rule_tests {
             errors
         };
 
-        // AddressLine is optional (0..1); when present, its Line child is 1..1.
+        // AddressLine is repeatable (0..n); each supplied group has exactly one Line.
         assert!(
             validate_tax_representative(valid, false).is_empty(),
             "Invoice TaxRepresentativeParty may omit AddressLine"
@@ -25226,16 +25212,16 @@ mod peppol_common_rule_tests {
             );
         }
 
-        let duplicate_address_line = valid.replace(
+        let repeated_address_lines = valid.replace(
             "</cac:PostalAddress>",
             "<cac:AddressLine><cbc:Line>One</cbc:Line></cac:AddressLine><cac:AddressLine><cbc:Line>Two</cbc:Line></cac:AddressLine></cac:PostalAddress>",
         );
-        let errors = validate_tax_representative(&duplicate_address_line, false);
-        assert!(
-            errors.iter().any(|error| {
-                error.contains("не более одной cac:AddressLine") && error.contains("найдено 2")
-            }),
-            "AddressLine cardinality 0..1 must reject duplicate groups: {errors:?}"
-        );
+        for credit_note in [false, true] {
+            let errors = validate_tax_representative(&repeated_address_lines, credit_note);
+            assert!(
+                errors.is_empty(),
+                "UBL 2.1 permits 0..n AddressLine groups for Invoice and CreditNote: {errors:?}"
+            );
+        }
     }
 }
