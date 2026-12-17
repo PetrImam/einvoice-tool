@@ -13351,9 +13351,9 @@ mod tests {
             assert_ne!(xml, base, "{description} mutation must change the Invoice");
             let errors = validate(&xml).unwrap();
             assert!(
-                errors.iter().any(|error| {
-                    error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
-                }),
+                errors
+                    .iter()
+                    .any(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) }),
                 "{description} must trigger {rule}: {errors:?}"
             );
         }
