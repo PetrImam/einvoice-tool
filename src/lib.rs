@@ -16116,7 +16116,9 @@ mod tests {
         let errors = validate(&wrong_namespace).unwrap();
         for rule in ["R237", "R239"] {
             assert!(
-                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
                 "wrong-namespace child must not satisfy {rule}: {errors:?}"
             );
         }
@@ -16132,7 +16134,9 @@ mod tests {
             );
         let errors = validate(&wrong_country_code_namespace).unwrap();
         assert!(
-            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R238")),
+            errors
+                .iter()
+                .any(|error| error.contains("PEPPOL-EN16931-R238")),
             "wrong-namespace IdentificationCode must not satisfy R238: {errors:?}"
         );
     }
@@ -16155,9 +16159,9 @@ mod tests {
             let errors = validate(&xml).unwrap();
             assert!(
                 !errors.iter().any(|error| {
-                    peppol_rules.iter().any(|rule| {
-                        error.contains(&format!("PEPPOL-EN16931-{rule}"))
-                    })
+                    peppol_rules
+                        .iter()
+                        .any(|rule| error.contains(&format!("PEPPOL-EN16931-{rule}")))
                 }),
                 "non-Peppol document must not trigger Delivery assertion IDs: {errors:?}"
             );
