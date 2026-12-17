@@ -9421,6 +9421,45 @@ mod tests {
     }
 
     #[test]
+    fn peppol_header_cardinality_rules_do_not_leak_into_non_peppol_profiles() {
+        let documents = [
+            (
+                VALID,
+                [
+                    ("InvoiceTypeCode", "R275"),
+                    ("CustomizationID", "R273"),
+                    ("DocumentCurrencyCode", "R274"),
+                    ("ProfileID", "R276"),
+                ],
+            ),
+            (
+                VALID_CREDIT_NOTE,
+                [
+                    ("CreditNoteTypeCode", "R205"),
+                    ("CustomizationID", "R206"),
+                    ("DocumentCurrencyCode", "R207"),
+                    ("ProfileID", "R208"),
+                ],
+            ),
+        ];
+
+        for (xml, cases) in documents {
+            for (element, rule) in cases {
+                for duplicate in [false, true] {
+                    let mutated = mutate_root_cbc_element(xml, element, duplicate);
+                    let errors = validate(&mutated).unwrap();
+                    assert!(
+                        !errors.iter().any(|error| {
+                            error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                        }),
+                        "non-Peppol document must not trigger {rule} for cbc:{element} (duplicate={duplicate}): {errors:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn peppol_root_cardinality_uses_profile_id_when_customization_is_missing() {
         // With BT-24 absent, a recognized Peppol BT-23 is the only remaining
         // evidence for the Peppol root-cardinality assertions. Check both UBL
@@ -13189,6 +13228,41 @@ mod tests {
                         && error.contains("cac:TaxScheme")
                 }),
                 "TaxScheme group structure must be reported separately from {rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn peppol_tax_representative_rules_do_not_leak_into_non_peppol_profiles() {
+        let malformed_representative = concat!(
+            "<cac:TaxRepresentativeParty>",
+            "<cac:PartyName/>",
+            "<cac:PostalAddress><cac:Country/></cac:PostalAddress>",
+            "<cac:PartyTaxScheme><cac:TaxScheme/></cac:PartyTaxScheme>",
+            "</cac:TaxRepresentativeParty>"
+        );
+
+        let invoice = VALID.replace(
+            "</Invoice>",
+            &format!("{malformed_representative}</Invoice>"),
+        );
+        let credit_note = VALID_CREDIT_NOTE.replace(
+            "</ubl:CreditNote>",
+            &format!("{malformed_representative}</ubl:CreditNote>"),
+        );
+
+        for (xml, rules) in [
+            (invoice, ["R261", "R262", "R263", "R264", "R265", "R267", "R268"]),
+            (credit_note, ["R193", "R194", "R195", "R196", "R197", "R199", "R200"]),
+        ] {
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| {
+                    rules
+                        .iter()
+                        .any(|rule| error.contains(&format!("PEPPOL-EN16931-{rule}")))
+                }),
+                "non-Peppol document must not trigger TaxRepresentativeParty rules: {errors:?}"
             );
         }
     }
