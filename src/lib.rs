@@ -5762,6 +5762,54 @@ fn validate_party_legal_entity_cardinality(
                 index + 1
             ));
         }
+
+        // UBL 2.1 PartyLegalEntity defines these components as optional
+        // singletons (0..1). ShareholderParty is intentionally excluded:
+        // it is the only repeating aggregate child in this type (0..n).
+        for element in [
+            "RegistrationDate",
+            "RegistrationExpirationDate",
+            "CompanyLegalFormCode",
+            "CompanyLegalForm",
+            "SoleProprietorshipIndicator",
+            "CompanyLiquidationStatusCode",
+            "CorporateStockAmount",
+            "FullyPaidSharesIndicator",
+            "RegistrationAddress",
+            "CorporateRegistrationScheme",
+            "HeadOfficeParty",
+        ] {
+            let count = legal_entity
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(
+                            if matches!(
+                                element,
+                                "RegistrationDate"
+                                    | "RegistrationExpirationDate"
+                                    | "CompanyLegalFormCode"
+                                    | "CompanyLegalForm"
+                                    | "SoleProprietorshipIndicator"
+                                    | "CompanyLiquidationStatusCode"
+                                    | "CorporateStockAmount"
+                                    | "FullyPaidSharesIndicator"
+                            ) {
+                                CBC_NS
+                            } else {
+                                CAC_NS
+                            },
+                        )
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyLegalEntity #{} допускает не более одного {element}; найдено {count}",
+                    index + 1
+                ));
+            }
+        }
     }
 }
 
@@ -24554,6 +24602,65 @@ mod peppol_common_rule_tests {
         );
         assert!(!has_r058_warning(&xml), "non-VAT TaxScheme is outside R058");
     }
+    #[test]
+    fn party_legal_entity_optional_ubl_singletons_reject_duplicates_but_allow_absence() {
+        let ns = r#"xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2""#;
+        let validate_party = |body: &str| {
+            let xml = format!(r#"<cac:Party {ns}><cac:PartyLegalEntity>{body}</cac:PartyLegalEntity></cac:Party>"#);
+            let document = parse_document(&xml).expect("PartyLegalEntity test XML must parse");
+            let mut errors = Vec::new();
+            validate_party_legal_entity_cardinality(
+                document.root_element(),
+                "Seller",
+                "R221",
+                "R222",
+                &mut errors,
+            );
+            errors
+        };
+
+        // All optional 0..1 components may be absent.
+        assert!(
+            validate_party("").is_empty(),
+            "optional PartyLegalEntity components may be omitted"
+        );
+
+        for (element, namespace) in [
+            ("RegistrationDate", "cbc"),
+            ("RegistrationExpirationDate", "cbc"),
+            ("CompanyLegalFormCode", "cbc"),
+            ("CompanyLegalForm", "cbc"),
+            ("SoleProprietorshipIndicator", "cbc"),
+            ("CompanyLiquidationStatusCode", "cbc"),
+            ("CorporateStockAmount", "cbc"),
+            ("FullyPaidSharesIndicator", "cbc"),
+            ("RegistrationAddress", "cac"),
+            ("CorporateRegistrationScheme", "cac"),
+            ("HeadOfficeParty", "cac"),
+        ] {
+            let child = format!("<{namespace}:{element}/>");
+            let body = format!("{child}{child}");
+            let errors = validate_party(&body);
+            assert!(
+                errors.iter().any(|error| {
+                    error.starts_with("UBL-STRUCTURE-CARDINALITY:")
+                        && error.contains(element)
+                        && error.contains("найдено 2")
+                }),
+                "duplicate optional singleton {namespace}:{element} must be rejected: {errors:?}"
+            );
+        }
+
+        // ShareholderParty is 0..n in UBL 2.1 and must remain repeatable.
+        let errors = validate_party(
+            "<cac:ShareholderParty/><cac:ShareholderParty/>",
+        );
+        assert!(
+            errors.is_empty(),
+            "repeated ShareholderParty groups are valid UBL cardinality: {errors:?}"
+        );
+    }
+
     #[test]
     fn peppol_postal_address_presence_is_checked_for_both_parties_and_documents() {
         for (xml, document_kind) in [
