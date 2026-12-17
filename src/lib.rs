@@ -15855,15 +15855,83 @@ mod tests {
 
     #[test]
     fn peppol_tax_subtotal_cardinality_does_not_apply_to_non_peppol_documents() {
-        for (xml, rule) in [(VALID, "R272"), (VALID_CREDIT_NOTE, "R204")] {
+        let mutate_subtotal_id = |source: &str, group_name: &str| {
+            let subtotal_start = source
+                .find("<cac:TaxSubtotal")
+                .expect("fixture must contain root TaxSubtotal");
+            let subtotal_end = subtotal_start
+                + source[subtotal_start..]
+                    .find("</cac:TaxSubtotal>")
+                    .expect("TaxSubtotal must close")
+                + "</cac:TaxSubtotal>".len();
+            let group_start = subtotal_start
+                + source[subtotal_start..subtotal_end]
+                    .find(&format!("<cac:{group_name}"))
+                    .expect("TaxSubtotal must contain selected group");
+            let group_end = group_start
+                + source[group_start..subtotal_end]
+                    .find(&format!("</cac:{group_name}>"))
+                    .expect("selected group must close")
+                + format!("</cac:{group_name}>").len();
+            let id_start = group_start
+                + source[group_start..group_end]
+                    .find("<cbc:ID>")
+                    .expect("selected group must contain a direct ID");
+            let id_end = id_start
+                + source[id_start..group_end]
+                    .find("</cbc:ID>")
+                    .expect("ID must close")
+                + "</cbc:ID>".len();
+            let original_id = source[id_start..id_end].to_owned();
+
+            let mut missing = source.to_owned();
+            missing.replace_range(id_start..id_end, "");
+            let mut duplicate = source.to_owned();
+            duplicate.insert_str(id_end, &original_id);
+            (missing, duplicate)
+        };
+
+        for (xml, taxable_rule, category_rule, scheme_rule) in [
+            (VALID, "R272", "R271", "R270"),
+            (VALID_CREDIT_NOTE, "R204", "R203", "R202"),
+        ] {
             let missing_taxable_amount = remove_first_element(xml, "cbc:TaxableAmount");
             let errors = validate(&missing_taxable_amount).unwrap();
             assert!(
                 !errors
                     .iter()
-                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
-                "non-Peppol document must not trigger {rule}: {errors:?}"
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{taxable_rule}"))),
+                "non-Peppol document must not trigger {taxable_rule}: {errors:?}"
             );
+
+            let duplicate_taxable_amount = duplicate_first_element(xml, "cbc:TaxableAmount");
+            let errors = validate(&duplicate_taxable_amount).unwrap();
+            assert!(
+                !errors
+                    .iter()
+                    .any(|error| error.contains(&format!("PEPPOL-EN16931-{taxable_rule}"))),
+                "non-Peppol document must not trigger {taxable_rule} for duplicate TaxableAmount: {errors:?}"
+            );
+
+            for (group, rule) in [
+                ("TaxCategory", category_rule),
+                ("TaxScheme", scheme_rule),
+            ] {
+                let (missing_id, duplicate_id) = mutate_subtotal_id(xml, group);
+                for (description, mutated) in [
+                    ("missing ID", missing_id),
+                    ("duplicate ID", duplicate_id),
+                ] {
+                    assert_ne!(mutated, xml, "mutation must change the fixture");
+                    let errors = validate(&mutated).unwrap();
+                    assert!(
+                        !errors.iter().any(|error| {
+                            error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
+                        }),
+                        "non-Peppol document must not trigger {rule} for {group} {description}: {errors:?}"
+                    );
+                }
+            }
         }
     }
 
