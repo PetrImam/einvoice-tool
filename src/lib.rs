@@ -9422,9 +9422,22 @@ mod tests {
 
     #[test]
     fn peppol_header_cardinality_rules_do_not_leak_into_non_peppol_profiles() {
+        // Both shared fixtures carry a Peppol BT-23 even though their
+        // CustomizationID identifies XRechnung. Replace BT-23 as well so
+        // removing BT-24 cannot legitimately activate Peppol fallback detection.
+        const PEPPOL_PROFILE_ID: &str = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
+        let invoice = VALID.replace(PEPPOL_PROFILE_ID, "urn:example:non-peppol");
+        let credit_note =
+            VALID_CREDIT_NOTE.replace(PEPPOL_PROFILE_ID, "urn:example:non-peppol");
+        assert_ne!(invoice, VALID, "Invoice fixture profile mutation must apply");
+        assert_ne!(
+            credit_note, VALID_CREDIT_NOTE,
+            "CreditNote fixture profile mutation must apply"
+        );
+
         let documents = [
             (
-                VALID,
+                invoice,
                 [
                     ("InvoiceTypeCode", "R275"),
                     ("CustomizationID", "R273"),
@@ -9433,7 +9446,7 @@ mod tests {
                 ],
             ),
             (
-                VALID_CREDIT_NOTE,
+                credit_note,
                 [
                     ("CreditNoteTypeCode", "R205"),
                     ("CustomizationID", "R206"),
@@ -9446,7 +9459,7 @@ mod tests {
         for (xml, cases) in documents {
             for (element, rule) in cases {
                 for duplicate in [false, true] {
-                    let mutated = mutate_root_cbc_element(xml, element, duplicate);
+                    let mutated = mutate_root_cbc_element(&xml, element, duplicate);
                     let errors = validate(&mutated).unwrap();
                     assert!(
                         !errors
