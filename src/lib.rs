@@ -15508,6 +15508,42 @@ mod tests {
         }
     }
     #[test]
+    fn peppol_payee_payment_cardinality_does_not_apply_to_non_peppol_documents() {
+        let invalid_optional_groups = concat!(
+            "<cac:PayeeParty><cac:PartyLegalEntity/></cac:PayeeParty>",
+            "<cac:PaymentMeans>",
+            "<cac:PayeeFinancialAccount><cac:FinancialInstitutionBranch/></cac:PayeeFinancialAccount>",
+            "<cac:PaymentMandate><cac:PayerFinancialAccount/></cac:PaymentMandate>",
+            "</cac:PaymentMeans>",
+            "<cac:PaymentTerms/>"
+        );
+
+        let invoice = VALID.replace(
+            "</Invoice>",
+            &format!("{invalid_optional_groups}</Invoice>"),
+        );
+        let credit_note = VALID_CREDIT_NOTE.replace(
+            "</ubl:CreditNote>",
+            &format!("{invalid_optional_groups}</ubl:CreditNote>"),
+        );
+
+        for (xml, rules) in [
+            (invoice, ["R255", "R256", "R257", "R258", "R259", "R260"]),
+            (credit_note, ["R187", "R188", "R189", "R190", "R191", "R192"]),
+        ] {
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| {
+                    rules.iter().any(|rule| {
+                        error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                    })
+                }),
+                "non-Peppol document must not trigger Payee/PaymentMeans rules: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn tax_subtotal_rejects_missing_and_duplicate_tax_category_structure() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
         let missing = base
@@ -16108,7 +16144,7 @@ mod tests {
             "<cac:Delivery><cac:DeliveryLocation><cac:Address/></cac:DeliveryLocation><cac:DeliveryParty/></cac:Delivery></Invoice>",
         );
         let non_peppol_credit_note = VALID_CREDIT_NOTE.replace(
-            "</CreditNote>",
+            "</ubl:CreditNote>",
             "<cac:Delivery><cac:DeliveryLocation><cac:Address/></cac:DeliveryLocation><cac:DeliveryParty/></cac:Delivery></CreditNote>",
         );
 
