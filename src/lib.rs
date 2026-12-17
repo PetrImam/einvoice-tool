@@ -15913,10 +15913,7 @@ mod tests {
                 "non-Peppol document must not trigger {taxable_rule} for duplicate TaxableAmount: {errors:?}"
             );
 
-            for (group, rule) in [
-                ("TaxCategory", category_rule),
-                ("TaxScheme", scheme_rule),
-            ] {
+            for (group, rule) in [("TaxCategory", category_rule), ("TaxScheme", scheme_rule)] {
                 let (missing_id, duplicate_id) = mutate_subtotal_id(xml, group);
                 for (description, mutated) in [
                     ("missing ID", missing_id),
@@ -15925,9 +15922,9 @@ mod tests {
                     assert_ne!(mutated, xml, "mutation must change the fixture");
                     let errors = validate(&mutated).unwrap();
                     assert!(
-                        !errors.iter().any(|error| {
-                            error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
-                        }),
+                        !errors
+                            .iter()
+                            .any(|error| { error.starts_with(&format!("PEPPOL-EN16931-{rule}:")) }),
                         "non-Peppol document must not trigger {rule} for {group} {description}: {errors:?}"
                     );
                 }
