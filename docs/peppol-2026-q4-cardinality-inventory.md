@@ -153,7 +153,7 @@ The source file was fetched from the immutable OpenPeppol commit above. The corr
 
 ## Stage 2 implementation crosswalk
 
-Snapshot audited: `src/lib.rs` at commit `3631449dea83f1290423c3975f3d3662849ed3f8`.
+Snapshot audited: `src/lib.rs` at commit `748b948efbf9cb11572aaf6fad84b6b3474871e`.
 
 The normative table above remains the source of truth for each assertion's XPath, `count(...)=1` condition, document type, and severity. This crosswalk maps those assertions to the validator and the regression-test families that exercise them.
 
@@ -165,7 +165,7 @@ The normative table above remains the source of truth for each assertion's XPath
 | R166, R235 (BillingReference/InvoiceDocumentReference) | `validate_billing_references` | `rejects_billing_reference_without_invoice_document_reference`; `rejects_multiple_invoice_document_references_in_one_billing_reference`; `peppol_billing_reference_cardinality_uses_document_specific_rules`; `peppol_billing_reference_cardinality_does_not_apply_to_non_peppol_documents` |
 | R167, R240 (line DocumentReference/DocumentTypeCode) | `validate_peppol_reference_and_period_rules` | `peppol_line_document_reference_requires_exactly_one_document_type_code`; `peppol_line_document_reference_cardinality_does_not_apply_to_non_peppol_documents` |
 | R168–R179 and R241–R250 (CreditNoteLine/InvoiceLine nested item, category, price, quantity and amount groups) | `validate_peppol_line_cardinality` | `peppol_invoice_line_item_cardinality_covers_nested_groups`; `peppol_credit_note_line_item_cardinality_covers_required_groups`; `peppol_line_document_reference_requires_exactly_one_document_type_code`; `peppol_line_item_cardinality_does_not_apply_to_non_peppol_documents` |
-| R181–R183 and R237–R239 (Delivery address and DeliveryParty) | `validate_tax_and_delivery_structure`; `validate_peppol_delivery_address_cardinality` | `delivery_cardinality_differs_between_ubl_and_peppol_profiles`; `peppol_delivery_address_enforces_country_and_child_cardinality`; `peppol_delivery_party_requires_exactly_one_party_name` |
+| R181–R183 and R237–R239 (Delivery address and DeliveryParty) | `validate_tax_and_delivery_structure`; `validate_peppol_delivery_address_cardinality` | `delivery_cardinality_differs_between_ubl_and_peppol_profiles`; `peppol_delivery_address_enforces_country_and_child_cardinality`; `peppol_delivery_party_requires_exactly_one_party_name`; `peppol_delivery_positive_invoice_and_namespace_contexts_are_verified`; `peppol_delivery_rule_ids_do_not_leak_into_non_peppol_profiles` |
 | R184–R186 and R252–R254 (LegalMonetaryTotal amounts) | `validate_peppol_legal_monetary_total_cardinality`; Peppol profile gate in `validate_document`; `validate_duplicate_monetary_elements` | `peppol_legal_monetary_total_cardinality_uses_document_specific_rules`; `peppol_legal_monetary_total_cardinality_does_not_apply_to_non_peppol_documents`; `duplicate_monetary_total_amount_is_reported`; `complete_monetary_totals_reconcile_with_allowance_charge_prepaid_and_rounding` |
 | R187–R192 and R255–R260 (PayeeParty and payment account groups) | `validate_peppol_payee_payment_cardinality` | `peppol_invoice_enforces_payee_and_payment_group_cardinality`; `peppol_credit_note_enforces_payee_and_payment_group_cardinality`; `peppol_payee_and_payment_group_cardinality_accepts_exactly_one_child`; `peppol_payee_and_payment_group_cardinality_rejects_duplicate_children` |
 | R193–R200 and R261–R268 (TaxRepresentativeParty and PostalAddress) | `validate_peppol_vat_identifiers`; `validate_party_postal_address_cardinality` | `peppol_tax_representative_requires_vat_identifier_and_complete_address`; `peppol_credit_note_tax_representative_checks_all_credit_note_rule_contexts` |
@@ -181,6 +181,8 @@ The normative table above remains the source of truth for each assertion's XPath
 - Line DocumentReference/DocumentTypeCode (R167/R240) has positive/negative coverage for Invoice and CreditNote and a non-Peppol profile-isolation regression test.
 - InvoiceLine/CreditNoteLine nested cardinality rules (R168–R179 and R241–R250) now have a non-Peppol profile-isolation regression test covering the non-XSD-duplicate rules for both document roots.
 - ExternalReference/URI (R161/R230) has positive/negative cardinality coverage for Peppol documents and a separate non-Peppol profile-isolation regression test for Invoice and CreditNote.
+
+- Delivery (R181–R183/R237–R239) now has a positive Invoice case, explicit wrong-CAC/CBC-namespace cases, and separate non-Peppol isolation coverage for Invoice and CreditNote. Existing negative and positive CreditNote coverage remains in place.
 - The crosswalk maps assertions to regression-test families; it does **not** claim that every assertion already has its own isolated test.
 - Remaining work in stage 2: complete the assertion-by-assertion evidence matrix for positive and negative cases, especially mirrored CreditNote/Invoice assertions, and verify correct profile/document-root isolation for each family.
 - UBL XSD constraints, EN 16931 business rules, Peppol BIS assertions, and XRechnung CIUS constraints must remain separate. In particular, UBL permits repeated root-level `cac:Delivery` groups, while the November 2026 Peppol UBL syntax restricts them to at most one.
