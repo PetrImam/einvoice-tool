@@ -182,6 +182,7 @@ The normative table above remains the source of truth for each assertion's XPath
 - Final-review test additions:
   - TaxSubtotal non-Peppol isolation now covers missing and duplicate TaxableAmount, TaxCategory/ID, and TaxScheme/ID for Invoice and CreditNote.
   - Invoice TaxRepresentativeParty now has missing-child coverage for all seven active Invoice assertions R261–R268 (R266 is excluded as an XSD duplicate).
-- Audited source snapshot: `src/lib.rs` at commit `080beb1930463a622208e27bda8138537d973026`. Final closure is conditional on all GitHub Actions checks for this exact source commit completing successfully.
+- Audited source snapshot: `src/lib.rs` at commit `080beb1930463a622208e27bda8138537d973026`. All four required GitHub Actions checks for this exact source commit passed: Rust CI, MSRV 1.85, official KoSIT XRechnung 3.0.2, and RustSec.
+- CI details: 504 unit tests, 9 CLI integration tests, 7 public API integration tests, package verification, downstream smoke test, rustdoc, Clippy, formatting, and WASM check passed. RustSec reported zero vulnerabilities and zero warnings.
 - The crosswalk maps assertions to regression-test families; it does not claim that every assertion has its own isolated test.
 - UBL XSD constraints, EN 16931 business rules, Peppol BIS assertions, and XRechnung CIUS constraints remain separate. In particular, UBL permits repeated root-level `cac:Delivery` groups, while the November 2026 Peppol UBL syntax restricts them to at most one.
