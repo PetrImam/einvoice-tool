@@ -15529,14 +15529,17 @@ mod tests {
 
         for (xml, rules) in [
             (invoice, ["R255", "R256", "R257", "R258", "R259", "R260"]),
-            (credit_note, ["R187", "R188", "R189", "R190", "R191", "R192"]),
+            (
+                credit_note,
+                ["R187", "R188", "R189", "R190", "R191", "R192"],
+            ),
         ] {
             let errors = validate(&xml).unwrap();
             assert!(
                 !errors.iter().any(|error| {
-                    rules.iter().any(|rule| {
-                        error.contains(&format!("PEPPOL-EN16931-{rule}"))
-                    })
+                    rules
+                        .iter()
+                        .any(|rule| error.contains(&format!("PEPPOL-EN16931-{rule}")))
                 }),
                 "non-Peppol document must not trigger Payee/PaymentMeans rules: {errors:?}"
             );
@@ -16149,7 +16152,7 @@ mod tests {
         );
         let non_peppol_credit_note = VALID_CREDIT_NOTE.replace(
             "</ubl:CreditNote>",
-            "<cac:Delivery><cac:DeliveryLocation><cac:Address/></cac:DeliveryLocation><cac:DeliveryParty/></cac:Delivery></CreditNote>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address/></cac:DeliveryLocation><cac:DeliveryParty/></cac:Delivery></ubl:CreditNote>",
         );
 
         for (xml, peppol_rules) in [
