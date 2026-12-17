@@ -153,7 +153,7 @@ The source file was fetched from the immutable OpenPeppol commit above. The corr
 
 ## Stage 2 implementation crosswalk
 
-Snapshot audited: `src/lib.rs` at commit `a6ed51aaaf3d2537a7abd3bf7b3753cfa1a49331`.
+Snapshot audited: `src/lib.rs` at commit `c8f28d758aca63458b1e140d199b7f2a50054444`.
 
 The normative table above remains the source of truth for each assertion's XPath, `count(...)=1` condition, document type, and severity. This crosswalk maps those assertions to the validator and the regression-test families that exercise them.
 
