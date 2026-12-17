@@ -5784,23 +5784,24 @@ fn validate_party_legal_entity_cardinality(
                 .filter(|node| {
                     node.is_element()
                         && node.tag_name().name() == element
-                        && node.tag_name().namespace() == Some(
-                            if matches!(
-                                element,
-                                "RegistrationDate"
-                                    | "RegistrationExpirationDate"
-                                    | "CompanyLegalFormCode"
-                                    | "CompanyLegalForm"
-                                    | "SoleProprietorshipIndicator"
-                                    | "CompanyLiquidationStatusCode"
-                                    | "CorporateStockAmount"
-                                    | "FullyPaidSharesIndicator"
-                            ) {
-                                CBC_NS
-                            } else {
-                                CAC_NS
-                            },
-                        )
+                        && node.tag_name().namespace()
+                            == Some(
+                                if matches!(
+                                    element,
+                                    "RegistrationDate"
+                                        | "RegistrationExpirationDate"
+                                        | "CompanyLegalFormCode"
+                                        | "CompanyLegalForm"
+                                        | "SoleProprietorshipIndicator"
+                                        | "CompanyLiquidationStatusCode"
+                                        | "CorporateStockAmount"
+                                        | "FullyPaidSharesIndicator"
+                                ) {
+                                    CBC_NS
+                                } else {
+                                    CAC_NS
+                                },
+                            )
                 })
                 .count();
             if count > 1 {
@@ -24606,7 +24607,9 @@ mod peppol_common_rule_tests {
     fn party_legal_entity_optional_ubl_singletons_reject_duplicates_but_allow_absence() {
         let ns = r#"xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2""#;
         let validate_party = |body: &str| {
-            let xml = format!(r#"<cac:Party {ns}><cac:PartyLegalEntity><cbc:RegistrationName>Seller</cbc:RegistrationName>{body}</cac:PartyLegalEntity></cac:Party>"#);
+            let xml = format!(
+                r#"<cac:Party {ns}><cac:PartyLegalEntity><cbc:RegistrationName>Seller</cbc:RegistrationName>{body}</cac:PartyLegalEntity></cac:Party>"#
+            );
             let document = parse_document(&xml).expect("PartyLegalEntity test XML must parse");
             let mut errors = Vec::new();
             validate_party_legal_entity_cardinality(
@@ -24652,9 +24655,7 @@ mod peppol_common_rule_tests {
         }
 
         // ShareholderParty is 0..n in UBL 2.1 and must remain repeatable.
-        let errors = validate_party(
-            "<cac:ShareholderParty/><cac:ShareholderParty/>",
-        );
+        let errors = validate_party("<cac:ShareholderParty/><cac:ShareholderParty/>");
         assert!(
             errors.is_empty(),
             "repeated ShareholderParty groups are valid UBL cardinality: {errors:?}"
