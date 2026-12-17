@@ -15915,10 +15915,9 @@ mod tests {
 
             for (group, rule) in [("TaxCategory", category_rule), ("TaxScheme", scheme_rule)] {
                 let (missing_id, duplicate_id) = mutate_subtotal_id(xml, group);
-                for (description, mutated) in [
-                    ("missing ID", missing_id),
-                    ("duplicate ID", duplicate_id),
-                ] {
+                for (description, mutated) in
+                    [("missing ID", missing_id), ("duplicate ID", duplicate_id)]
+                {
                     assert_ne!(mutated, xml, "mutation must change the fixture");
                     let errors = validate(&mutated).unwrap();
                     assert!(
