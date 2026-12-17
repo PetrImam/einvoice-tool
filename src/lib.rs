@@ -490,7 +490,7 @@ fn validate_peppol_tax_currency_rules(
 
 fn normalize_xml_space(value: &str) -> String {
     value
-        .split(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
+        .split([' ', '\t', '\n', '\r'])
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
@@ -1547,10 +1547,7 @@ fn has_peppol_profile_evidence(root: Node) -> bool {
         .filter_map(|node| node.text().map(str::trim).filter(|value| !value.is_empty()))
         .collect();
 
-    if customization_ids
-        .iter()
-        .any(|value| *value == PEPPOL_CUSTOMIZATION_ID)
-    {
+    if customization_ids.contains(&PEPPOL_CUSTOMIZATION_ID) {
         return true;
     }
     if !customization_ids.is_empty() {
@@ -1827,13 +1824,14 @@ fn validate_profile_buyer_reference(
                 errors.push("BR-DE-15: отсутствует Buyer reference (BT-10)".to_string());
             }
         }
-        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3) => {
-            if !has_text(root, &["BuyerReference"]) && !has_text(root, &["OrderReference", "ID"]) {
-                errors.push(
-                    "PEPPOL-EN16931-R003: требуется BuyerReference (BT-10) или OrderReference/ID (BT-13)"
-                        .to_string(),
-                );
-            }
+        ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+            if !has_text(root, &["BuyerReference"])
+                && !has_text(root, &["OrderReference", "ID"]) =>
+        {
+            errors.push(
+                "PEPPOL-EN16931-R003: требуется BuyerReference (BT-10) или OrderReference/ID (BT-13)"
+                    .to_string(),
+            );
         }
         _ => {}
     }
@@ -2494,7 +2492,7 @@ fn validate_tax_category(
     errors: &mut Vec<String>,
 ) {
     let code_supported = match category_code {
-        Some(code) if matches!(code, "AE" | "E" | "S" | "Z" | "G" | "O" | "K" | "L" | "M") => true,
+        Some("AE" | "E" | "S" | "Z" | "G" | "O" | "K" | "L" | "M") => true,
         Some(code) => {
             errors.push(format!("{context}: неподдерживаемая VAT-категория: {code}"));
             false
@@ -4167,9 +4165,9 @@ fn is_skonto_decimal(value: &str, allow_negative: bool) -> bool {
 fn is_valid_german_skonto_line(line: &str) -> bool {
     let segments: Vec<&str> = line.split('#').collect();
     if !(segments.len() == 5 || segments.len() == 6)
-        || segments[0] != ""
+        || !segments[0].is_empty()
         || segments[1] != "SKONTO"
-        || segments[segments.len() - 1] != ""
+        || !segments[segments.len() - 1].is_empty()
     {
         return false;
     }
@@ -4342,7 +4340,7 @@ fn matches_peppol_absolute_url(value: &str) -> bool {
     // Match the official XR-URL-REGEX exactly:
     // ^([a-zA-Z])([a-zA-Z0-9+.-])+:.*  after XPath normalize-space().
     let normalized = value
-        .split(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
+        .split([' ', '\t', '\n', '\r'])
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
@@ -7346,51 +7344,37 @@ fn extract_rule_code(message: &str) -> Option<String> {
             && candidate[6..].bytes().all(|byte| byte.is_ascii_digit())
             && candidate.len() > 6)
     {
-        Some(candidate.to_string())
-    } else if candidate.starts_with("GR-R-")
+        return Some(candidate.to_string());
+    }
+
+    let is_country_rule = (candidate.starts_with("GR-R-")
         && candidate[5..]
             .split('-')
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-    {
-        Some(candidate.to_string())
-    } else if candidate.starts_with("DK-R-")
-        && candidate.len() > 5
-        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
-    {
-        Some(candidate.to_string())
-    } else if candidate.starts_with("IS-R-")
-        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
-        && candidate.len() > 5
-    {
-        Some(candidate.to_string())
-    } else if candidate.starts_with("IT-R-")
-        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
-        && candidate.len() > 5
-    {
-        Some(candidate.to_string())
-    } else if candidate.starts_with("SE-R-")
-        && candidate.len() > 5
-        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
-    {
-        Some(candidate.to_string())
-    } else if candidate.starts_with("NL-R-")
-        && candidate.len() > 5
-        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
-    {
-        Some(candidate.to_string())
-    } else if candidate.starts_with("NO-R-")
-        && candidate.len() > 5
-        && candidate[5..].bytes().all(|byte| byte.is_ascii_digit())
-    {
-        Some(candidate.to_string())
-    } else if candidate.starts_with('R')
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())))
+        || (candidate.starts_with("DK-R-")
+            && candidate.len() > 5
+            && candidate[5..].bytes().all(|byte| byte.is_ascii_digit()))
+        || (candidate.starts_with("IS-R-")
+            && candidate.len() > 5
+            && candidate[5..].bytes().all(|byte| byte.is_ascii_digit()))
+        || (candidate.starts_with("IT-R-")
+            && candidate.len() > 5
+            && candidate[5..].bytes().all(|byte| byte.is_ascii_digit()))
+        || (candidate.starts_with("SE-R-")
+            && candidate.len() > 5
+            && candidate[5..].bytes().all(|byte| byte.is_ascii_digit()))
+        || (candidate.starts_with("NL-R-")
+            && candidate.len() > 5
+            && candidate[5..].bytes().all(|byte| byte.is_ascii_digit()))
+        || (candidate.starts_with("NO-R-")
+            && candidate.len() > 5
+            && candidate[5..].bytes().all(|byte| byte.is_ascii_digit()));
+
+    let is_generic_rule = candidate.starts_with('R')
         && candidate.len() > 1
-        && candidate[1..].bytes().all(|byte| byte.is_ascii_digit())
-    {
-        Some(candidate.to_string())
-    } else {
-        None
-    }
+        && candidate[1..].bytes().all(|byte| byte.is_ascii_digit());
+
+    (is_country_rule || is_generic_rule).then(|| candidate.to_string())
 }
 
 // PEPPOL-COMMON-R058: Luxembourg VAT identifiers are warnings in the
@@ -12115,12 +12099,6 @@ mod tests {
                     .find("<cac:Party>")
                     .map(|offset| account_start + offset)
                     .expect("accounting party must contain Party");
-                let party_end = xml[party_start..]
-                    .find("</cac:Party>")
-                    .map(|offset| party_start + offset)
-                    .expect("Party must be closed")
-                    + "</cac:Party>".len();
-
                 // Normalize the fixture to zero direct Contact groups.
                 let mut base_xml = xml.clone();
                 loop {
@@ -16744,13 +16722,6 @@ mod peppol_reference_period_tests {
         format!("{}{}{}", &xml[..end], fragment, &xml[end..])
     }
 
-    fn as_peppol_invoice(xml: &str) -> String {
-        xml.replace(
-            "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
-            "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
-        )
-    }
-
     fn as_peppol_credit_note(xml: &str) -> String {
         xml.replace(
             "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
@@ -20840,7 +20811,7 @@ mod peppol_greek_supplier_rule_tests {
                 .any(|issue| issue.code.as_deref() == Some("GR-S-008-1"))
         );
 
-        let non_greek = validate_detailed(&VALID_INVOICE.to_string()).unwrap();
+        let non_greek = validate_detailed(VALID_INVOICE).unwrap();
         assert!(
             !non_greek
                 .warnings()
