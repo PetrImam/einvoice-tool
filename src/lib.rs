@@ -13326,7 +13326,7 @@ mod tests {
                 "duplicate PartyName",
                 representative.replace(
                     "</cac:PartyName>",
-                    "<cac:PartyName><cbc:Name>Second</cbc:Name></cac:PartyName></cac:PartyName>",
+                    "</cac:PartyName><cac:PartyName><cbc:Name>Second</cbc:Name></cac:PartyName>",
                 ),
                 "R261",
             ),
@@ -13366,7 +13366,7 @@ mod tests {
                 "duplicate Country",
                 representative.replace(
                     "</cac:Country>",
-                    "<cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:Country>",
+                    "</cac:Country><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
                 ),
                 "R267",
             ),
@@ -13498,7 +13498,7 @@ mod tests {
                 "duplicate Country",
                 base.replace(
                     "</cac:Country>",
-                    "<cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:Country>",
+                    "</cac:Country><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
                 ),
                 "R199",
             ),
