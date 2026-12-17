@@ -16050,6 +16050,85 @@ mod tests {
     }
 
     #[test]
+    fn peppol_delivery_positive_invoice_and_namespace_contexts_are_verified() {
+        let invoice = peppol_invoice_with_endpoint_ids(true, true);
+        let valid_delivery = invoice.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation><cac:DeliveryParty><cac:PartyName><cbc:Name>Delivery recipient</cbc:Name></cac:PartyName></cac:DeliveryParty></cac:Delivery></Invoice>",
+        );
+        let errors = validate(&valid_delivery).unwrap();
+        assert!(
+            !errors.iter().any(|error| {
+                ["R237", "R238", "R239"]
+                    .iter()
+                    .any(|rule| error.contains(&format!("PEPPOL-EN16931-{rule}")))
+            }),
+            "valid Invoice Delivery must pass R237/R238/R239: {errors:?}"
+        );
+
+        // Elements with the right local name but the wrong namespace must not
+        // satisfy the Peppol Schematron's CAC/CBC child counts.
+        let wrong_namespace = invoice
+            .replace(
+                "<Invoice ",
+                "<Invoice xmlns:bad=\"urn:invalid:delivery-test\" ",
+            )
+            .replace(
+                "</Invoice>",
+                "<cac:Delivery><cac:DeliveryLocation><cac:Address><bad:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></bad:Country></cac:Address></cac:DeliveryLocation><cac:DeliveryParty><bad:PartyName/></cac:DeliveryParty></cac:Delivery></Invoice>",
+            );
+        let errors = validate(&wrong_namespace).unwrap();
+        for rule in ["R237", "R239"] {
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("PEPPOL-EN16931-{rule}"))),
+                "wrong-namespace child must not satisfy {rule}: {errors:?}"
+            );
+        }
+
+        let wrong_country_code_namespace = invoice
+            .replace(
+                "<Invoice ",
+                "<Invoice xmlns:bad=\"urn:invalid:delivery-test\" ",
+            )
+            .replace(
+                "</Invoice>",
+                "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:Country><bad:IdentificationCode>DE</bad:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+            );
+        let errors = validate(&wrong_country_code_namespace).unwrap();
+        assert!(
+            errors.iter().any(|error| error.contains("PEPPOL-EN16931-R238")),
+            "wrong-namespace IdentificationCode must not satisfy R238: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn peppol_delivery_rule_ids_do_not_leak_into_non_peppol_profiles() {
+        let non_peppol_invoice = VALID.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address/></cac:DeliveryLocation><cac:DeliveryParty/></cac:Delivery></Invoice>",
+        );
+        let non_peppol_credit_note = VALID_CREDIT_NOTE.replace(
+            "</CreditNote>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address/></cac:DeliveryLocation><cac:DeliveryParty/></cac:Delivery></CreditNote>",
+        );
+
+        for (xml, peppol_rules) in [
+            (non_peppol_invoice, ["R237", "R238", "R239"]),
+            (non_peppol_credit_note, ["R181", "R182", "R183"]),
+        ] {
+            let errors = validate(&xml).unwrap();
+            assert!(
+                !errors.iter().any(|error| {
+                    peppol_rules.iter().any(|rule| {
+                        error.contains(&format!("PEPPOL-EN16931-{rule}"))
+                    })
+                }),
+                "non-Peppol document must not trigger Delivery assertion IDs: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn tax_groups_reject_invalid_parent_contexts() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
         let misplaced_subtotal = base.replace(
