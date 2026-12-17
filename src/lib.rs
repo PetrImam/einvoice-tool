@@ -9427,9 +9427,11 @@ mod tests {
         // removing BT-24 cannot legitimately activate Peppol fallback detection.
         const PEPPOL_PROFILE_ID: &str = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
         let invoice = VALID.replace(PEPPOL_PROFILE_ID, "urn:example:non-peppol");
-        let credit_note =
-            VALID_CREDIT_NOTE.replace(PEPPOL_PROFILE_ID, "urn:example:non-peppol");
-        assert_ne!(invoice, VALID, "Invoice fixture profile mutation must apply");
+        let credit_note = VALID_CREDIT_NOTE.replace(PEPPOL_PROFILE_ID, "urn:example:non-peppol");
+        assert_ne!(
+            invoice, VALID,
+            "Invoice fixture profile mutation must apply"
+        );
         assert_ne!(
             credit_note, VALID_CREDIT_NOTE,
             "CreditNote fixture profile mutation must apply"
