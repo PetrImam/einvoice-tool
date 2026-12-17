@@ -13322,6 +13322,62 @@ mod tests {
                 representative.replace("<cbc:IdentificationCode>FR</cbc:IdentificationCode>", ""),
                 "R268",
             ),
+            (
+                "duplicate PartyName",
+                representative.replace(
+                    "</cac:PartyName>",
+                    "<cac:PartyName><cbc:Name>Second</cbc:Name></cac:PartyName></cac:PartyName>",
+                ),
+                "R261",
+            ),
+            (
+                "duplicate PartyTaxScheme",
+                representative.replace(
+                    "</cac:PartyTaxScheme>",
+                    "</cac:PartyTaxScheme><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                ),
+                "R262",
+            ),
+            (
+                "duplicate TaxScheme ID",
+                representative.replace(
+                    "<cbc:ID>VAT</cbc:ID>",
+                    "<cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID>",
+                ),
+                "R263",
+            ),
+            (
+                "duplicate CompanyID",
+                representative.replace(
+                    "<cbc:CompanyID>FR932874294</cbc:CompanyID>",
+                    "<cbc:CompanyID>FR932874294</cbc:CompanyID><cbc:CompanyID>FR932874294</cbc:CompanyID>",
+                ),
+                "R264",
+            ),
+            (
+                "duplicate PostalAddress",
+                representative.replace(
+                    "</cac:PostalAddress>",
+                    "</cac:PostalAddress><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+                ),
+                "R265",
+            ),
+            (
+                "duplicate Country",
+                representative.replace(
+                    "</cac:Country>",
+                    "<cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:Country>",
+                ),
+                "R267",
+            ),
+            (
+                "duplicate IdentificationCode",
+                representative.replace(
+                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode><cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+                ),
+                "R268",
+            ),
         ];
 
         for (description, mutated_representative, rule) in cases {
@@ -13403,6 +13459,54 @@ mod tests {
                 base.replace(
                     "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
                     "",
+                ),
+                "R200",
+            ),
+            (
+                "duplicate PartyName",
+                base.replace(
+                    "<cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName>",
+                    "<cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PartyName><cbc:Name>Second</cbc:Name></cac:PartyName>",
+                ),
+                "R193",
+            ),
+            (
+                "duplicate TaxScheme ID",
+                base.replace(
+                    "<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                    "<cac:TaxScheme><cbc:ID>VAT</cbc:ID><cbc:ID>VAT</cbc:ID></cac:TaxScheme>",
+                ),
+                "R195",
+            ),
+            (
+                "duplicate CompanyID",
+                base.replace(
+                    "<cbc:CompanyID>FR932874294</cbc:CompanyID>",
+                    "<cbc:CompanyID>FR932874294</cbc:CompanyID><cbc:CompanyID>FR932874294</cbc:CompanyID>",
+                ),
+                "R196",
+            ),
+            (
+                "duplicate PostalAddress",
+                base.replace(
+                    "</cac:PostalAddress>",
+                    "</cac:PostalAddress><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+                ),
+                "R197",
+            ),
+            (
+                "duplicate Country",
+                base.replace(
+                    "</cac:Country>",
+                    "<cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:Country>",
+                ),
+                "R199",
+            ),
+            (
+                "duplicate country IdentificationCode",
+                base.replace(
+                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode>",
+                    "<cbc:IdentificationCode>FR</cbc:IdentificationCode><cbc:IdentificationCode>FR</cbc:IdentificationCode>",
                 ),
                 "R200",
             ),
