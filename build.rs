@@ -3,7 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 
 fn main() {
-    println!("cargo:rustc-check-cfg=cfg(test_fixtures_available)");
+    println!("cargo::rustc-check-cfg=cfg(test_fixtures_available)");
 
     let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let output_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
