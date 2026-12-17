@@ -24606,7 +24606,7 @@ mod peppol_common_rule_tests {
     fn party_legal_entity_optional_ubl_singletons_reject_duplicates_but_allow_absence() {
         let ns = r#"xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2""#;
         let validate_party = |body: &str| {
-            let xml = format!(r#"<cac:Party {ns}><cac:PartyLegalEntity>{body}</cac:PartyLegalEntity></cac:Party>"#);
+            let xml = format!(r#"<cac:Party {ns}><cac:PartyLegalEntity><cbc:RegistrationName>Seller</cbc:RegistrationName>{body}</cac:PartyLegalEntity></cac:Party>"#);
             let document = parse_document(&xml).expect("PartyLegalEntity test XML must parse");
             let mut errors = Vec::new();
             validate_party_legal_entity_cardinality(
