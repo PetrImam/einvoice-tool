@@ -13289,6 +13289,77 @@ mod tests {
     }
 
     #[test]
+    fn peppol_invoice_tax_representative_checks_all_invoice_rule_contexts() {
+        let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
+        let base = peppol_invoice_with_endpoint_ids(true, true).replace(
+            "<cac:PaymentMeans>",
+            &format!("{representative}<cac:PaymentMeans>"),
+        );
+
+        let cases = [
+            (
+                "missing PartyName",
+                representative.replace(
+                    "<cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName>",
+                    "",
+                ),
+                "R261",
+            ),
+            (
+                "missing PartyTaxScheme",
+                representative.replace(
+                    "<cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>",
+                    "",
+                ),
+                "R262",
+            ),
+            (
+                "missing TaxScheme ID",
+                representative.replace("<cbc:ID>VAT</cbc:ID>", ""),
+                "R263",
+            ),
+            (
+                "missing CompanyID",
+                representative.replace("<cbc:CompanyID>FR932874294</cbc:CompanyID>", ""),
+                "R264",
+            ),
+            (
+                "missing PostalAddress",
+                representative.replace(
+                    "<cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress>",
+                    "",
+                ),
+                "R265",
+            ),
+            (
+                "missing Country",
+                representative.replace(
+                    "<cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
+                    "",
+                ),
+                "R267",
+            ),
+            (
+                "missing IdentificationCode",
+                representative.replace("<cbc:IdentificationCode>FR</cbc:IdentificationCode>", ""),
+                "R268",
+            ),
+        ];
+
+        for (description, mutated_representative, rule) in cases {
+            let xml = base.replace(representative, &mutated_representative);
+            assert_ne!(xml, base, "{description} mutation must change the Invoice");
+            let errors = validate(&xml).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.starts_with(&format!("PEPPOL-EN16931-{rule}:"))
+                }),
+                "{description} must trigger {rule}: {errors:?}"
+            );
+        }
+    }
+
+    #[test]
     fn peppol_credit_note_tax_representative_checks_all_credit_note_rule_contexts() {
         let representative = "<cac:TaxRepresentativeParty><cac:PartyName><cbc:Name>Representative</cbc:Name></cac:PartyName><cac:PostalAddress><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country></cac:PostalAddress><cac:PartyTaxScheme><cbc:CompanyID>FR932874294</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty>";
         let base = as_peppol_credit_note(VALID_CREDIT_NOTE).replace(
