@@ -6181,6 +6181,34 @@ fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<S
     );
 }
 
+fn validate_ubl_monetary_total_type_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 MonetaryTotalType is reachable here as cac:LegalMonetaryTotal.
+    // PayableAmount is the sole mandatory child; the other eight amount
+    // components are optional singletons. Duplicate amount children are
+    // rejected by validate_duplicate_monetary_elements.
+    for monetary_total in root.children().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "LegalMonetaryTotal"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let payable_amount_count = monetary_total
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "PayableAmount"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+
+        if payable_amount_count == 0 {
+            errors.push(
+                "UBL-STRUCTURE-CARDINALITY: cac:LegalMonetaryTotal должен содержать обязательный cbc:PayableAmount"
+                    .to_string(),
+            );
+        }
+    }
+}
+
 fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let contacts: Vec<Node> = party
         .children()
@@ -7244,6 +7272,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_means_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_related_types_cardinality(root, &mut errors);
+    validate_ubl_monetary_total_type_cardinality(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
 
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
@@ -26324,6 +26353,87 @@ mod peppol_common_rule_tests {
             validate(foreign_namespace).is_empty(),
             "foreign namespace elements must not count as UBL fields"
         );
+    }
+
+    #[test]
+    fn ubl_monetary_total_type_cardinality_is_enforced_for_invoice_and_credit_note() {
+        let validate = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let root = document.root_element();
+            let mut errors = Vec::new();
+            validate_ubl_monetary_total_type_cardinality(root, &mut errors);
+            validate_duplicate_monetary_elements(root, &mut errors);
+            errors
+        };
+
+        let fields = [
+            "LineExtensionAmount",
+            "TaxExclusiveAmount",
+            "TaxInclusiveAmount",
+            "AllowanceTotalAmount",
+            "ChargeTotalAmount",
+            "PrepaidAmount",
+            "PayableRoundingAmount",
+            "PayableAmount",
+            "PayableAlternativeAmount",
+        ];
+
+        for root_name in ["Invoice", "CreditNote"] {
+            let namespace = if root_name == "Invoice" {
+                INVOICE_NS
+            } else {
+                CREDIT_NOTE_NS
+            };
+
+            let missing_required = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}"><cac:LegalMonetaryTotal/></{root_name}>"#
+            );
+            let errors = validate(&missing_required);
+            assert!(
+                errors.iter().any(|error| error.contains("cbc:PayableAmount")),
+                "{root_name} LegalMonetaryTotal must require PayableAmount: {errors:?}"
+            );
+
+            let complete_fields = fields
+                .iter()
+                .map(|field| format!("<cbc:{field}>1</cbc:{field}>"))
+                .collect::<String>();
+            let complete = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}"><cac:LegalMonetaryTotal>{complete_fields}</cac:LegalMonetaryTotal></{root_name}>"#
+            );
+            let errors = validate(&complete);
+            assert!(
+                errors.is_empty(),
+                "all MonetaryTotalType optional singletons plus required PayableAmount must be accepted: {errors:?}"
+            );
+
+            for field in fields {
+                let duplicate = format!("<cbc:{field}>1</cbc:{field}><cbc:{field}>2</cbc:{field}>");
+                let required = if field == "PayableAmount" {
+                    String::new()
+                } else {
+                    "<cbc:PayableAmount>1</cbc:PayableAmount>".to_string()
+                };
+                let xml = format!(
+                    r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}"><cac:LegalMonetaryTotal>{required}{duplicate}</cac:LegalMonetaryTotal></{root_name}>"#
+                );
+                let errors = validate(&xml);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(field) && error.contains("повторяется денежный элемент")
+                    }),
+                    "duplicate cbc:{field} must be rejected for {root_name}: {errors:?}"
+                );
+            }
+
+            let foreign_namespace = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension"><cac:LegalMonetaryTotal><ext:PayableAmount>1</ext:PayableAmount><cbc:PayableAmount>2</cbc:PayableAmount></cac:LegalMonetaryTotal></{root_name}>"#
+            );
+            assert!(
+                validate(&foreign_namespace).is_empty(),
+                "foreign namespace lookalikes must not count as UBL MonetaryTotalType fields"
+            );
+        }
     }
 
     #[test]
