@@ -25227,8 +25227,7 @@ mod peppol_common_rule_tests {
             "District",
             "TimezoneOffset",
         ] {
-            let singleton_base =
-                valid.replace("<cbc:StreetName>Main Street</cbc:StreetName>", "");
+            let singleton_base = valid.replace("<cbc:StreetName>Main Street</cbc:StreetName>", "");
             let duplicate = singleton_base.replace(
                 "<cac:Country>",
                 &format!(
