@@ -26675,8 +26675,15 @@ mod peppol_common_rule_tests {
                 );
 
                 for field in ["ID", "ExtendedID", "BarcodeSymbologyID"] {
+                    let identification_fields = if field == "ID" {
+                        "<cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID>".to_string()
+                    } else {
+                        format!(
+                            "<cbc:ID>required</cbc:ID><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>"
+                        )
+                    };
                     let duplicate = format!(
-                        "<cac:Item><cac:{context}><cbc:ID>required</cbc:ID><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}></cac:{context}></cac:Item>"
+                        "<cac:Item><cac:{context}>{identification_fields}</cac:{context}></cac:Item>"
                     );
                     let errors = validate(root_name, &duplicate);
                     assert!(
@@ -26729,20 +26736,35 @@ mod peppol_common_rule_tests {
                 "duplicate ItemInstance/cac:LotIdentification must be rejected: {errors:?}"
             );
 
-            for field in commodity_fields {
-                let duplicate = format!(
-                    "<cac:Item><cac:CommodityClassification><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}></cac:CommodityClassification></cac:Item>"
-                );
-                let errors = validate(root_name, &duplicate);
-                assert!(
-                    errors.iter().any(|error| {
-                        error.contains("cac:CommodityClassification")
-                            && error.contains(&format!("cbc:{field}"))
-                            && error.contains("найдено 2")
-                    }),
-                    "duplicate CommodityClassification cbc:{field} must be rejected: {errors:?}"
-                );
+            for context in [
+                "AdditionalCommodityClassification",
+                "CommodityClassification",
+                "MainCommodityClassification",
+                "SupportedCommodityClassification",
+                "UnsupportedCommodityClassification",
+            ] {
+                for field in commodity_fields {
+                    let duplicate = format!(
+                        "<cac:Item><cac:{context}><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}></cac:{context}></cac:Item>"
+                    );
+                    let errors = validate(root_name, &duplicate);
+                    assert!(
+                        errors.iter().any(|error| {
+                            error.contains(&format!("cac:{context}"))
+                                && error.contains(&format!("cbc:{field}"))
+                                && error.contains("найдено 2")
+                        }),
+                        "duplicate {context}/cbc:{field} must be rejected: {errors:?}"
+                    );
+                }
             }
+
+            let repeatable_instance_properties = "<cac:Item><cac:ItemInstance><cac:AdditionalItemProperty/><cac:AdditionalItemProperty/></cac:ItemInstance></cac:Item>";
+            assert!(
+                validate(root_name, repeatable_instance_properties).is_empty(),
+                "ItemInstance/cac:AdditionalItemProperty must remain repeatable: {:?}",
+                validate(root_name, repeatable_instance_properties)
+            );
 
             let repeatable_children = "<cac:Item><cbc:Description>one</cbc:Description><cbc:Description>two</cbc:Description><cbc:AdditionalInformation>one</cbc:AdditionalInformation><cbc:AdditionalInformation>two</cbc:AdditionalInformation><cac:ManufacturersItemIdentification><cbc:ID>a</cbc:ID></cac:ManufacturersItemIdentification><cac:ManufacturersItemIdentification><cbc:ID>b</cbc:ID></cac:ManufacturersItemIdentification><cac:AdditionalItemIdentification><cbc:ID>a</cbc:ID></cac:AdditionalItemIdentification><cac:AdditionalItemIdentification><cbc:ID>b</cbc:ID></cac:AdditionalItemIdentification><cac:ItemInstance/><cac:ItemInstance/><cac:CommodityClassification/><cac:CommodityClassification/></cac:Item>";
             assert!(
