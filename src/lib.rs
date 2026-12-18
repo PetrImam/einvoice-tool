@@ -6182,9 +6182,9 @@ fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<S
 }
 
 fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<String>) {
-    // UBL 2.1 ItemType, ItemIdentificationType, ItemInstanceType, and
-    // CommodityClassificationType. Only direct children in the UBL namespace
-    // count; repeatable children are intentionally not constrained here.
+    // UBL 2.1 goods, identification, and hazardous-item aggregate types.
+    // Only direct children in the UBL namespace count; repeatable children
+    // are intentionally not constrained here.
     const ITEM_CBC_SINGLETONS: &[&str] = &[
         "PackQuantity",
         "PackSizeNumeric",
@@ -6284,7 +6284,6 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     };
 
     const CUSTOMS_DECLARATION_CONTEXTS: &[&str] = &["CustomsDeclaration"];
-    const GOODS_ITEM_CONTAINER_CONTEXTS: &[&str] = &["GoodsItemContainer"];
     const GOODS_ITEM_CONTEXTS: &[&str] = &[
         "ContainedGoodsItem",
         "GoodsItem",
@@ -6394,13 +6393,10 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
             "ContactParty",
             "EmergencyTemperature",
             "FlashpointTemperature",
-            "AdditionalTemperature",
-            "SecondaryHazard",
-            "HazardousGoodsTransit",
         ],
         &[],
     );
-    validate_context("LotIdentification", LOT_IDENTIFICATION_CBC_SINGLETONS, &["AdditionalItemProperty"], &[]);
+    validate_context("LotIdentification", LOT_IDENTIFICATION_CBC_SINGLETONS, &[], &[]);
     for context in PACKAGE_CONTEXTS {
         validate_context(
             context,
