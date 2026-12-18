@@ -5904,7 +5904,6 @@ fn validate_ubl_contact_type_optional_singletons(root: Node, errors: &mut Vec<St
     }
 }
 
-
 fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 PaymentTermsType is reused by these eight CAC elements.
     // PaymentMeansID and Note are repeatable (0..*); all other children
@@ -25854,7 +25853,10 @@ mod peppol_common_rule_tests {
         let validate_payment_terms = |xml: &str| {
             let document = parse_document(xml).expect("test XML must parse");
             let mut errors = Vec::new();
-            validate_ubl_payment_terms_type_optional_singletons(document.root_element(), &mut errors);
+            validate_ubl_payment_terms_type_optional_singletons(
+                document.root_element(),
+                &mut errors,
+            );
             errors
         };
 
@@ -25922,6 +25924,4 @@ mod peppol_common_rule_tests {
             "foreign extension elements must not count as UBL PaymentTermsType fields"
         );
     }
-
-
 }
