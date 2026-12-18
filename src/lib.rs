@@ -5751,6 +5751,120 @@ fn validate_party_postal_address_cardinality(
     }
 }
 
+fn validate_ubl_party_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 PartyType is reused by these CAC elements. The repeated
+    // PartyIdentification, PartyName, PartyTaxScheme, PartyLegalEntity,
+    // Person, ServiceProviderParty and PowerOfAttorney children are
+    // intentionally not constrained here.
+    const PARTY_TYPE_ELEMENTS: &[&str] = &[
+        "AdditionalInformationParty",
+        "AgentParty",
+        "AppealInformationParty",
+        "AppealReceiverParty",
+        "BeneficiaryParty",
+        "BillOfLadingHolderParty",
+        "BillToParty",
+        "CarrierParty",
+        "ConsigneeParty",
+        "ConsignorParty",
+        "ContactParty",
+        "ContractResponsibleParty",
+        "CustomsAgentParty",
+        "DeliveryParty",
+        "DespatchParty",
+        "DocumentProviderParty",
+        "EvidenceIssuingParty",
+        "ExporterParty",
+        "FinalDeliveryParty",
+        "FinancingParty",
+        "FreightForwarderParty",
+        "GuarantorParty",
+        "HazardousItemNotificationParty",
+        "HeadOfficeParty",
+        "ImporterParty",
+        "InformationContentProviderParty",
+        "InsuranceParty",
+        "InterestedParty",
+        "InventoryReportingParty",
+        "IssuerParty",
+        "LoadingProofParty",
+        "LogisticsOperatorParty",
+        "ManufacturerParty",
+        "MediationParty",
+        "MortgageHolderParty",
+        "NotaryParty",
+        "NotifyParty",
+        "OperatingParty",
+        "OriginalDespatchParty",
+        "OriginatorParty",
+        "OwnerParty",
+        "Party",
+        "PayeeParty",
+        "PayerParty",
+        "PerformingCarrierParty",
+        "PickupParty",
+        "PreSelectedParty",
+        "PreparationParty",
+        "ProviderParty",
+        "ReceiverParty",
+        "RecipientParty",
+        "ResponsibleTransportServiceProviderParty",
+        "SenderParty",
+        "SignatoryParty",
+        "SourceIssuerParty",
+        "SubcontractorParty",
+        "SubscriberParty",
+        "SubstituteCarrierParty",
+        "TaxRepresentativeParty",
+        "TenderEvaluationParty",
+        "TenderRecipientParty",
+        "TendererParty",
+        "TerminalOperatorParty",
+        "TransportAdvisorParty",
+        "TransportServiceProviderParty",
+        "TransportUserParty",
+        "UtilityCustomerParty",
+        "UtilitySupplierParty",
+        "WarrantyParty",
+        "WitnessParty",
+    ];
+
+    for party in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && PARTY_TYPE_ELEMENTS.contains(&node.tag_name().name())
+    }) {
+        for (element, namespace) in [
+            ("MarkCareIndicator", CBC_NS),
+            ("MarkAttentionIndicator", CBC_NS),
+            ("WebsiteURI", CBC_NS),
+            ("LogoReferenceID", CBC_NS),
+            ("IndustryClassificationCode", CBC_NS),
+            ("Language", CAC_NS),
+            ("PhysicalLocation", CAC_NS),
+            ("AgentParty", CAC_NS),
+            ("FinancialAccount", CAC_NS),
+        ] {
+            let count = party
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(namespace)
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{} допускает не более одного {}{}; найдено {count}",
+                    party.tag_name().name(),
+                    if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                    element
+                ));
+            }
+        }
+    }
+}
+
 fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let contacts: Vec<Node> = party
         .children()
@@ -6828,6 +6942,7 @@ fn validate_document(root: Node) -> Vec<String> {
     }
 
     validate_ubl_country_type_cardinality(root, &mut errors);
+    validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
 
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
@@ -25542,4 +25657,62 @@ mod peppol_common_rule_tests {
             "foreign extension elements must not be treated as UBL Country"
         );
     }
+
+    #[test]
+    fn ubl_party_type_optional_singletons_reject_duplicates_in_party_contexts() {
+        let validate_parties = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_party_type_optional_singletons(document.root_element(), &mut errors);
+            errors
+        };
+
+        let singleton_fields = [
+            ("MarkCareIndicator", "cbc"),
+            ("MarkAttentionIndicator", "cbc"),
+            ("WebsiteURI", "cbc"),
+            ("LogoReferenceID", "cbc"),
+            ("IndustryClassificationCode", "cbc"),
+            ("Language", "cac"),
+            ("PhysicalLocation", "cac"),
+            ("AgentParty", "cac"),
+            ("FinancialAccount", "cac"),
+        ];
+
+        for (element, prefix) in singleton_fields {
+            let child = if prefix == "cbc" {
+                format!("<cbc:{element}>one</cbc:{element}><cbc:{element}>two</cbc:{element}>")
+            } else {
+                format!("<cac:{element}/><cac:{element}/>")
+            };
+            let xml = format!(
+                r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:AccountingSupplierParty><cac:Party>{child}</cac:Party></cac:AccountingSupplierParty></Invoice>"#
+            );
+            let errors = validate_parties(&xml);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains("cac:Party")
+                        && error.contains(&format!("{prefix}:{element}"))
+                        && error.contains("найдено 2")
+                }),
+                "duplicate PartyType singleton {element} must be rejected: {errors:?}"
+            );
+        }
+
+        let role_context = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:TaxRepresentativeParty><cac:FinancialAccount/><cac:FinancialAccount/></cac:TaxRepresentativeParty></Invoice>"#;
+        assert!(
+            validate_parties(role_context)
+                .iter()
+                .any(|error| error.contains("cac:TaxRepresentativeParty")
+                    && error.contains("cac:FinancialAccount")),
+            "the shared PartyType rules must cover TaxRepresentativeParty"
+        );
+
+        let repeated_groups = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:Party><cac:PartyIdentification/><cac:PartyIdentification/><cac:PartyName/><cac:PartyName/><cac:PartyTaxScheme/><cac:PartyTaxScheme/><cac:PartyLegalEntity/><cac:PartyLegalEntity/><cac:Person/><cac:Person/><cac:ServiceProviderParty/><cac:ServiceProviderParty/><cac:PowerOfAttorney/><cac:PowerOfAttorney/></cac:Party></Invoice>"#;
+        assert!(
+            validate_parties(repeated_groups).is_empty(),
+            "PartyType children with UBL cardinality 0..n must remain repeatable"
+        );
+    }
+
 }
