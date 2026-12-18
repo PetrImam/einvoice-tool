@@ -27418,7 +27418,7 @@ mod peppol_common_rule_tests {
                 "<cac:LotIdentification><cac:AdditionalItemProperty/><cac:AdditionalItemProperty/></cac:LotIdentification>",
                 "<cac:Package><cbc:PackingMaterial>a</cbc:PackingMaterial><cbc:PackingMaterial>b</cbc:PackingMaterial>",
                 "<cac:ContainedPackage/><cac:ContainedPackage/><cac:GoodsItem/><cac:GoodsItem/>",
-                "<cac:MeasurementDimension/><cac:MeasurementDimension/><cac:DeliveryUnit/><cac:DeliveryUnit/></cac:Package>",
+                "<cac:MeasurementDimension/><cac:MeasurementDimension/><cac:DeliveryUnit><cbc:BatchQuantity>1</cbc:BatchQuantity></cac:DeliveryUnit><cac:DeliveryUnit><cbc:BatchQuantity>2</cbc:BatchQuantity></cac:DeliveryUnit></cac:Package>",
                 "<cac:GoodsItemContainer><cbc:ID>required</cbc:ID><cac:TransportEquipment/><cac:TransportEquipment/></cac:GoodsItemContainer>"
             );
             assert!(
