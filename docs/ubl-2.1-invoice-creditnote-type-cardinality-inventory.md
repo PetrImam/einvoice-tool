@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed against the Stage 2 work completed by baseline commit `47e9c0d254d211619c9ba158a8f16b652a3cb682`: **20**
-- Pending detailed cardinality audit: **88**
+- Marked reviewed after the completed payment-related type group at commit `e3561d7be23dc034054c79f1171cc067fc47f69a`: **27**
+- Pending detailed cardinality audit: **81**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -49,7 +49,7 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `AttachmentType` | Pending |
 | `BillingReferenceLineType` | Pending |
 | `BranchType` | Pending |
-| `CardAccountType` | Pending |
+| `CardAccountType` | Reviewed |
 | `CertificateType` | Pending |
 | `ClauseType` | Pending |
 | `CommodityClassificationType` | Pending |
@@ -58,7 +58,7 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `ConsignmentType` | Pending |
 | `ContractType` | Pending |
 | `CorporateRegistrationSchemeType` | Pending |
-| `CreditAccountType` | Pending |
+| `CreditAccountType` | Reviewed |
 | `CustomerPartyType` | Pending |
 | `CustomsDeclarationType` | Pending |
 | `DeliveryTermsType` | Pending |
@@ -71,8 +71,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `EmissionCalculationMethodType` | Pending |
 | `EnvironmentalEmissionType` | Pending |
 | `ExchangeRateType` | Pending |
-| `FinancialAccountType` | Pending |
-| `FinancialInstitutionType` | Pending |
+| `FinancialAccountType` | Reviewed |
+| `FinancialInstitutionType` | Reviewed |
 | `GoodsItemContainerType` | Pending |
 | `GoodsItemType` | Pending |
 | `HazardousGoodsTransitType` | Pending |
@@ -95,8 +95,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `PackageType` | Pending |
 | `PartyIdentificationType` | Pending |
 | `PartyNameType` | Pending |
-| `PaymentMandateType` | Pending |
-| `PaymentType` | Pending |
+| `PaymentMandateType` | Reviewed |
+| `PaymentType` | Reviewed |
 | `PeriodType` | Pending |
 | `PersonType` | Pending |
 | `PhysicalAttributeType` | Pending |
@@ -123,7 +123,7 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `StowageType` | Pending |
 | `SupplierPartyType` | Pending |
 | `TemperatureType` | Pending |
-| `TradeFinancingType` | Pending |
+| `TradeFinancingType` | Reviewed |
 | `TradingTermsType` | Pending |
 | `TransactionConditionsType` | Pending |
 | `TransportEquipmentSealType` | Pending |
