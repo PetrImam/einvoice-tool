@@ -5865,6 +5865,51 @@ fn validate_ubl_party_type_optional_singletons(root: Node, errors: &mut Vec<Stri
     }
 }
 
+fn validate_ubl_contact_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 ContactType is reused by all seven CAC elements below.
+    // Note and OtherCommunication are repeatable (0..n), so they are
+    // deliberately excluded from this singleton check.
+    const CONTACT_TYPE_ELEMENTS: &[&str] = &[
+        "AccountingContact",
+        "BuyerContact",
+        "Contact",
+        "DeliveryContact",
+        "DespatchContact",
+        "SellerContact",
+        "SignatoryContact",
+    ];
+    const SINGLETON_FIELDS: &[&str] = &[
+        "ID",
+        "Name",
+        "Telephone",
+        "Telefax",
+        "ElectronicMail",
+    ];
+
+    for contact in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && CONTACT_TYPE_ELEMENTS.contains(&node.tag_name().name())
+    }) {
+        for field in SINGLETON_FIELDS {
+            let count = contact
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == *field
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    contact.tag_name().name()
+                ));
+            }
+        }
+    }
+}
+
 fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let contacts: Vec<Node> = party
         .children()
@@ -5882,24 +5927,6 @@ fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &m
         ));
     }
 
-    for (index, contact) in contacts.iter().enumerate() {
-        for element in ["Name", "Telephone", "ElectronicMail"] {
-            let count = contact
-                .children()
-                .filter(|node| {
-                    node.is_element()
-                        && node.tag_name().name() == element
-                        && node.tag_name().namespace() == Some(CBC_NS)
-                })
-                .count();
-            if count > 1 {
-                errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:Contact #{} допускает не более одного cbc:{element}; найдено {count}",
-                    index + 1
-                ));
-            }
-        }
-    }
 }
 
 fn validate_party_name_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
@@ -6943,6 +6970,7 @@ fn validate_document(root: Node) -> Vec<String> {
 
     validate_ubl_country_type_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
+    validate_ubl_contact_type_optional_singletons(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
 
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
@@ -25655,6 +25683,52 @@ mod peppol_common_rule_tests {
         assert!(
             validate_countries(&wrong_namespace).is_empty(),
             "foreign extension elements must not be treated as UBL Country"
+        );
+    }
+
+    #[test]
+    fn ubl_contact_type_optional_singletons_reject_duplicates_in_all_contexts() {
+        let validate_contacts = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_contact_type_optional_singletons(document.root_element(), &mut errors);
+            errors
+        };
+
+        for context in [
+            "Contact",
+            "AccountingContact",
+            "BuyerContact",
+            "DeliveryContact",
+            "DespatchContact",
+            "SellerContact",
+            "SignatoryContact",
+        ] {
+            for field in ["ID", "Name", "Telephone", "Telefax", "ElectronicMail"] {
+                let xml = format!(
+                    r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:{context}><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}></cac:{context}></Invoice>"#
+                );
+                let errors = validate_contacts(&xml);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}/cbc:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate {field} must be rejected in {context}: {errors:?}"
+                );
+            }
+        }
+
+        let repeatable_children = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:DeliveryContact><cbc:Note>one</cbc:Note><cbc:Note>two</cbc:Note><cac:OtherCommunication/><cac:OtherCommunication/></cac:DeliveryContact></Invoice>"#;
+        assert!(
+            validate_contacts(repeatable_children).is_empty(),
+            "ContactType Note and OtherCommunication must remain repeatable"
+        );
+
+        let foreign_namespace = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:Contact><ext:Name>one</ext:Name><ext:Name>two</ext:Name></cac:Contact></Invoice>"#;
+        assert!(
+            validate_contacts(foreign_namespace).is_empty(),
+            "foreign extension elements must not count as UBL ContactType fields"
         );
     }
 
