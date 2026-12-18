@@ -27237,26 +27237,25 @@ mod peppol_common_rule_tests {
             errors
         };
 
-        let assert_duplicate_fields =
-            |root_name: &str, context: &str, fields: &[(&str, &str)]| {
-                for (prefix, field) in fields {
-                    let child = if *prefix == "cbc" {
-                        format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
-                    } else {
-                        format!("<cac:{field}/><cac:{field}/>")
-                    };
-                    let xml = format!("<cac:{context}>{child}</cac:{context}>");
-                    let errors = validate(root_name, &xml);
-                    assert!(
-                        errors.iter().any(|error| {
-                            error.contains(&format!("cac:{context}"))
-                                && error.contains(&format!("{prefix}:{field}"))
-                                && error.contains("найдено 2")
-                        }),
-                        "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
-                    );
-                }
-            };
+        let assert_duplicate_fields = |root_name: &str, context: &str, fields: &[(&str, &str)]| {
+            for (prefix, field) in fields {
+                let child = if *prefix == "cbc" {
+                    format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
+                } else {
+                    format!("<cac:{field}/><cac:{field}/>")
+                };
+                let xml = format!("<cac:{context}>{child}</cac:{context}>");
+                let errors = validate(root_name, &xml);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains(&format!("{prefix}:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
+                );
+            }
+        };
 
         let customs_declaration_fields = [("cbc", "ID"), ("cac", "IssuerParty")];
         let goods_item_container_fields = [("cbc", "ID"), ("cbc", "Quantity")];
@@ -27339,7 +27338,11 @@ mod peppol_common_rule_tests {
 
         for root_name in ["Invoice", "CreditNote"] {
             assert_duplicate_fields(root_name, "CustomsDeclaration", &customs_declaration_fields);
-            assert_duplicate_fields(root_name, "GoodsItemContainer", &goods_item_container_fields);
+            assert_duplicate_fields(
+                root_name,
+                "GoodsItemContainer",
+                &goods_item_container_fields,
+            );
             for context in ["ContainedGoodsItem", "GoodsItem", "ReferencedGoodsItem"] {
                 assert_duplicate_fields(root_name, context, &goods_item_fields);
             }
