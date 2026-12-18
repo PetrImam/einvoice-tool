@@ -17,7 +17,7 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 
 - Unique reachable CAC complex types: **108**
 - Marked reviewed after the completed payment-related type group, MonetaryTotalType audit, ExchangeRateType audit, and Item-related type sub-group at commit `11dd531ced3c731213d2c581a0f2f75f34996651`: **33**
-- Reviewed detailed cardinality audit: **75**
+- Pending detailed cardinality audit: **75**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -45,14 +45,14 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `TaxSchemeType` | Reviewed |
 | `TaxSubtotalType` | Reviewed |
 | `TaxTotalType` | Reviewed |
-| `AirTransportType` | Reviewed |
-| `AttachmentType` | Reviewed |
-| `BillingReferenceLineType` | Reviewed |
+| `AirTransportType` | Pending |
+| `AttachmentType` | Pending |
+| `BillingReferenceLineType` | Pending |
 | `BranchType` | Pending |
 | `CardAccountType` | Reviewed |
 | `CertificateType` | Pending |
 | `ClauseType` | Pending |
-| `CommodityClassificationType` | Pending |
+| `CommodityClassificationType` | Reviewed |
 | `CommunicationType` | Pending |
 | `ConditionType` | Pending |
 | `ConsignmentType` | Pending |
@@ -77,13 +77,13 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `GoodsItemType` | Pending |
 | `HazardousGoodsTransitType` | Pending |
 | `HazardousItemType` | Pending |
-| `ItemIdentificationType` | Pending |
-| `ItemInstanceType` | Pending |
+| `ItemIdentificationType` | Reviewed |
+| `ItemInstanceType` | Reviewed |
 | `ItemLocationQuantityType` | Pending |
 | `ItemPropertyGroupType` | Pending |
 | `ItemPropertyRangeType` | Pending |
 | `ItemPropertyType` | Pending |
-| `ItemType` | Pending |
+| `ItemType` | Reviewed |
 | `LanguageType` | Pending |
 | `LineReferenceType` | Pending |
 | `LocationType` | Pending |
