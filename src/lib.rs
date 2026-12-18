@@ -25329,7 +25329,8 @@ mod peppol_common_rule_tests {
             let errors = validate_party(&duplicate);
             assert!(
                 errors.iter().any(|error| {
-                    error.contains("LocationCoordinate") && error.contains(&format!("cbc:{element}"))
+                    error.contains("LocationCoordinate")
+                        && error.contains(&format!("cbc:{element}"))
                 }),
                 "duplicate LocationCoordinate singleton {element} must be rejected: {errors:?}"
             );
