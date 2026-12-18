@@ -6284,11 +6284,8 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     };
 
     const CUSTOMS_DECLARATION_CONTEXTS: &[&str] = &["CustomsDeclaration"];
-    const GOODS_ITEM_CONTEXTS: &[&str] = &[
-        "ContainedGoodsItem",
-        "GoodsItem",
-        "ReferencedGoodsItem",
-    ];
+    const GOODS_ITEM_CONTEXTS: &[&str] =
+        &["ContainedGoodsItem", "GoodsItem", "ReferencedGoodsItem"];
     const GOODS_ITEM_CBC_SINGLETONS: &[&str] = &[
         "ID",
         "SequenceNumberID",
@@ -6378,7 +6375,12 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
         &["ID"],
     );
     for context in GOODS_ITEM_CONTEXTS {
-        validate_context(context, GOODS_ITEM_CBC_SINGLETONS, GOODS_ITEM_CAC_SINGLETONS, &[]);
+        validate_context(
+            context,
+            GOODS_ITEM_CBC_SINGLETONS,
+            GOODS_ITEM_CAC_SINGLETONS,
+            &[],
+        );
     }
     validate_context(
         "HazardousGoodsTransit",
@@ -6396,7 +6398,12 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
         ],
         &[],
     );
-    validate_context("LotIdentification", LOT_IDENTIFICATION_CBC_SINGLETONS, &[], &[]);
+    validate_context(
+        "LotIdentification",
+        LOT_IDENTIFICATION_CBC_SINGLETONS,
+        &[],
+        &[],
+    );
     for context in PACKAGE_CONTEXTS {
         validate_context(
             context,
