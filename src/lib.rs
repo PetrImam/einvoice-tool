@@ -5506,6 +5506,51 @@ fn validate_peppol_payee_payment_cardinality(
     }
 }
 
+fn validate_ubl_address_type_cardinality(address: Node, context: &str, errors: &mut Vec<String>) {
+    // UBL 2.1 AddressType defines these CBC children as optional singletons (0..1).
+    // AddressLine and LocationCoordinate are repeatable (0..*), and are handled separately.
+    for element in [
+        "ID",
+        "AddressTypeCode",
+        "AddressFormatCode",
+        "Postbox",
+        "Floor",
+        "Room",
+        "StreetName",
+        "AdditionalStreetName",
+        "BlockName",
+        "BuildingName",
+        "BuildingNumber",
+        "InhouseMail",
+        "Department",
+        "MarkAttention",
+        "MarkCare",
+        "PlotIdentification",
+        "CitySubdivisionName",
+        "CityName",
+        "PostalZone",
+        "CountrySubentity",
+        "CountrySubentityCode",
+        "Region",
+        "District",
+        "TimezoneOffset",
+    ] {
+        let count = address
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == element
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+            .count();
+        if count > 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: {context} допускает не более одного cbc:{element}; найдено {count}"
+            ));
+        }
+    }
+}
+
 fn validate_party_postal_address_cardinality(
     party: Node,
     party_label: &str,
@@ -5532,28 +5577,11 @@ fn validate_party_postal_address_cardinality(
     }
 
     for (address_index, address) in addresses.iter().enumerate() {
-        for element in [
-            "StreetName",
-            "AdditionalStreetName",
-            "CityName",
-            "PostalZone",
-            "CountrySubentity",
-        ] {
-            let count = address
-                .children()
-                .filter(|node| {
-                    node.is_element()
-                        && node.tag_name().name() == element
-                        && node.tag_name().namespace() == Some(CBC_NS)
-                })
-                .count();
-            if count > 1 {
-                errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress #{} допускает не более одного cbc:{element}; найдено {count}",
-                    address_index + 1
-                ));
-            }
-        }
+        validate_ubl_address_type_cardinality(
+            *address,
+            &format!("{party_label}/cac:PostalAddress #{}", address_index + 1),
+            errors,
+        );
 
         let address_lines: Vec<Node> = address
             .children()
@@ -6079,27 +6107,11 @@ fn validate_peppol_delivery_address_cardinality(
                     && node.tag_name().name() == "Address"
                     && node.tag_name().namespace() == Some(CAC_NS)
             }) {
-                for element in [
-                    "StreetName",
-                    "AdditionalStreetName",
-                    "CityName",
-                    "PostalZone",
-                    "CountrySubentity",
-                ] {
-                    let count = address
-                        .children()
-                        .filter(|node| {
-                            node.is_element()
-                                && node.tag_name().name() == element
-                                && node.tag_name().namespace() == Some(CBC_NS)
-                        })
-                        .count();
-                    if count > 1 {
-                        errors.push(format!(
-                            "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery/cac:DeliveryLocation/cac:Address допускает не более одного cbc:{element}; найдено {count}"
-                        ));
-                    }
-                }
+                validate_ubl_address_type_cardinality(
+                    address,
+                    "cac:Delivery/cac:DeliveryLocation/cac:Address",
+                    errors,
+                );
 
                 let address_lines: Vec<Node> = address
                     .children()
@@ -16260,6 +16272,42 @@ mod tests {
             "Delivery Address Country must reject duplicate IdentificationCode: {errors:?}"
         );
 
+        for element in [
+            "ID", "AddressTypeCode", "AddressFormatCode", "Postbox", "Floor", "Room",
+            "StreetName", "AdditionalStreetName", "BlockName", "BuildingName",
+            "BuildingNumber", "InhouseMail", "Department", "MarkAttention", "MarkCare",
+            "PlotIdentification", "CitySubdivisionName", "CityName", "PostalZone",
+            "CountrySubentity", "CountrySubentityCode", "Region", "District",
+            "TimezoneOffset",
+        ] {
+            let duplicate = base.replace(
+                "</Invoice>",
+                &format!(
+                    "<cac:Delivery><cac:DeliveryLocation><cac:Address><cbc:{element}>First</cbc:{element}><cbc:{element}>Second</cbc:{element}><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>"
+                ),
+            );
+            let errors = validate(&duplicate).unwrap();
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains("Delivery/cac:DeliveryLocation/cac:Address")
+                        && error.contains(&format!("cbc:{element}"))
+                }),
+                "duplicate Delivery AddressType singleton {element} must be rejected: {errors:?}"
+            );
+        }
+
+        let repeated_delivery_coordinates = base.replace(
+            "</Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:LocationCoordinate/><cac:LocationCoordinate/><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+        );
+        assert!(
+            !validate(&repeated_delivery_coordinates)
+                .unwrap()
+                .iter()
+                .any(|error| error.contains("LocationCoordinate")),
+            "UBL Delivery Address permits repeated LocationCoordinate groups"
+        );
+
         let duplicate_optional_child = base.replace(
             "</Invoice>",
             "<cac:Delivery><cac:DeliveryLocation><cac:Address><cbc:StreetName>One</cbc:StreetName><cbc:StreetName>Two</cbc:StreetName><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
@@ -25131,6 +25179,41 @@ mod peppol_common_rule_tests {
                 .iter()
                 .any(|error| error.contains("R228") && error.contains("found 2")),
             "duplicate IdentificationCode must be rejected"
+        );
+
+        // Every CBC field in UBL AddressType is a 0..1 singleton, not just
+        // the five fields used by the earlier Peppol-specific check.
+        for element in [
+            "ID", "AddressTypeCode", "AddressFormatCode", "Postbox", "Floor", "Room",
+            "StreetName", "AdditionalStreetName", "BlockName", "BuildingName",
+            "BuildingNumber", "InhouseMail", "Department", "MarkAttention", "MarkCare",
+            "PlotIdentification", "CitySubdivisionName", "CityName", "PostalZone",
+            "CountrySubentity", "CountrySubentityCode", "Region", "District",
+            "TimezoneOffset",
+        ] {
+            let duplicate = valid.replace(
+                "</cac:PostalAddress>",
+                &format!(
+                    "<cbc:{element}>First</cbc:{element}><cbc:{element}>Second</cbc:{element}></cac:PostalAddress>"
+                ),
+            );
+            let errors = validate_party(&duplicate);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains("PostalAddress") && error.contains(&format!("cbc:{element}"))
+                }),
+                "duplicate UBL AddressType singleton {element} must be rejected: {errors:?}"
+            );
+        }
+
+        // LocationCoordinate is repeatable (0..*) in UBL 2.1.
+        let repeated_coordinates = valid.replace(
+            "</cac:PostalAddress>",
+            "<cac:LocationCoordinate/><cac:LocationCoordinate/></cac:PostalAddress>",
+        );
+        assert!(
+            validate_party(&repeated_coordinates).is_empty(),
+            "UBL AddressType permits repeated LocationCoordinate groups"
         );
 
         let duplicate_optional_field = valid.replace(
