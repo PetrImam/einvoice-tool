@@ -25713,4 +25713,5 @@ mod peppol_common_rule_tests {
             validate_parties(repeated_groups).is_empty(),
             "PartyType children with UBL cardinality 0..n must remain repeatable"
         );
-    }}
+    }
+}
