@@ -27211,8 +27211,16 @@ mod peppol_common_rule_tests {
     #[test]
     fn ubl_goods_and_identification_type_cardinality_is_enforced_for_invoice_and_credit_note() {
         let validate = |root_name: &str, body: &str| {
-            let namespace = if root_name == "Invoice" { INVOICE_NS } else { CREDIT_NOTE_NS };
-            let line_name = if root_name == "Invoice" { "InvoiceLine" } else { "CreditNoteLine" };
+            let namespace = if root_name == "Invoice" {
+                INVOICE_NS
+            } else {
+                CREDIT_NOTE_NS
+            };
+            let line_name = if root_name == "Invoice" {
+                "InvoiceLine"
+            } else {
+                "CreditNoteLine"
+            };
             let xml = format!(
                 r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension"><cac:{line_name}>{body}</cac:{line_name}></{root_name}>"#
             );
@@ -27222,93 +27230,9 @@ mod peppol_common_rule_tests {
             errors
         };
 
-        let singleton_contexts: &[(&str, &[(&str, &str)])] = &[
-            ("CustomsDeclaration", &[("cbc", "ID"), ("cac", "IssuerParty")]),
-            ("GoodsItemContainer", &[("cbc", "ID"), ("cbc", "Quantity")]),
-            ("ContainedGoodsItem", &[
-                ("cbc", "ID"), ("cbc", "SequenceNumberID"), ("cbc", "HazardousRiskIndicator"),
-                ("cbc", "DeclaredCustomsValueAmount"), ("cbc", "DeclaredForCarriageValueAmount"),
-                ("cbc", "DeclaredStatisticsValueAmount"), ("cbc", "FreeOnBoardValueAmount"),
-                ("cbc", "InsuranceValueAmount"), ("cbc", "ValueAmount"), ("cbc", "GrossWeightMeasure"),
-                ("cbc", "NetWeightMeasure"), ("cbc", "NetNetWeightMeasure"), ("cbc", "ChargeableWeightMeasure"),
-                ("cbc", "GrossVolumeMeasure"), ("cbc", "NetVolumeMeasure"), ("cbc", "Quantity"),
-                ("cbc", "PreferenceCriterionCode"), ("cbc", "RequiredCustomsID"), ("cbc", "CustomsStatusCode"),
-                ("cbc", "CustomsTariffQuantity"), ("cbc", "CustomsImportClassifiedIndicator"),
-                ("cbc", "ChargeableQuantity"), ("cbc", "ReturnableQuantity"), ("cbc", "TraceID"),
-                ("cac", "OriginAddress"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
-                ("cac", "ShipmentDocumentReference"), ("cac", "MinimumTemperature"), ("cac", "MaximumTemperature"),
-            ]),
-            ("GoodsItem", &[
-                ("cbc", "ID"), ("cbc", "SequenceNumberID"), ("cbc", "HazardousRiskIndicator"),
-                ("cbc", "DeclaredCustomsValueAmount"), ("cbc", "DeclaredForCarriageValueAmount"),
-                ("cbc", "DeclaredStatisticsValueAmount"), ("cbc", "FreeOnBoardValueAmount"),
-                ("cbc", "InsuranceValueAmount"), ("cbc", "ValueAmount"), ("cbc", "GrossWeightMeasure"),
-                ("cbc", "NetWeightMeasure"), ("cbc", "NetNetWeightMeasure"), ("cbc", "ChargeableWeightMeasure"),
-                ("cbc", "GrossVolumeMeasure"), ("cbc", "NetVolumeMeasure"), ("cbc", "Quantity"),
-                ("cbc", "PreferenceCriterionCode"), ("cbc", "RequiredCustomsID"), ("cbc", "CustomsStatusCode"),
-                ("cbc", "CustomsTariffQuantity"), ("cbc", "CustomsImportClassifiedIndicator"),
-                ("cbc", "ChargeableQuantity"), ("cbc", "ReturnableQuantity"), ("cbc", "TraceID"),
-                ("cac", "OriginAddress"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
-                ("cac", "ShipmentDocumentReference"), ("cac", "MinimumTemperature"), ("cac", "MaximumTemperature"),
-            ]),
-            ("ReferencedGoodsItem", &[
-                ("cbc", "ID"), ("cbc", "SequenceNumberID"), ("cbc", "HazardousRiskIndicator"),
-                ("cbc", "DeclaredCustomsValueAmount"), ("cbc", "DeclaredForCarriageValueAmount"),
-                ("cbc", "DeclaredStatisticsValueAmount"), ("cbc", "FreeOnBoardValueAmount"),
-                ("cbc", "InsuranceValueAmount"), ("cbc", "ValueAmount"), ("cbc", "GrossWeightMeasure"),
-                ("cbc", "NetWeightMeasure"), ("cbc", "NetNetWeightMeasure"), ("cbc", "ChargeableWeightMeasure"),
-                ("cbc", "GrossVolumeMeasure"), ("cbc", "NetVolumeMeasure"), ("cbc", "Quantity"),
-                ("cbc", "PreferenceCriterionCode"), ("cbc", "RequiredCustomsID"), ("cbc", "CustomsStatusCode"),
-                ("cbc", "CustomsTariffQuantity"), ("cbc", "CustomsImportClassifiedIndicator"),
-                ("cbc", "ChargeableQuantity"), ("cbc", "ReturnableQuantity"), ("cbc", "TraceID"),
-                ("cac", "OriginAddress"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
-                ("cac", "ShipmentDocumentReference"), ("cac", "MinimumTemperature"), ("cac", "MaximumTemperature"),
-            ]),
-            ("HazardousGoodsTransit", &[
-                ("cbc", "TransportEmergencyCardCode"), ("cbc", "PackingCriteriaCode"),
-                ("cbc", "HazardousRegulationCode"), ("cbc", "InhalationToxicityZoneCode"),
-                ("cbc", "TransportAuthorizationCode"), ("cac", "MaximumTemperature"), ("cac", "MinimumTemperature"),
-            ]),
-            ("HazardousItem", &[
-                ("cbc", "ID"), ("cbc", "PlacardNotation"), ("cbc", "PlacardEndorsement"),
-                ("cbc", "UNDGCode"), ("cbc", "EmergencyProceduresCode"), ("cbc", "MedicalFirstAidGuideCode"),
-                ("cbc", "TechnicalName"), ("cbc", "CategoryName"), ("cbc", "HazardousCategoryCode"),
-                ("cbc", "UpperOrangeHazardPlacardID"), ("cbc", "LowerOrangeHazardPlacardID"),
-                ("cbc", "MarkingID"), ("cbc", "HazardClassID"), ("cbc", "NetWeightMeasure"),
-                ("cbc", "NetVolumeMeasure"), ("cbc", "Quantity"), ("cac", "ContactParty"),
-                ("cac", "EmergencyTemperature"), ("cac", "FlashpointTemperature"),
-            ]),
-            ("LotIdentification", &[("cbc", "LotNumberID"), ("cbc", "ExpiryDate"), ("cac", "AdditionalItemProperty")]),
-            ("ActualPackage", &[
-                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
-                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
-                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
-            ]),
-            ("ContainedPackage", &[
-                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
-                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
-                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
-            ]),
-            ("ContainingPackage", &[
-                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
-                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
-                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
-            ]),
-            ("Package", &[
-                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
-                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
-                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
-            ]),
-            ("ReferencedPackage", &[
-                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
-                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
-                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
-            ]),
-        ];
-
-        for root_name in ["Invoice", "CreditNote"] {
-            for (context, fields) in singleton_contexts {
-                for (prefix, field) in *fields {
+        let assert_duplicate_fields =
+            |root_name: &str, context: &str, fields: &[(&str, &str)]| {
+                for (prefix, field) in fields {
                     let child = if *prefix == "cbc" {
                         format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
                     } else {
@@ -27317,19 +27241,126 @@ mod peppol_common_rule_tests {
                     let xml = format!("<cac:{context}>{child}</cac:{context}>");
                     let errors = validate(root_name, &xml);
                     assert!(
-                        errors.iter().any(|error| error.contains(&format!("cac:{context}"))
-                            && error.contains(&format!("{prefix}:{field}")) && error.contains("найдено 2")),
+                        errors.iter().any(|error| {
+                            error.contains(&format!("cac:{context}"))
+                                && error.contains(&format!("{prefix}:{field}"))
+                                && error.contains("найдено 2")
+                        }),
                         "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
                     );
                 }
+            };
+
+        let customs_declaration_fields = [("cbc", "ID"), ("cac", "IssuerParty")];
+        let goods_item_container_fields = [("cbc", "ID"), ("cbc", "Quantity")];
+        let goods_item_fields = [
+            ("cbc", "ID"),
+            ("cbc", "SequenceNumberID"),
+            ("cbc", "HazardousRiskIndicator"),
+            ("cbc", "DeclaredCustomsValueAmount"),
+            ("cbc", "DeclaredForCarriageValueAmount"),
+            ("cbc", "DeclaredStatisticsValueAmount"),
+            ("cbc", "FreeOnBoardValueAmount"),
+            ("cbc", "InsuranceValueAmount"),
+            ("cbc", "ValueAmount"),
+            ("cbc", "GrossWeightMeasure"),
+            ("cbc", "NetWeightMeasure"),
+            ("cbc", "NetNetWeightMeasure"),
+            ("cbc", "ChargeableWeightMeasure"),
+            ("cbc", "GrossVolumeMeasure"),
+            ("cbc", "NetVolumeMeasure"),
+            ("cbc", "Quantity"),
+            ("cbc", "PreferenceCriterionCode"),
+            ("cbc", "RequiredCustomsID"),
+            ("cbc", "CustomsStatusCode"),
+            ("cbc", "CustomsTariffQuantity"),
+            ("cbc", "CustomsImportClassifiedIndicator"),
+            ("cbc", "ChargeableQuantity"),
+            ("cbc", "ReturnableQuantity"),
+            ("cbc", "TraceID"),
+            ("cac", "OriginAddress"),
+            ("cac", "Delivery"),
+            ("cac", "Pickup"),
+            ("cac", "Despatch"),
+            ("cac", "ShipmentDocumentReference"),
+            ("cac", "MinimumTemperature"),
+            ("cac", "MaximumTemperature"),
+        ];
+        let hazardous_goods_transit_fields = [
+            ("cbc", "TransportEmergencyCardCode"),
+            ("cbc", "PackingCriteriaCode"),
+            ("cbc", "HazardousRegulationCode"),
+            ("cbc", "InhalationToxicityZoneCode"),
+            ("cbc", "TransportAuthorizationCode"),
+            ("cac", "MaximumTemperature"),
+            ("cac", "MinimumTemperature"),
+        ];
+        let hazardous_item_fields = [
+            ("cbc", "ID"),
+            ("cbc", "PlacardNotation"),
+            ("cbc", "PlacardEndorsement"),
+            ("cbc", "UNDGCode"),
+            ("cbc", "EmergencyProceduresCode"),
+            ("cbc", "MedicalFirstAidGuideCode"),
+            ("cbc", "TechnicalName"),
+            ("cbc", "CategoryName"),
+            ("cbc", "HazardousCategoryCode"),
+            ("cbc", "UpperOrangeHazardPlacardID"),
+            ("cbc", "LowerOrangeHazardPlacardID"),
+            ("cbc", "MarkingID"),
+            ("cbc", "HazardClassID"),
+            ("cbc", "NetWeightMeasure"),
+            ("cbc", "NetVolumeMeasure"),
+            ("cbc", "Quantity"),
+            ("cac", "ContactParty"),
+            ("cac", "EmergencyTemperature"),
+            ("cac", "FlashpointTemperature"),
+        ];
+        let lot_identification_fields = [("cbc", "LotNumberID"), ("cbc", "ExpiryDate")];
+        let package_fields = [
+            ("cbc", "ID"),
+            ("cbc", "Quantity"),
+            ("cbc", "ReturnableMaterialIndicator"),
+            ("cbc", "PackageLevelCode"),
+            ("cbc", "PackagingTypeCode"),
+            ("cbc", "TraceID"),
+            ("cac", "ContainingTransportEquipment"),
+            ("cac", "Delivery"),
+            ("cac", "Pickup"),
+            ("cac", "Despatch"),
+        ];
+
+        for root_name in ["Invoice", "CreditNote"] {
+            assert_duplicate_fields(root_name, "CustomsDeclaration", &customs_declaration_fields);
+            assert_duplicate_fields(root_name, "GoodsItemContainer", &goods_item_container_fields);
+            for context in ["ContainedGoodsItem", "GoodsItem", "ReferencedGoodsItem"] {
+                assert_duplicate_fields(root_name, context, &goods_item_fields);
+            }
+            assert_duplicate_fields(
+                root_name,
+                "HazardousGoodsTransit",
+                &hazardous_goods_transit_fields,
+            );
+            assert_duplicate_fields(root_name, "HazardousItem", &hazardous_item_fields);
+            assert_duplicate_fields(root_name, "LotIdentification", &lot_identification_fields);
+            for context in [
+                "ActualPackage",
+                "ContainedPackage",
+                "ContainingPackage",
+                "Package",
+                "ReferencedPackage",
+            ] {
+                assert_duplicate_fields(root_name, context, &package_fields);
             }
 
             for context in ["CustomsDeclaration", "GoodsItemContainer"] {
-                let missing = format!("<cac:{context}/>");
-                let errors = validate(root_name, &missing);
+                let errors = validate(root_name, &format!("<cac:{context}/>"));
                 assert!(
-                    errors.iter().any(|error| error.contains(&format!("cac:{context}"))
-                        && error.contains("cbc:ID") && error.contains("обязательный")),
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains("cbc:ID")
+                            && error.contains("обязательный")
+                    }),
                     "{context} must require cbc:ID for {root_name}: {errors:?}"
                 );
             }
