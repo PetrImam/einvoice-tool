@@ -6286,7 +6286,11 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     const CUSTOMS_DECLARATION_CONTEXTS: &[&str] = &["CustomsDeclaration"];
     const GOODS_ITEM_CONTEXTS: &[&str] =
         &["ContainedGoodsItem", "GoodsItem", "ReferencedGoodsItem"];
-    const DELIVERY_UNIT_CONTEXTS: &[&str] = &["DeliveryUnit", "MaximumDeliveryUnit", "MinimumDeliveryUnit"];
+    const DELIVERY_UNIT_CONTEXTS: &[&str] = &[
+        "DeliveryUnit",
+        "MaximumDeliveryUnit",
+        "MinimumDeliveryUnit",
+    ];
     const DELIVERY_UNIT_CBC_SINGLETONS: &[&str] = &[
         "BatchQuantity",
         "ConsumerUnitQuantity",
@@ -6376,7 +6380,12 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     }
     validate_context("GoodsItemContainer", &["ID", "Quantity"], &[], &["ID"]);
     for context in DELIVERY_UNIT_CONTEXTS {
-        validate_context(context, DELIVERY_UNIT_CBC_SINGLETONS, &[], &["BatchQuantity"]);
+        validate_context(
+            context,
+            DELIVERY_UNIT_CBC_SINGLETONS,
+            &[],
+            &["BatchQuantity"],
+        );
     }
     for context in GOODS_ITEM_CONTEXTS {
         validate_context(
@@ -27349,11 +27358,20 @@ mod peppol_common_rule_tests {
             assert_duplicate_fields(root_name, "CustomsDeclaration", &customs_declaration_fields);
             for context in ["DeliveryUnit", "MaximumDeliveryUnit", "MinimumDeliveryUnit"] {
                 assert_duplicate_fields(root_name, context, &delivery_unit_fields);
-                let valid = format!("<cac:{context}><cbc:BatchQuantity>1</cbc:BatchQuantity><cbc:ConsumerUnitQuantity>1</cbc:ConsumerUnitQuantity><cbc:HazardousRiskIndicator>false</cbc:HazardousRiskIndicator></cac:{context}>");
+                let valid = format!(
+                    "<cac:{context}><cbc:BatchQuantity>1</cbc:BatchQuantity><cbc:ConsumerUnitQuantity>1</cbc:ConsumerUnitQuantity><cbc:HazardousRiskIndicator>false</cbc:HazardousRiskIndicator></cac:{context}>"
+                );
                 assert!(validate(root_name, &valid).is_empty(), "valid {context} must be accepted");
-                let missing = format!("<cac:{context}/ >").replace("/ >", "/>");
+                let missing = format!("<cac:{context}/>");
                 let errors = validate(root_name, &missing);
-                assert!(errors.iter().any(|error| error.contains(&format!("cac:{context}")) && error.contains("cbc:BatchQuantity") && error.contains("обязательный")), "{context} must require cbc:BatchQuantity: {errors:?}");
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains("cbc:BatchQuantity")
+                            && error.contains("обязательный")
+                    }),
+                    "{context} must require cbc:BatchQuantity: {errors:?}"
+                );
             }
             assert_duplicate_fields(
                 root_name,
