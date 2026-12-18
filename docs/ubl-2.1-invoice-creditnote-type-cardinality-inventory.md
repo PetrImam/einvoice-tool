@@ -16,10 +16,29 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after the completed payment-related type group, MonetaryTotalType audit, ExchangeRateType audit, and Item-related type sub-group at commit `11dd531ced3c731213d2c581a0f2f75f34996651`: **33**
-- Pending detailed cardinality audit: **75**
+- Marked reviewed after the completed payment-related type group, MonetaryTotalType audit, ExchangeRateType audit, Item-related audit, and full goods-and-identification group at commit `84127433d20f2f7621497fbf4a888abac203f658`: **41**
+- Pending detailed cardinality audit: **67**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
+
+## Completed group 3 — goods and identification
+
+The group contains 12 reachable CAC types. Four Item-related types were already reviewed in the preceding commit; this group completion adds the remaining eight:
+
+- `CommodityClassificationType` — `AdditionalCommodityClassification`, `CommodityClassification`, `MainCommodityClassification`, `SupportedCommodityClassification`, `UnsupportedCommodityClassification`.
+- `ItemIdentificationType` — `AdditionalItemIdentification`, `BuyersItemIdentification`, `CatalogueItemIdentification`, `ItemIdentification`, `ManufacturersItemIdentification`, `SellersItemIdentification`, `StandardItemIdentification`.
+- `ItemInstanceType` — `ItemInstance`.
+- `ItemType` — `Item` (the `SupplyItem` element is not reachable from Invoice/CreditNote).
+- `CustomsDeclarationType` — `CustomsDeclaration`; required `cbc:ID`.
+- `DeliveryUnitType` — `DeliveryUnit`, `MaximumDeliveryUnit`, `MinimumDeliveryUnit`; required `cbc:BatchQuantity`.
+- `GoodsItemContainerType` — `GoodsItemContainer`; required `cbc:ID`.
+- `GoodsItemType` — `ContainedGoodsItem`, `GoodsItem`, `ReferencedGoodsItem`.
+- `HazardousGoodsTransitType` — `HazardousGoodsTransit`.
+- `HazardousItemType` — `HazardousItem`.
+- `LotIdentificationType` — `LotIdentification`.
+- `PackageType` — `ActualPackage`, `ContainedPackage`, `ContainingPackage`, `Package`, `ReferencedPackage`.
+
+The validator counts only direct CBC/CAC children in their exact UBL namespaces. Required fields are enforced only where the XSD declares `minOccurs=1`; optional singleton fields reject duplicates, while `0..n` children remain repeatable. Tests cover Invoice and CreditNote, every element alias above, missing required fields, duplicate singleton children, repeatable children, foreign namespaces, and nested same-name elements. This is a structural-cardinality audit, not full XSD sequence validation or semantic/business-rule validation.
 
 ## Type register
 
@@ -60,9 +79,9 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `CorporateRegistrationSchemeType` | Pending |
 | `CreditAccountType` | Reviewed |
 | `CustomerPartyType` | Pending |
-| `CustomsDeclarationType` | Pending |
+| `CustomsDeclarationType` | Reviewed |
 | `DeliveryTermsType` | Pending |
-| `DeliveryUnitType` | Pending |
+| `DeliveryUnitType` | Reviewed |
 | `DependentPriceReferenceType` | Pending |
 | `DespatchLineType` | Pending |
 | `DespatchType` | Pending |
@@ -73,10 +92,10 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `ExchangeRateType` | Reviewed |
 | `FinancialAccountType` | Reviewed |
 | `FinancialInstitutionType` | Reviewed |
-| `GoodsItemContainerType` | Pending |
-| `GoodsItemType` | Pending |
-| `HazardousGoodsTransitType` | Pending |
-| `HazardousItemType` | Pending |
+| `GoodsItemContainerType` | Reviewed |
+| `GoodsItemType` | Reviewed |
+| `HazardousGoodsTransitType` | Reviewed |
+| `HazardousItemType` | Reviewed |
 | `ItemIdentificationType` | Reviewed |
 | `ItemInstanceType` | Reviewed |
 | `ItemLocationQuantityType` | Pending |
@@ -87,12 +106,12 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `LanguageType` | Pending |
 | `LineReferenceType` | Pending |
 | `LocationType` | Pending |
-| `LotIdentificationType` | Pending |
+| `LotIdentificationType` | Reviewed |
 | `MaritimeTransportType` | Pending |
 | `MonetaryTotalType` | Reviewed |
 | `OrderLineReferenceType` | Pending |
 | `OrderReferenceType` | Pending |
-| `PackageType` | Pending |
+| `PackageType` | Reviewed |
 | `PartyIdentificationType` | Pending |
 | `PartyNameType` | Pending |
 | `PaymentMandateType` | Reviewed |
