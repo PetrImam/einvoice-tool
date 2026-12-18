@@ -6368,12 +6368,7 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     for context in CUSTOMS_DECLARATION_CONTEXTS {
         validate_context(context, &["ID"], &["IssuerParty"], &["ID"]);
     }
-    validate_context(
-        "GoodsItemContainer",
-        &["ID", "Quantity"],
-        &[],
-        &["ID"],
-    );
+    validate_context("GoodsItemContainer", &["ID", "Quantity"], &[], &["ID"]);
     for context in GOODS_ITEM_CONTEXTS {
         validate_context(
             context,
