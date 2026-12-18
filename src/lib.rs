@@ -5970,6 +5970,55 @@ fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut 
     }
 }
 
+fn validate_ubl_payment_means_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 PaymentMeansType is used by cac:PaymentMeans.
+    // InstructionNote and PaymentID are repeatable (0..*); all other
+    // children are singletons (PaymentMeansCode is required by the XSD).
+    const CBC_SINGLETON_FIELDS: &[&str] = &[
+        "ID",
+        "PaymentMeansCode",
+        "PaymentDueDate",
+        "PaymentChannelCode",
+        "InstructionID",
+    ];
+    const CAC_SINGLETON_FIELDS: &[&str] = &[
+        "CardAccount",
+        "PayerFinancialAccount",
+        "PayeeFinancialAccount",
+        "CreditAccount",
+        "PaymentMandate",
+        "TradeFinancing",
+    ];
+
+    for payment_means in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PaymentMeans"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for (element, namespace) in CBC_SINGLETON_FIELDS
+            .iter()
+            .map(|field| (*field, CBC_NS))
+            .chain(CAC_SINGLETON_FIELDS.iter().map(|field| (*field, CAC_NS)))
+        {
+            let count = payment_means
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(namespace)
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:PaymentMeans/{}{} допускается не более одного элемента; найдено {count}",
+                    if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                    element
+                ));
+            }
+        }
+    }
+}
+
 fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let contacts: Vec<Node> = party
         .children()
@@ -7031,6 +7080,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_ubl_contact_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
+    validate_ubl_payment_means_type_optional_singletons(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
 
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
@@ -25845,6 +25895,65 @@ mod peppol_common_rule_tests {
         assert!(
             validate_parties(repeated_groups).is_empty(),
             "PartyType children with UBL cardinality 0..n must remain repeatable"
+        );
+    }
+
+    #[test]
+    fn ubl_payment_means_type_optional_singletons_reject_duplicates() {
+        let validate_payment_means = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_payment_means_type_optional_singletons(
+                document.root_element(),
+                &mut errors,
+            );
+            errors
+        };
+
+        let singleton_fields = [
+            ("ID", "cbc"),
+            ("PaymentMeansCode", "cbc"),
+            ("PaymentDueDate", "cbc"),
+            ("PaymentChannelCode", "cbc"),
+            ("InstructionID", "cbc"),
+            ("CardAccount", "cac"),
+            ("PayerFinancialAccount", "cac"),
+            ("PayeeFinancialAccount", "cac"),
+            ("CreditAccount", "cac"),
+            ("PaymentMandate", "cac"),
+            ("TradeFinancing", "cac"),
+        ];
+
+        for (field, prefix) in singleton_fields {
+            let child = if prefix == "cbc" {
+                format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
+            } else {
+                format!("<cac:{field}/><cac:{field}/>")
+            };
+            let xml = format!(
+                r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PaymentMeans>{child}</cac:PaymentMeans></Invoice>"#
+            );
+            let errors = validate_payment_means(&xml);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains("cac:PaymentMeans")
+                        && error.contains(&format!("{prefix}:{field}"))
+                        && error.contains("найдено 2")
+                }),
+                "duplicate {field} must be rejected in PaymentMeans: {errors:?}"
+            );
+        }
+
+        let repeatable_children = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PaymentMeans><cbc:PaymentMeansCode>30</cbc:PaymentMeansCode><cbc:InstructionNote>one</cbc:InstructionNote><cbc:InstructionNote>two</cbc:InstructionNote><cbc:PaymentID>one</cbc:PaymentID><cbc:PaymentID>two</cbc:PaymentID></cac:PaymentMeans><cac:PaymentMeans><cbc:PaymentMeansCode>42</cbc:PaymentMeansCode></cac:PaymentMeans></Invoice>"#;
+        assert!(
+            validate_payment_means(repeatable_children).is_empty(),
+            "InstructionNote and PaymentID plus root PaymentMeans groups must remain repeatable"
+        );
+
+        let foreign_namespace = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:PaymentMeans><ext:ID>one</ext:ID><ext:ID>two</ext:ID></cac:PaymentMeans></Invoice>"#;
+        assert!(
+            validate_payment_means(foreign_namespace).is_empty(),
+            "foreign extension elements must not count as UBL PaymentMeansType fields"
         );
     }
 
