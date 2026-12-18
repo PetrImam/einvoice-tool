@@ -5603,7 +5603,17 @@ fn validate_ubl_country_type_cardinality(root: Node, errors: &mut Vec<String>) {
         .descendants()
         .filter(|node| {
             node.is_element()
-                && node.tag_name().name() == "Country"
+                && matches!(
+                    node.tag_name().name(),
+                    "Country"
+                        | "DestinationCountry"
+                        | "ExportCountry"
+                        | "FinalDestinationCountry"
+                        | "IssuingCountry"
+                        | "OriginCountry"
+                        | "OriginalDepartureCountry"
+                        | "TransitCountry"
+                )
                 && node.tag_name().namespace() == Some(CAC_NS)
         })
         .enumerate()
@@ -5613,6 +5623,7 @@ fn validate_ubl_country_type_cardinality(root: Node, errors: &mut Vec<String>) {
             .filter(|parent| parent.is_element())
             .map(|parent| parent.tag_name().name())
             .unwrap_or("document");
+        let country_name = country.tag_name().name();
         for element in ["IdentificationCode", "Name"] {
             let count = country
                 .children()
@@ -5624,7 +5635,7 @@ fn validate_ubl_country_type_cardinality(root: Node, errors: &mut Vec<String>) {
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{parent_name}/cac:Country #{} допускает не более одного cbc:{element}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{parent_name}/cac:{country_name} #{} допускает не более одного cbc:{element}; найдено {count}",
                     country_index + 1
                 ));
             }
@@ -25516,7 +25527,7 @@ mod peppol_common_rule_tests {
         let errors = validate_countries(&duplicate_origin_name);
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:OriginCountry/cac:Country")
+                error.contains("cac:Invoice/cac:OriginCountry")
                     && error.contains("cbc:Name")
                     && error.contains("найдено 2")
             }),
