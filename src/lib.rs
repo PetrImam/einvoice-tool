@@ -6181,6 +6181,142 @@ fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<S
     );
 }
 
+fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 ItemType, ItemIdentificationType, ItemInstanceType, and
+    // CommodityClassificationType. Only direct children in the UBL namespace
+    // count; repeatable children are intentionally not constrained here.
+    const ITEM_CBC_SINGLETONS: &[&str] = &[
+        "PackQuantity",
+        "PackSizeNumeric",
+        "CatalogueIndicator",
+        "Name",
+        "HazardousRiskIndicator",
+    ];
+    const ITEM_CAC_SINGLETONS: &[&str] = &[
+        "BuyersItemIdentification",
+        "SellersItemIdentification",
+        "StandardItemIdentification",
+        "CatalogueItemIdentification",
+        "CatalogueDocumentReference",
+        "OriginCountry",
+        "InformationContentProviderParty",
+    ];
+    const ITEM_IDENTIFICATION_CONTEXTS: &[&str] = &[
+        "AdditionalItemIdentification",
+        "BuyersItemIdentification",
+        "CatalogueItemIdentification",
+        "ItemIdentification",
+        "ManufacturersItemIdentification",
+        "SellersItemIdentification",
+        "StandardItemIdentification",
+    ];
+    const ITEM_IDENTIFICATION_CBC_SINGLETONS: &[&str] =
+        &["ID", "ExtendedID", "BarcodeSymbologyID"];
+    const ITEM_IDENTIFICATION_CAC_SINGLETONS: &[&str] = &["IssuerParty"];
+    const ITEM_INSTANCE_CBC_SINGLETONS: &[&str] = &[
+        "ProductTraceID",
+        "ManufactureDate",
+        "ManufactureTime",
+        "BestBeforeDate",
+        "RegistrationID",
+        "SerialID",
+    ];
+    const COMMODITY_CLASSIFICATION_CONTEXTS: &[&str] = &[
+        "AdditionalCommodityClassification",
+        "CommodityClassification",
+        "MainCommodityClassification",
+        "SupportedCommodityClassification",
+        "UnsupportedCommodityClassification",
+    ];
+    const COMMODITY_CLASSIFICATION_CBC_SINGLETONS: &[&str] = &[
+        "NatureCode",
+        "CargoTypeCode",
+        "CommodityCode",
+        "ItemClassificationCode",
+    ];
+
+    let mut validate_context = |context_name: &str,
+                                cbc_fields: &[&str],
+                                cac_fields: &[&str],
+                                required_cbc_fields: &[&str]| {
+        for context in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == context_name
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            for (field, namespace) in cbc_fields
+                .iter()
+                .map(|field| (*field, CBC_NS))
+                .chain(cac_fields.iter().map(|field| (*field, CAC_NS)))
+            {
+                let count = context
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == field
+                            && node.tag_name().namespace() == Some(namespace)
+                    })
+                    .count();
+                if count > 1 {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} допускается не более одного элемента; найдено {count}",
+                        if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                        field
+                    ));
+                }
+            }
+
+            for field in required_cbc_fields {
+                let count = context
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == *field
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if count == 0 {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} должен содержать обязательный cbc:{field}"
+                    ));
+                }
+            }
+        }
+    };
+
+    validate_context(
+        "Item",
+        ITEM_CBC_SINGLETONS,
+        ITEM_CAC_SINGLETONS,
+        &[],
+    );
+
+    for context in ITEM_IDENTIFICATION_CONTEXTS {
+        validate_context(
+            context,
+            ITEM_IDENTIFICATION_CBC_SINGLETONS,
+            ITEM_IDENTIFICATION_CAC_SINGLETONS,
+            &["ID"],
+        );
+    }
+
+    validate_context(
+        "ItemInstance",
+        ITEM_INSTANCE_CBC_SINGLETONS,
+        &["LotIdentification"],
+        &[],
+    );
+
+    for context in COMMODITY_CLASSIFICATION_CONTEXTS {
+        validate_context(
+            context,
+            COMMODITY_CLASSIFICATION_CBC_SINGLETONS,
+            &[],
+            &[],
+        );
+    }
+}
+
 fn validate_ubl_exchange_rate_type_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 ExchangeRateType is reused by document-level exchange rates,
     // Price/PricingExchangeRate, and PaymentTerms/ExchangeRate.
@@ -7332,6 +7468,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_means_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_related_types_cardinality(root, &mut errors);
+    validate_ubl_item_related_types_cardinality(root, &mut errors);
     validate_ubl_exchange_rate_type_cardinality(root, &mut errors);
     validate_ubl_monetary_total_type_cardinality(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
@@ -26414,6 +26551,213 @@ mod peppol_common_rule_tests {
             validate(foreign_namespace).is_empty(),
             "foreign namespace elements must not count as UBL fields"
         );
+    }
+
+    #[test]
+    fn ubl_item_related_type_cardinality_is_enforced_for_invoice_and_credit_note() {
+        let validate = |root_name: &str, body: &str| {
+            let namespace = if root_name == "Invoice" {
+                INVOICE_NS
+            } else {
+                CREDIT_NOTE_NS
+            };
+            let line_name = if root_name == "Invoice" {
+                "InvoiceLine"
+            } else {
+                "CreditNoteLine"
+            };
+            let xml = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension"><cac:{line_name}>{body}</cac:{line_name}></{root_name}>"#
+            );
+            let document = parse_document(&xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_item_related_types_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let item_cbc_singletons = [
+            "PackQuantity",
+            "PackSizeNumeric",
+            "CatalogueIndicator",
+            "Name",
+            "HazardousRiskIndicator",
+        ];
+        let item_cac_singletons = [
+            "BuyersItemIdentification",
+            "SellersItemIdentification",
+            "StandardItemIdentification",
+            "CatalogueItemIdentification",
+            "CatalogueDocumentReference",
+            "OriginCountry",
+            "InformationContentProviderParty",
+        ];
+        let item_identification_contexts = [
+            "AdditionalItemIdentification",
+            "BuyersItemIdentification",
+            "CatalogueItemIdentification",
+            "ItemIdentification",
+            "ManufacturersItemIdentification",
+            "SellersItemIdentification",
+            "StandardItemIdentification",
+        ];
+        let item_instance_cbc_fields = [
+            "ProductTraceID",
+            "ManufactureDate",
+            "ManufactureTime",
+            "BestBeforeDate",
+            "RegistrationID",
+            "SerialID",
+        ];
+        let commodity_fields = [
+            "NatureCode",
+            "CargoTypeCode",
+            "CommodityCode",
+            "ItemClassificationCode",
+        ];
+
+        for root_name in ["Invoice", "CreditNote"] {
+            let valid_item = r#"<cac:Item><cbc:Description>first</cbc:Description><cbc:Description>second</cbc:Description><cbc:PackQuantity>1</cbc:PackQuantity><cbc:PackSizeNumeric>2</cbc:PackSizeNumeric><cbc:CatalogueIndicator>true</cbc:CatalogueIndicator><cbc:Name>item</cbc:Name><cbc:HazardousRiskIndicator>false</cbc:HazardousRiskIndicator><cbc:AdditionalInformation>one</cbc:AdditionalInformation><cbc:AdditionalInformation>two</cbc:AdditionalInformation><cbc:Keyword>a</cbc:Keyword><cbc:Keyword>b</cbc:Keyword><cbc:BrandName>brand-a</cbc:BrandName><cbc:BrandName>brand-b</cbc:BrandName><cbc:ModelName>model-a</cbc:ModelName><cbc:ModelName>model-b</cbc:ModelName><cac:BuyersItemIdentification><cbc:ID>buyer-id</cbc:ID></cac:BuyersItemIdentification><cac:SellersItemIdentification><cbc:ID>seller-id</cbc:ID></cac:SellersItemIdentification><cac:ManufacturersItemIdentification><cbc:ID>maker-a</cbc:ID></cac:ManufacturersItemIdentification><cac:ManufacturersItemIdentification><cbc:ID>maker-b</cbc:ID></cac:ManufacturersItemIdentification><cac:StandardItemIdentification><cbc:ID>standard-id</cbc:ID></cac:StandardItemIdentification><cac:CatalogueItemIdentification><cbc:ID>catalogue-id</cbc:ID></cac:CatalogueItemIdentification><cac:AdditionalItemIdentification><cbc:ID>additional-a</cbc:ID></cac:AdditionalItemIdentification><cac:AdditionalItemIdentification><cbc:ID>additional-b</cbc:ID></cac:AdditionalItemIdentification><cac:CatalogueDocumentReference/><cac:ItemSpecificationDocumentReference/><cac:ItemSpecificationDocumentReference/><cac:OriginCountry/><cac:CommodityClassification><cbc:ItemClassificationCode>one</cbc:ItemClassificationCode></cac:CommodityClassification><cac:CommodityClassification><cbc:ItemClassificationCode>two</cbc:ItemClassificationCode></cac:CommodityClassification><cac:TransactionConditions/><cac:TransactionConditions/><cac:HazardousItem/><cac:HazardousItem/><cac:ClassifiedTaxCategory/><cac:ClassifiedTaxCategory/><cac:AdditionalItemProperty/><cac:AdditionalItemProperty/><cac:ManufacturerParty/><cac:ManufacturerParty/><cac:InformationContentProviderParty/><cac:OriginAddress/><cac:OriginAddress/><cac:ItemInstance/><cac:ItemInstance/><cac:Certificate/><cac:Certificate/><cac:Dimension/><cac:Dimension/></cac:Item>"#;
+            assert!(
+                validate(root_name, valid_item).is_empty(),
+                "all UBL 2.1 ItemType fields and repeatable children must be accepted: {:?}",
+                validate(root_name, valid_item)
+            );
+
+            for field in item_cbc_singletons {
+                let duplicate = format!(
+                    "<cac:Item><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}></cac:Item>"
+                );
+                let errors = validate(root_name, &duplicate);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains("cac:Item")
+                            && error.contains(&format!("cbc:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate Item cbc:{field} must be rejected: {errors:?}"
+                );
+            }
+
+            for field in item_cac_singletons {
+                let duplicate = format!(
+                    "<cac:Item><cac:{field}/><cac:{field}/></cac:Item>"
+                );
+                let errors = validate(root_name, &duplicate);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains("cac:Item")
+                            && error.contains(&format!("cac:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate Item cac:{field} must be rejected: {errors:?}"
+                );
+            }
+
+            for context in item_identification_contexts {
+                let valid = format!(
+                    "<cac:Item><cac:{context}><cbc:ID>id</cbc:ID><cbc:ExtendedID>extended</cbc:ExtendedID><cbc:BarcodeSymbologyID>code</cbc:BarcodeSymbologyID><cac:PhysicalAttribute/><cac:PhysicalAttribute/><cac:MeasurementDimension/><cac:MeasurementDimension/><cac:IssuerParty/></cac:{context}></cac:Item>"
+                );
+                assert!(
+                    validate(root_name, &valid).is_empty(),
+                    "valid {context} with repeatable physical details must be accepted: {:?}",
+                    validate(root_name, &valid)
+                );
+
+                let missing_id = format!("<cac:Item><cac:{context}/></cac:Item>");
+                let errors = validate(root_name, &missing_id);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains("cbc:ID")
+                            && error.contains("обязательный")
+                    }),
+                    "{context} must require cbc:ID: {errors:?}"
+                );
+
+                for field in ["ID", "ExtendedID", "BarcodeSymbologyID"] {
+                    let duplicate = format!(
+                        "<cac:Item><cac:{context}><cbc:ID>required</cbc:ID><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}></cac:{context}></cac:Item>"
+                    );
+                    let errors = validate(root_name, &duplicate);
+                    assert!(
+                        errors.iter().any(|error| {
+                            error.contains(&format!("cac:{context}"))
+                                && error.contains(&format!("cbc:{field}"))
+                                && error.contains("найдено 2")
+                        }),
+                        "duplicate {context}/cbc:{field} must be rejected: {errors:?}"
+                    );
+                }
+
+                let duplicate_issuer = format!(
+                    "<cac:Item><cac:{context}><cbc:ID>required</cbc:ID><cac:IssuerParty/><cac:IssuerParty/></cac:{context}></cac:Item>"
+                );
+                let errors = validate(root_name, &duplicate_issuer);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains("cac:IssuerParty")
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate {context}/cac:IssuerParty must be rejected: {errors:?}"
+                );
+            }
+
+            for field in item_instance_cbc_fields {
+                let duplicate = format!(
+                    "<cac:Item><cac:ItemInstance><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}></cac:ItemInstance></cac:Item>"
+                );
+                let errors = validate(root_name, &duplicate);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains("cac:ItemInstance")
+                            && error.contains(&format!("cbc:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate ItemInstance cbc:{field} must be rejected: {errors:?}"
+                );
+            }
+
+            let duplicate_lot = "<cac:Item><cac:ItemInstance><cac:LotIdentification/><cac:LotIdentification/></cac:ItemInstance></cac:Item>";
+            let errors = validate(root_name, duplicate_lot);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains("cac:ItemInstance")
+                        && error.contains("cac:LotIdentification")
+                        && error.contains("найдено 2")
+                }),
+                "duplicate ItemInstance/cac:LotIdentification must be rejected: {errors:?}"
+            );
+
+            for field in commodity_fields {
+                let duplicate = format!(
+                    "<cac:Item><cac:CommodityClassification><cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}></cac:CommodityClassification></cac:Item>"
+                );
+                let errors = validate(root_name, &duplicate);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains("cac:CommodityClassification")
+                            && error.contains(&format!("cbc:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate CommodityClassification cbc:{field} must be rejected: {errors:?}"
+                );
+            }
+
+            let repeatable_children = "<cac:Item><cbc:Description>one</cbc:Description><cbc:Description>two</cbc:Description><cbc:AdditionalInformation>one</cbc:AdditionalInformation><cbc:AdditionalInformation>two</cbc:AdditionalInformation><cac:ManufacturersItemIdentification><cbc:ID>a</cbc:ID></cac:ManufacturersItemIdentification><cac:ManufacturersItemIdentification><cbc:ID>b</cbc:ID></cac:ManufacturersItemIdentification><cac:AdditionalItemIdentification><cbc:ID>a</cbc:ID></cac:AdditionalItemIdentification><cac:AdditionalItemIdentification><cbc:ID>b</cbc:ID></cac:AdditionalItemIdentification><cac:ItemInstance/><cac:ItemInstance/><cac:CommodityClassification/><cac:CommodityClassification/></cac:Item>";
+            assert!(
+                validate(root_name, repeatable_children).is_empty(),
+                "ItemType repeatable fields must remain repeatable: {:?}",
+                validate(root_name, repeatable_children)
+            );
+
+            let foreign_namespace = "<cac:Item><ext:Name>one</ext:Name><ext:Name>two</ext:Name><cbc:Name>valid</cbc:Name><cac:AdditionalItemProperty><cbc:Name>nested-one</cbc:Name><cbc:Name>nested-two</cbc:Name></cac:AdditionalItemProperty></cac:Item>";
+            assert!(
+                validate(root_name, foreign_namespace).is_empty(),
+                "foreign namespace and nested lookalikes must not count as direct Item children: {:?}",
+                validate(root_name, foreign_namespace)
+            );
+        }
     }
 
     #[test]
