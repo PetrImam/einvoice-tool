@@ -6019,6 +6019,156 @@ fn validate_ubl_payment_means_type_optional_singletons(root: Node, errors: &mut 
     }
 }
 
+fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 payment-related aggregate types reachable from Invoice/CreditNote.
+    // PaymentNote, Clause, and TradeFinancing/DocumentReference are repeatable.
+    const CARD_ACCOUNT_CBC: &[&str] = &[
+        "PrimaryAccountNumberID",
+        "NetworkID",
+        "CardTypeCode",
+        "ValidityStartDate",
+        "ExpiryDate",
+        "IssuerID",
+        "IssueNumberID",
+        "CV2ID",
+        "CardChipCode",
+        "ChipApplicationID",
+        "HolderName",
+    ];
+    const CREDIT_ACCOUNT_CBC: &[&str] = &["AccountID"];
+    const FINANCIAL_ACCOUNT_CBC: &[&str] = &[
+        "ID",
+        "Name",
+        "AliasName",
+        "AccountTypeCode",
+        "AccountFormatCode",
+        "CurrencyCode",
+    ];
+    const FINANCIAL_INSTITUTION_CBC: &[&str] = &["ID", "Name"];
+    const PAYMENT_MANDATE_CBC: &[&str] = &[
+        "ID",
+        "MandateTypeCode",
+        "MaximumPaymentInstructionsNumeric",
+        "MaximumPaidAmount",
+        "SignatureID",
+    ];
+    const PAYMENT_CBC: &[&str] = &[
+        "ID",
+        "PaidAmount",
+        "ReceivedDate",
+        "PaidDate",
+        "PaidTime",
+        "InstructionID",
+    ];
+    const TRADE_FINANCING_CBC: &[&str] = &["ID", "FinancingInstrumentCode"];
+
+    let mut validate_context = |context_name: &str,
+                                cbc_fields: &[&str],
+                                cac_fields: &[&str],
+                                required_cbc_fields: &[&str],
+                                required_cac_fields: &[&str]| {
+        for context in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == context_name
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            for (field, namespace) in cbc_fields
+                .iter()
+                .map(|field| (*field, CBC_NS))
+                .chain(cac_fields.iter().map(|field| (*field, CAC_NS)))
+            {
+                let count = context
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == field
+                            && node.tag_name().namespace() == Some(namespace)
+                    })
+                    .count();
+                if count > 1 {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} допускается не более одного элемента; найдено {count}",
+                        if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                        field
+                    ));
+                }
+            }
+
+            for (field, namespace) in required_cbc_fields
+                .iter()
+                .map(|field| (*field, CBC_NS))
+                .chain(required_cac_fields.iter().map(|field| (*field, CAC_NS)))
+            {
+                let count = context
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == field
+                            && node.tag_name().namespace() == Some(namespace)
+                    })
+                    .count();
+                if count == 0 {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} должен содержать обязательный {}{}",
+                        if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                        field
+                    ));
+                }
+            }
+        }
+    };
+
+    validate_context(
+        "CardAccount",
+        CARD_ACCOUNT_CBC,
+        &[],
+        &["PrimaryAccountNumberID", "NetworkID"],
+        &[],
+    );
+    validate_context("CreditAccount", CREDIT_ACCOUNT_CBC, &[], &["AccountID"], &[]);
+    for context in [
+        "FinancialAccount",
+        "FinancingFinancialAccount",
+        "PayerFinancialAccount",
+        "PayeeFinancialAccount",
+    ] {
+        validate_context(
+            context,
+            FINANCIAL_ACCOUNT_CBC,
+            &["FinancialInstitutionBranch", "Country"],
+            &[],
+            &[],
+        );
+    }
+    validate_context("FinancialInstitution", FINANCIAL_INSTITUTION_CBC, &["Address"], &[], &[]);
+    validate_context(
+        "PaymentMandate",
+        PAYMENT_MANDATE_CBC,
+        &[
+            "PayerParty",
+            "PayerFinancialAccount",
+            "ValidityPeriod",
+            "PaymentReversalPeriod",
+        ],
+        &[],
+        &[],
+    );
+    for context in ["Payment", "PrepaidPayment", "CollectedPayment"] {
+        validate_context(context, PAYMENT_CBC, &[], &[], &[]);
+    }
+    validate_context(
+        "TradeFinancing",
+        TRADE_FINANCING_CBC,
+        &[
+            "ContractDocumentReference",
+            "FinancingParty",
+            "FinancingFinancialAccount",
+        ],
+        &[],
+        &["FinancingParty"],
+    );
+}
+
 fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let contacts: Vec<Node> = party
         .children()
@@ -7081,6 +7231,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_contact_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_means_type_optional_singletons(root, &mut errors);
+    validate_ubl_payment_related_types_cardinality(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
 
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
@@ -25954,6 +26105,132 @@ mod peppol_common_rule_tests {
         assert!(
             validate_payment_means(foreign_namespace).is_empty(),
             "foreign extension elements must not count as UBL PaymentMeansType fields"
+        );
+    }
+
+    #[test]
+    fn ubl_payment_related_types_cardinality_is_enforced_in_all_contexts() {
+        let validate = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_payment_related_types_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let contexts: &[(&str, &[(&str, &str)])] = &[
+            ("CardAccount", &[
+                ("PrimaryAccountNumberID", "cbc"), ("NetworkID", "cbc"),
+                ("CardTypeCode", "cbc"), ("ValidityStartDate", "cbc"),
+                ("ExpiryDate", "cbc"), ("IssuerID", "cbc"), ("IssueNumberID", "cbc"),
+                ("CV2ID", "cbc"), ("CardChipCode", "cbc"), ("ChipApplicationID", "cbc"),
+                ("HolderName", "cbc"),
+            ]),
+            ("CreditAccount", &[("AccountID", "cbc")]),
+            ("FinancialAccount", &[
+                ("ID", "cbc"), ("Name", "cbc"), ("AliasName", "cbc"),
+                ("AccountTypeCode", "cbc"), ("AccountFormatCode", "cbc"),
+                ("CurrencyCode", "cbc"), ("FinancialInstitutionBranch", "cac"),
+                ("Country", "cac"),
+            ]),
+            ("FinancingFinancialAccount", &[
+                ("ID", "cbc"), ("Name", "cbc"), ("AliasName", "cbc"),
+                ("AccountTypeCode", "cbc"), ("AccountFormatCode", "cbc"),
+                ("CurrencyCode", "cbc"), ("FinancialInstitutionBranch", "cac"),
+                ("Country", "cac"),
+            ]),
+            ("PayerFinancialAccount", &[
+                ("ID", "cbc"), ("Name", "cbc"), ("AliasName", "cbc"),
+                ("AccountTypeCode", "cbc"), ("AccountFormatCode", "cbc"),
+                ("CurrencyCode", "cbc"), ("FinancialInstitutionBranch", "cac"),
+                ("Country", "cac"),
+            ]),
+            ("PayeeFinancialAccount", &[
+                ("ID", "cbc"), ("Name", "cbc"), ("AliasName", "cbc"),
+                ("AccountTypeCode", "cbc"), ("AccountFormatCode", "cbc"),
+                ("CurrencyCode", "cbc"), ("FinancialInstitutionBranch", "cac"),
+                ("Country", "cac"),
+            ]),
+            ("FinancialInstitution", &[
+                ("ID", "cbc"), ("Name", "cbc"), ("Address", "cac"),
+            ]),
+            ("PaymentMandate", &[
+                ("ID", "cbc"), ("MandateTypeCode", "cbc"),
+                ("MaximumPaymentInstructionsNumeric", "cbc"), ("MaximumPaidAmount", "cbc"),
+                ("SignatureID", "cbc"), ("PayerParty", "cac"),
+                ("PayerFinancialAccount", "cac"), ("ValidityPeriod", "cac"),
+                ("PaymentReversalPeriod", "cac"),
+            ]),
+            ("Payment", &[
+                ("ID", "cbc"), ("PaidAmount", "cbc"), ("ReceivedDate", "cbc"),
+                ("PaidDate", "cbc"), ("PaidTime", "cbc"), ("InstructionID", "cbc"),
+            ]),
+            ("PrepaidPayment", &[
+                ("ID", "cbc"), ("PaidAmount", "cbc"), ("ReceivedDate", "cbc"),
+                ("PaidDate", "cbc"), ("PaidTime", "cbc"), ("InstructionID", "cbc"),
+            ]),
+            ("CollectedPayment", &[
+                ("ID", "cbc"), ("PaidAmount", "cbc"), ("ReceivedDate", "cbc"),
+                ("PaidDate", "cbc"), ("PaidTime", "cbc"), ("InstructionID", "cbc"),
+            ]),
+            ("TradeFinancing", &[
+                ("ID", "cbc"), ("FinancingInstrumentCode", "cbc"),
+                ("ContractDocumentReference", "cac"), ("FinancingParty", "cac"),
+                ("FinancingFinancialAccount", "cac"),
+            ]),
+        ];
+
+        for (context, fields) in contexts {
+            for (field, prefix) in *fields {
+                let duplicate = if *prefix == "cbc" {
+                    format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
+                } else {
+                    format!("<cac:{field}/><cac:{field}/>")
+                };
+                let required = match *context {
+                    "CardAccount" => "<cbc:PrimaryAccountNumberID>1</cbc:PrimaryAccountNumberID><cbc:NetworkID>VISA</cbc:NetworkID>",
+                    "CreditAccount" => "<cbc:AccountID>1</cbc:AccountID>",
+                    "TradeFinancing" => "<cac:FinancingParty/>",
+                    _ => "",
+                };
+                let xml = format!(
+                    r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:{context}>{required}{duplicate}</cac:{context}></Invoice>"#
+                );
+                let errors = validate(&xml);
+                assert!(
+                    errors.iter().any(|error| error.contains(&format!("cac:{context}"))
+                        && error.contains(&format!("{prefix}:{field}"))
+                        && error.contains("найдено 2")),
+                    "duplicate {prefix}:{field} must be rejected in {context}: {errors:?}"
+                );
+            }
+        }
+
+        for (context, required_field) in [
+            ("CardAccount", "PrimaryAccountNumberID"),
+            ("CreditAccount", "AccountID"),
+            ("TradeFinancing", "FinancingParty"),
+        ] {
+            let xml = format!(
+                r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:{context}/></Invoice>"#
+            );
+            let errors = validate(&xml);
+            assert!(
+                errors.iter().any(|error| error.contains(&format!("cac:{context}"))
+                    && error.contains(required_field)),
+                "missing required {required_field} must be rejected in {context}: {errors:?}"
+            );
+        }
+
+        let repeatable = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:FinancialAccount><cbc:PaymentNote>one</cbc:PaymentNote><cbc:PaymentNote>two</cbc:PaymentNote></cac:FinancialAccount><cac:PaymentMandate><cac:Clause/><cac:Clause/></cac:PaymentMandate><cac:TradeFinancing><cac:FinancingParty/><cac:DocumentReference/><cac:DocumentReference/><cac:Clause/><cac:Clause/></cac:TradeFinancing></Invoice>"#;
+        assert!(
+            validate(repeatable).is_empty(),
+            "PaymentNote, Clause, and TradeFinancing/DocumentReference must remain repeatable"
+        );
+
+        let foreign_namespace = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:CardAccount><ext:PrimaryAccountNumberID>one</ext:PrimaryAccountNumberID><ext:PrimaryAccountNumberID>two</ext:PrimaryAccountNumberID><cbc:PrimaryAccountNumberID>1</cbc:PrimaryAccountNumberID><cbc:NetworkID>VISA</cbc:NetworkID></cac:CardAccount></Invoice>"#;
+        assert!(
+            validate(foreign_namespace).is_empty(),
+            "foreign namespace elements must not count as UBL fields"
         );
     }
 
