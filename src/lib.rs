@@ -5904,6 +5904,73 @@ fn validate_ubl_contact_type_optional_singletons(root: Node, errors: &mut Vec<St
     }
 }
 
+
+fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 PaymentTermsType is reused by these eight CAC elements.
+    // PaymentMeansID and Note are repeatable (0..*); all other children
+    // are optional singletons (0..1).
+    const PAYMENT_TERMS_ELEMENTS: &[&str] = &[
+        "BonusPaymentTerms",
+        "CollectPaymentTerms",
+        "CommissionPaymentTerms",
+        "DisbursementPaymentTerms",
+        "PaymentTerms",
+        "PenaltyPaymentTerms",
+        "PrepaidPaymentTerms",
+        "ServiceChargePaymentTerms",
+    ];
+    const CBC_SINGLETON_FIELDS: &[&str] = &[
+        "ID",
+        "PrepaidPaymentReferenceID",
+        "ReferenceEventCode",
+        "SettlementDiscountPercent",
+        "PenaltySurchargePercent",
+        "PaymentPercent",
+        "Amount",
+        "SettlementDiscountAmount",
+        "PenaltyAmount",
+        "PaymentTermsDetailsURI",
+        "PaymentDueDate",
+        "InstallmentDueDate",
+        "InvoicingPartyReference",
+    ];
+    const CAC_SINGLETON_FIELDS: &[&str] = &[
+        "SettlementPeriod",
+        "PenaltyPeriod",
+        "ExchangeRate",
+        "ValidityPeriod",
+    ];
+
+    for payment_terms in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && PAYMENT_TERMS_ELEMENTS.contains(&node.tag_name().name())
+    }) {
+        for (element, namespace) in CBC_SINGLETON_FIELDS
+            .iter()
+            .map(|field| (*field, CBC_NS))
+            .chain(CAC_SINGLETON_FIELDS.iter().map(|field| (*field, CAC_NS)))
+        {
+            let count = payment_terms
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(namespace)
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}{} допускается не более одного элемента; найдено {count}",
+                    payment_terms.tag_name().name(),
+                    if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                    element
+                ));
+            }
+        }
+    }
+}
+
 fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
     let contacts: Vec<Node> = party
         .children()
@@ -6964,6 +7031,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_country_type_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_ubl_contact_type_optional_singletons(root, &mut errors);
+    validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
 
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
@@ -25780,4 +25848,80 @@ mod peppol_common_rule_tests {
             "PartyType children with UBL cardinality 0..n must remain repeatable"
         );
     }
+
+    #[test]
+    fn ubl_payment_terms_type_optional_singletons_reject_duplicates_in_all_contexts() {
+        let validate_payment_terms = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_payment_terms_type_optional_singletons(document.root_element(), &mut errors);
+            errors
+        };
+
+        let contexts = [
+            "BonusPaymentTerms",
+            "CollectPaymentTerms",
+            "CommissionPaymentTerms",
+            "DisbursementPaymentTerms",
+            "PaymentTerms",
+            "PenaltyPaymentTerms",
+            "PrepaidPaymentTerms",
+            "ServiceChargePaymentTerms",
+        ];
+        let singleton_fields = [
+            ("ID", "cbc"),
+            ("PrepaidPaymentReferenceID", "cbc"),
+            ("ReferenceEventCode", "cbc"),
+            ("SettlementDiscountPercent", "cbc"),
+            ("PenaltySurchargePercent", "cbc"),
+            ("PaymentPercent", "cbc"),
+            ("Amount", "cbc"),
+            ("SettlementDiscountAmount", "cbc"),
+            ("PenaltyAmount", "cbc"),
+            ("PaymentTermsDetailsURI", "cbc"),
+            ("PaymentDueDate", "cbc"),
+            ("InstallmentDueDate", "cbc"),
+            ("InvoicingPartyReference", "cbc"),
+            ("SettlementPeriod", "cac"),
+            ("PenaltyPeriod", "cac"),
+            ("ExchangeRate", "cac"),
+            ("ValidityPeriod", "cac"),
+        ];
+
+        for context in contexts {
+            for (field, prefix) in singleton_fields {
+                let child = if prefix == "cbc" {
+                    format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
+                } else {
+                    format!("<cac:{field}/><cac:{field}/>")
+                };
+                let xml = format!(
+                    r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:{context}>{child}</cac:{context}></Invoice>"#
+                );
+                let errors = validate_payment_terms(&xml);
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains(&format!("{prefix}:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate {field} must be rejected in {context}: {errors:?}"
+                );
+            }
+        }
+
+        let repeatable_children = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PaymentTerms><cbc:PaymentMeansID>one</cbc:PaymentMeansID><cbc:PaymentMeansID>two</cbc:PaymentMeansID><cbc:Note>one</cbc:Note><cbc:Note>two</cbc:Note></cac:PaymentTerms></Invoice>"#;
+        assert!(
+            validate_payment_terms(repeatable_children).is_empty(),
+            "PaymentTermsType PaymentMeansID and Note must remain repeatable"
+        );
+
+        let foreign_namespace = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:PaymentTerms><ext:ID>one</ext:ID><ext:ID>two</ext:ID></cac:PaymentTerms></Invoice>"#;
+        assert!(
+            validate_payment_terms(foreign_namespace).is_empty(),
+            "foreign extension elements must not count as UBL PaymentTermsType fields"
+        );
+    }
+
+
 }
