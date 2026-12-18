@@ -26438,7 +26438,9 @@ mod peppol_common_rule_tests {
         let all_fields = cbc_fields
             .iter()
             .map(|field| format!("<cbc:{field}>1</cbc:{field}>"))
-            .chain(std::iter::once("<cac:ForeignExchangeContract/>".to_string()))
+            .chain(std::iter::once(
+                "<cac:ForeignExchangeContract/>".to_string(),
+            ))
             .collect::<String>();
         let contexts = [
             ("TaxExchangeRate", "root"),
@@ -26460,7 +26462,9 @@ mod peppol_common_rule_tests {
                 let wrapped = if parent == "root" {
                     format!("<cac:{context}>{all_fields}</cac:{context}>")
                 } else {
-                    format!("<cac:{parent}><cac:{context}>{all_fields}</cac:{context}></cac:{parent}>")
+                    format!(
+                        "<cac:{parent}><cac:{context}>{all_fields}</cac:{context}></cac:{parent}>"
+                    )
                 };
                 let valid = format!(
                     r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}">{wrapped}</{root_name}>"#
@@ -26490,9 +26494,8 @@ mod peppol_common_rule_tests {
                 }
 
                 for field in cbc_fields {
-                    let duplicate = format!(
-                        "<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>"
-                    );
+                    let duplicate =
+                        format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>");
                     let required = if field == "SourceCurrencyCode" {
                         "<cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode>".to_string()
                     } else if field == "TargetCurrencyCode" {
@@ -26521,9 +26524,13 @@ mod peppol_common_rule_tests {
                 }
 
                 let foreign = if parent == "root" {
-                    format!("<cac:{context}><ext:SourceCurrencyCode>USD</ext:SourceCurrencyCode><ext:SourceCurrencyCode>EUR</ext:SourceCurrencyCode><cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode></cac:{context}>")
+                    format!(
+                        "<cac:{context}><ext:SourceCurrencyCode>USD</ext:SourceCurrencyCode><ext:SourceCurrencyCode>EUR</ext:SourceCurrencyCode><cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode></cac:{context}>"
+                    )
                 } else {
-                    format!("<cac:{parent}><cac:{context}><ext:SourceCurrencyCode>USD</ext:SourceCurrencyCode><ext:SourceCurrencyCode>EUR</ext:SourceCurrencyCode><cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode></cac:{context}></cac:{parent}>")
+                    format!(
+                        "<cac:{parent}><cac:{context}><ext:SourceCurrencyCode>USD</ext:SourceCurrencyCode><ext:SourceCurrencyCode>EUR</ext:SourceCurrencyCode><cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode></cac:{context}></cac:{parent}>"
+                    )
                 };
                 let xml = format!(
                     r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension">{foreign}</{root_name}>"#
