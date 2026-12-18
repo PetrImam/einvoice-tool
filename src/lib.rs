@@ -6286,11 +6286,8 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     const CUSTOMS_DECLARATION_CONTEXTS: &[&str] = &["CustomsDeclaration"];
     const GOODS_ITEM_CONTEXTS: &[&str] =
         &["ContainedGoodsItem", "GoodsItem", "ReferencedGoodsItem"];
-    const DELIVERY_UNIT_CONTEXTS: &[&str] = &[
-        "DeliveryUnit",
-        "MaximumDeliveryUnit",
-        "MinimumDeliveryUnit",
-    ];
+    const DELIVERY_UNIT_CONTEXTS: &[&str] =
+        &["DeliveryUnit", "MaximumDeliveryUnit", "MinimumDeliveryUnit"];
     const DELIVERY_UNIT_CBC_SINGLETONS: &[&str] = &[
         "BatchQuantity",
         "ConsumerUnitQuantity",
@@ -27357,7 +27354,10 @@ mod peppol_common_rule_tests {
                 let valid = format!(
                     "<cac:{context}><cbc:BatchQuantity>1</cbc:BatchQuantity><cbc:ConsumerUnitQuantity>1</cbc:ConsumerUnitQuantity><cbc:HazardousRiskIndicator>false</cbc:HazardousRiskIndicator></cac:{context}>"
                 );
-                assert!(validate(root_name, &valid).is_empty(), "valid {context} must be accepted");
+                assert!(
+                    validate(root_name, &valid).is_empty(),
+                    "valid {context} must be accepted"
+                );
                 let missing = format!("<cac:{context}/>");
                 let errors = validate(root_name, &missing);
                 assert!(
