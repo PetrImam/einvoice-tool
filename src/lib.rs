@@ -5595,6 +5595,43 @@ fn validate_ubl_location_coordinate_cardinality(
     }
 }
 
+
+fn validate_ubl_country_type_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 CountryType defines IdentificationCode and Name as optional
+    // singletons (0..1). Country aggregate groups may repeat in their parent.
+    for (country_index, country) in root
+        .descendants()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "Country"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        let parent_name = country
+            .parent()
+            .filter(|parent| parent.is_element())
+            .map(|parent| parent.tag_name().name())
+            .unwrap_or("document");
+        for element in ["IdentificationCode", "Name"] {
+            let count = country
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{parent_name}/cac:Country #{} допускает не более одного cbc:{element}; найдено {count}",
+                    country_index + 1
+                ));
+            }
+        }
+    }
+}
+
 fn validate_party_postal_address_cardinality(
     party: Node,
     party_label: &str,
@@ -6780,6 +6817,7 @@ fn validate_document(root: Node) -> Vec<String> {
         }
     }
 
+    validate_ubl_country_type_cardinality(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
 
     let (customization_id_count, profile_id_count) = profile_identifier_counts(root);
@@ -25427,4 +25465,72 @@ mod peppol_common_rule_tests {
             );
         }
     }
+
+    #[test]
+    fn ubl_country_type_optional_children_are_singletons_in_every_country_context() {
+        let validate_countries = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_country_type_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let valid = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PostalAddress><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode><cbc:Name>Germany</cbc:Name></cac:Country></cac:PostalAddress><cac:OriginCountry><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:OriginCountry></Invoice>"#;
+        assert!(
+            validate_countries(valid).is_empty(),
+            "optional singleton fields and repeated CountryType contexts must pass"
+        );
+
+        let duplicate_identification_code = valid.replace(
+            "</cac:Country>",
+            "<cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>",
+        );
+        let errors = validate_countries(&duplicate_identification_code);
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("cac:PostalAddress/cac:Country")
+                    && error.contains("cbc:IdentificationCode")
+                    && error.contains("найдено 2")
+            }),
+            "duplicate Country IdentificationCode must be rejected: {errors:?}"
+        );
+
+        let duplicate_name = valid.replace(
+            "</cac:Country>",
+            "<cbc:Name>Deutschland</cbc:Name></cac:Country>",
+        );
+        let errors = validate_countries(&duplicate_name);
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("cac:PostalAddress/cac:Country")
+                    && error.contains("cbc:Name")
+                    && error.contains("найдено 2")
+            }),
+            "duplicate Country Name must be rejected: {errors:?}"
+        );
+
+        let duplicate_origin_name = valid.replace(
+            "</cac:OriginCountry>",
+            "<cbc:Name>France</cbc:Name><cbc:Name>French Republic</cbc:Name></cac:OriginCountry>",
+        );
+        let errors = validate_countries(&duplicate_origin_name);
+        assert!(
+            errors.iter().any(|error| {
+                error.contains("cac:OriginCountry/cac:Country")
+                    && error.contains("cbc:Name")
+                    && error.contains("найдено 2")
+            }),
+            "CountryType cardinality must be checked outside PostalAddress: {errors:?}"
+        );
+
+        let wrong_namespace = valid.replace(
+            "</Invoice>",
+            "<ext:Country xmlns:ext=\"urn:example:extension\"><cbc:Name>One</cbc:Name><cbc:Name>Two</cbc:Name></ext:Country></Invoice>",
+        );
+        assert!(
+            validate_countries(&wrong_namespace).is_empty(),
+            "foreign extension elements must not be treated as UBL Country"
+        );
+    }
+
 }
