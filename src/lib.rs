@@ -26390,7 +26390,9 @@ mod peppol_common_rule_tests {
             );
             let errors = validate(&missing_required);
             assert!(
-                errors.iter().any(|error| error.contains("cbc:PayableAmount")),
+                errors
+                    .iter()
+                    .any(|error| error.contains("cbc:PayableAmount")),
                 "{root_name} LegalMonetaryTotal must require PayableAmount: {errors:?}"
             );
 
