@@ -26186,10 +26186,12 @@ mod peppol_common_rule_tests {
                 } else {
                     format!("<cac:{field}/><cac:{field}/>")
                 };
-                let required = match *context {
-                    "CardAccount" => "<cbc:PrimaryAccountNumberID>1</cbc:PrimaryAccountNumberID><cbc:NetworkID>VISA</cbc:NetworkID>",
-                    "CreditAccount" => "<cbc:AccountID>1</cbc:AccountID>",
-                    "TradeFinancing" => "<cac:FinancingParty/>",
+                let required = match (*context, *field) {
+                    ("CardAccount", "PrimaryAccountNumberID" | "NetworkID") => "",
+                    ("CardAccount", _) => "<cbc:PrimaryAccountNumberID>1</cbc:PrimaryAccountNumberID><cbc:NetworkID>VISA</cbc:NetworkID>",
+                    ("CreditAccount", "AccountID") => "",
+                    ("TradeFinancing", "FinancingParty") => "",
+                    ("TradeFinancing", _) => "<cac:FinancingParty/>",
                     _ => "",
                 };
                 let xml = format!(
