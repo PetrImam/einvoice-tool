@@ -16273,11 +16273,29 @@ mod tests {
         );
 
         for element in [
-            "ID", "AddressTypeCode", "AddressFormatCode", "Postbox", "Floor", "Room",
-            "StreetName", "AdditionalStreetName", "BlockName", "BuildingName",
-            "BuildingNumber", "InhouseMail", "Department", "MarkAttention", "MarkCare",
-            "PlotIdentification", "CitySubdivisionName", "CityName", "PostalZone",
-            "CountrySubentity", "CountrySubentityCode", "Region", "District",
+            "ID",
+            "AddressTypeCode",
+            "AddressFormatCode",
+            "Postbox",
+            "Floor",
+            "Room",
+            "StreetName",
+            "AdditionalStreetName",
+            "BlockName",
+            "BuildingName",
+            "BuildingNumber",
+            "InhouseMail",
+            "Department",
+            "MarkAttention",
+            "MarkCare",
+            "PlotIdentification",
+            "CitySubdivisionName",
+            "CityName",
+            "PostalZone",
+            "CountrySubentity",
+            "CountrySubentityCode",
+            "Region",
+            "District",
             "TimezoneOffset",
         ] {
             let duplicate = base.replace(
@@ -16298,7 +16316,7 @@ mod tests {
 
         let repeated_delivery_coordinates = base.replace(
             "</Invoice>",
-            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:LocationCoordinate/><cac:LocationCoordinate/><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
+            "<cac:Delivery><cac:DeliveryLocation><cac:Address><cac:LocationCoordinate><cbc:CoordinateSystemCode>EPSG:4326</cbc:CoordinateSystemCode></cac:LocationCoordinate><cac:LocationCoordinate><cbc:CoordinateSystemCode>EPSG:4326</cbc:CoordinateSystemCode></cac:LocationCoordinate><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery></Invoice>",
         );
         assert!(
             !validate(&repeated_delivery_coordinates)
@@ -25184,11 +25202,29 @@ mod peppol_common_rule_tests {
         // Every CBC field in UBL AddressType is a 0..1 singleton, not just
         // the five fields used by the earlier Peppol-specific check.
         for element in [
-            "ID", "AddressTypeCode", "AddressFormatCode", "Postbox", "Floor", "Room",
-            "StreetName", "AdditionalStreetName", "BlockName", "BuildingName",
-            "BuildingNumber", "InhouseMail", "Department", "MarkAttention", "MarkCare",
-            "PlotIdentification", "CitySubdivisionName", "CityName", "PostalZone",
-            "CountrySubentity", "CountrySubentityCode", "Region", "District",
+            "ID",
+            "AddressTypeCode",
+            "AddressFormatCode",
+            "Postbox",
+            "Floor",
+            "Room",
+            "StreetName",
+            "AdditionalStreetName",
+            "BlockName",
+            "BuildingName",
+            "BuildingNumber",
+            "InhouseMail",
+            "Department",
+            "MarkAttention",
+            "MarkCare",
+            "PlotIdentification",
+            "CitySubdivisionName",
+            "CityName",
+            "PostalZone",
+            "CountrySubentity",
+            "CountrySubentityCode",
+            "Region",
+            "District",
             "TimezoneOffset",
         ] {
             let singleton_base =
@@ -25211,7 +25247,7 @@ mod peppol_common_rule_tests {
         // LocationCoordinate is repeatable (0..*) in UBL 2.1.
         let repeated_coordinates = valid.replace(
             "</cac:PostalAddress>",
-            "<cac:LocationCoordinate/><cac:LocationCoordinate/></cac:PostalAddress>",
+            "<cac:LocationCoordinate><cbc:CoordinateSystemCode>EPSG:4326</cbc:CoordinateSystemCode></cac:LocationCoordinate><cac:LocationCoordinate><cbc:CoordinateSystemCode>EPSG:4326</cbc:CoordinateSystemCode></cac:LocationCoordinate></cac:PostalAddress>",
         );
         assert!(
             validate_party(&repeated_coordinates).is_empty(),
