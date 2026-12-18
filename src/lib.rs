@@ -6181,6 +6181,66 @@ fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<S
     );
 }
 
+fn validate_ubl_exchange_rate_type_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 ExchangeRateType is reused by document-level exchange rates,
+    // Price/PricingExchangeRate, and PaymentTerms/ExchangeRate.
+    // SourceCurrencyCode and TargetCurrencyCode are required; every other
+    // direct child is an optional singleton.
+    const EXCHANGE_RATE_ELEMENTS: &[&str] = &[
+        "TaxExchangeRate",
+        "PricingExchangeRate",
+        "PaymentExchangeRate",
+        "PaymentAlternativeExchangeRate",
+        "ExchangeRate",
+    ];
+    const CBC_SINGLETON_FIELDS: &[&str] = &[
+        "SourceCurrencyCode",
+        "SourceCurrencyBaseRate",
+        "TargetCurrencyCode",
+        "TargetCurrencyBaseRate",
+        "ExchangeMarketID",
+        "CalculationRate",
+        "MathematicOperatorCode",
+        "Date",
+    ];
+    const CAC_SINGLETON_FIELDS: &[&str] = &["ForeignExchangeContract"];
+
+    for exchange_rate in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && EXCHANGE_RATE_ELEMENTS.contains(&node.tag_name().name())
+    }) {
+        for (field, namespace) in CBC_SINGLETON_FIELDS
+            .iter()
+            .map(|field| (*field, CBC_NS))
+            .chain(CAC_SINGLETON_FIELDS.iter().map(|field| (*field, CAC_NS)))
+        {
+            let count = exchange_rate
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == field
+                        && node.tag_name().namespace() == Some(namespace)
+                })
+                .count();
+
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}{} допускается не более одного элемента; найдено {count}",
+                    exchange_rate.tag_name().name(),
+                    if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                    field
+                ));
+            } else if count == 0 && matches!(field, "SourceCurrencyCode" | "TargetCurrencyCode") {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} является обязательным элементом",
+                    exchange_rate.tag_name().name()
+                ));
+            }
+        }
+    }
+}
+
 fn validate_ubl_monetary_total_type_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 MonetaryTotalType is reachable here as cac:LegalMonetaryTotal.
     // PayableAmount is the sole mandatory child; the other eight amount
@@ -7272,6 +7332,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_means_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_related_types_cardinality(root, &mut errors);
+    validate_ubl_exchange_rate_type_cardinality(root, &mut errors);
     validate_ubl_monetary_total_type_cardinality(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
 
@@ -26353,6 +26414,149 @@ mod peppol_common_rule_tests {
             validate(foreign_namespace).is_empty(),
             "foreign namespace elements must not count as UBL fields"
         );
+    }
+
+    #[test]
+    fn ubl_exchange_rate_type_cardinality_is_enforced_for_invoice_and_credit_note() {
+        let validate = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_exchange_rate_type_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let cbc_fields = [
+            "SourceCurrencyCode",
+            "SourceCurrencyBaseRate",
+            "TargetCurrencyCode",
+            "TargetCurrencyBaseRate",
+            "ExchangeMarketID",
+            "CalculationRate",
+            "MathematicOperatorCode",
+            "Date",
+        ];
+        let all_fields = cbc_fields
+            .iter()
+            .map(|field| format!("<cbc:{field}>1</cbc:{field}>"))
+            .chain(std::iter::once("<cac:ForeignExchangeContract/>".to_string()))
+            .collect::<String>();
+        let contexts = [
+            ("TaxExchangeRate", "root"),
+            ("PricingExchangeRate", "root"),
+            ("PaymentExchangeRate", "root"),
+            ("PaymentAlternativeExchangeRate", "root"),
+            ("ExchangeRate", "PaymentTerms"),
+            ("PricingExchangeRate", "Price"),
+        ];
+
+        for root_name in ["Invoice", "CreditNote"] {
+            let namespace = if root_name == "Invoice" {
+                INVOICE_NS
+            } else {
+                CREDIT_NOTE_NS
+            };
+
+            for (context, parent) in contexts {
+                let wrapped = if parent == "root" {
+                    format!("<cac:{context}>{all_fields}</cac:{context}>")
+                } else {
+                    format!("<cac:{parent}><cac:{context}>{all_fields}</cac:{context}></cac:{parent}>")
+                };
+                let valid = format!(
+                    r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}">{wrapped}</{root_name}>"#
+                );
+                assert!(
+                    validate(&valid).is_empty(),
+                    "complete {context} must be accepted for {root_name}"
+                );
+
+                for required in ["SourceCurrencyCode", "TargetCurrencyCode"] {
+                    let missing = if parent == "root" {
+                        format!("<cac:{context}/>")
+                    } else {
+                        format!("<cac:{parent}><cac:{context}/></cac:{parent}>")
+                    };
+                    let xml = format!(
+                        r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}">{missing}</{root_name}>"#
+                    );
+                    let errors = validate(&xml);
+                    assert!(
+                        errors.iter().any(|error| {
+                            error.contains(&format!("cac:{context}"))
+                                && error.contains(&format!("cbc:{required}"))
+                        }),
+                        "missing {required} must be rejected in {context}: {errors:?}"
+                    );
+                }
+
+                for field in cbc_fields {
+                    let duplicate = format!(
+                        "<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>"
+                    );
+                    let required = if field == "SourceCurrencyCode" {
+                        "<cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode>".to_string()
+                    } else if field == "TargetCurrencyCode" {
+                        "<cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode>".to_string()
+                    } else {
+                        "<cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode>".to_string()
+                    };
+                    let exchange = format!("<cac:{context}>{required}{duplicate}</cac:{context}>");
+                    let wrapped = if parent == "root" {
+                        exchange
+                    } else {
+                        format!("<cac:{parent}>{exchange}</cac:{parent}>")
+                    };
+                    let xml = format!(
+                        r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}">{wrapped}</{root_name}>"#
+                    );
+                    let errors = validate(&xml);
+                    assert!(
+                        errors.iter().any(|error| {
+                            error.contains(&format!("cac:{context}"))
+                                && error.contains(&format!("cbc:{field}"))
+                                && error.contains("найдено 2")
+                        }),
+                        "duplicate {field} must be rejected in {context}: {errors:?}"
+                    );
+                }
+
+                let foreign = if parent == "root" {
+                    format!("<cac:{context}><ext:SourceCurrencyCode>USD</ext:SourceCurrencyCode><ext:SourceCurrencyCode>EUR</ext:SourceCurrencyCode><cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode></cac:{context}>")
+                } else {
+                    format!("<cac:{parent}><cac:{context}><ext:SourceCurrencyCode>USD</ext:SourceCurrencyCode><ext:SourceCurrencyCode>EUR</ext:SourceCurrencyCode><cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode></cac:{context}></cac:{parent}>")
+                };
+                let xml = format!(
+                    r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension">{foreign}</{root_name}>"#
+                );
+                assert!(
+                    validate(&xml).is_empty(),
+                    "foreign namespace lookalikes must not count in {context}"
+                );
+            }
+        }
+
+        for (context, parent) in contexts {
+            let duplicate_contract = format!(
+                "<cac:{context}><cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>EUR</cbc:TargetCurrencyCode><cac:ForeignExchangeContract/><cac:ForeignExchangeContract/></cac:{context}>"
+            );
+            let wrapped = if parent == "root" {
+                duplicate_contract
+            } else {
+                format!("<cac:{parent}>{duplicate_contract}</cac:{parent}>")
+            };
+            let xml = format!(
+                r#"<Invoice xmlns="{INVOICE_NS}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}">{wrapped}</Invoice>"#
+            );
+            let errors = validate(&xml);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(&format!("cac:{context}"))
+                        && error.contains("cac:ForeignExchangeContract")
+                        && error.contains("найдено 2")
+                }),
+                "duplicate ForeignExchangeContract must be rejected in {context}: {errors:?}"
+            );
+        }
     }
 
     #[test]
