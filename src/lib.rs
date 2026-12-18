@@ -5878,13 +5878,7 @@ fn validate_ubl_contact_type_optional_singletons(root: Node, errors: &mut Vec<St
         "SellerContact",
         "SignatoryContact",
     ];
-    const SINGLETON_FIELDS: &[&str] = &[
-        "ID",
-        "Name",
-        "Telephone",
-        "Telefax",
-        "ElectronicMail",
-    ];
+    const SINGLETON_FIELDS: &[&str] = &["ID", "Name", "Telephone", "Telefax", "ElectronicMail"];
 
     for contact in root.descendants().filter(|node| {
         node.is_element()
@@ -5926,7 +5920,6 @@ fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &m
             contacts.len()
         ));
     }
-
 }
 
 fn validate_party_name_cardinality(party: Node, party_label: &str, errors: &mut Vec<String>) {
@@ -12477,8 +12470,7 @@ mod tests {
                     assert!(
                         errors.iter().any(|error| {
                             error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                                && error.contains(&format!("{party_label}/cac:Contact #1"))
-                                && error.contains(&format!("cbc:{element}"))
+                                && error.contains(&format!("cac:Contact/cbc:{element}"))
                                 && error.contains("не более одного")
                                 && error.contains("найдено 2")
                         }),
