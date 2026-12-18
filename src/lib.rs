@@ -5595,7 +5595,6 @@ fn validate_ubl_location_coordinate_cardinality(
     }
 }
 
-
 fn validate_ubl_country_type_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 CountryType defines IdentificationCode and Name as optional
     // singletons (0..1). Country aggregate groups may repeat in their parent.
@@ -25543,5 +25542,4 @@ mod peppol_common_rule_tests {
             "foreign extension elements must not be treated as UBL Country"
         );
     }
-
 }
