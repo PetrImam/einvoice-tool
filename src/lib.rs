@@ -6125,7 +6125,13 @@ fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<S
         &["PrimaryAccountNumberID", "NetworkID"],
         &[],
     );
-    validate_context("CreditAccount", CREDIT_ACCOUNT_CBC, &[], &["AccountID"], &[]);
+    validate_context(
+        "CreditAccount",
+        CREDIT_ACCOUNT_CBC,
+        &[],
+        &["AccountID"],
+        &[],
+    );
     for context in [
         "FinancialAccount",
         "FinancingFinancialAccount",
@@ -26267,7 +26273,7 @@ mod peppol_common_rule_tests {
                     ("CardAccount", "PrimaryAccountNumberID" | "NetworkID") => "",
                     ("CardAccount", _) => {
                         "<cbc:PrimaryAccountNumberID>1</cbc:PrimaryAccountNumberID><cbc:NetworkID>VISA</cbc:NetworkID>"
-                    },
+                    }
                     ("CreditAccount", "AccountID") => "",
                     ("TradeFinancing", "FinancingParty") => "",
                     ("TradeFinancing", _) => "<cac:FinancingParty/>",
