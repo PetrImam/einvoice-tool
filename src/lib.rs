@@ -5551,6 +5551,50 @@ fn validate_ubl_address_type_cardinality(address: Node, context: &str, errors: &
     }
 }
 
+fn validate_ubl_location_coordinate_cardinality(
+    address: Node,
+    context: &str,
+    errors: &mut Vec<String>,
+) {
+    // UBL 2.1 LocationCoordinateType defines all eight CBC children as 0..1.
+    // The LocationCoordinate aggregate itself remains repeatable (0..*).
+    for (coordinate_index, coordinate) in address
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "LocationCoordinate"
+                && node.tag_name().namespace() == Some(CAC_NS)
+        })
+        .enumerate()
+    {
+        for element in [
+            "CoordinateSystemCode",
+            "LatitudeDegreesMeasure",
+            "LatitudeMinutesMeasure",
+            "LatitudeDirectionCode",
+            "LongitudeDegreesMeasure",
+            "LongitudeMinutesMeasure",
+            "LongitudeDirectionCode",
+            "AltitudeMeasure",
+        ] {
+            let count = coordinate
+                .children()
+                .filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == element
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+                .count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: {context}/cac:LocationCoordinate #{} допускает не более одного cbc:{element}; найдено {count}",
+                    coordinate_index + 1
+                ));
+            }
+        }
+    }
+}
+
 fn validate_party_postal_address_cardinality(
     party: Node,
     party_label: &str,
@@ -5578,6 +5622,11 @@ fn validate_party_postal_address_cardinality(
 
     for (address_index, address) in addresses.iter().enumerate() {
         validate_ubl_address_type_cardinality(
+            *address,
+            &format!("{party_label}/cac:PostalAddress #{}", address_index + 1),
+            errors,
+        );
+        validate_ubl_location_coordinate_cardinality(
             *address,
             &format!("{party_label}/cac:PostalAddress #{}", address_index + 1),
             errors,
@@ -6108,6 +6157,11 @@ fn validate_peppol_delivery_address_cardinality(
                     && node.tag_name().namespace() == Some(CAC_NS)
             }) {
                 validate_ubl_address_type_cardinality(
+                    address,
+                    "cac:Delivery/cac:DeliveryLocation/cac:Address",
+                    errors,
+                );
+                validate_ubl_location_coordinate_cardinality(
                     address,
                     "cac:Delivery/cac:DeliveryLocation/cac:Address",
                     errors,
@@ -25252,6 +25306,34 @@ mod peppol_common_rule_tests {
             validate_party(&repeated_coordinates).is_empty(),
             "UBL AddressType permits repeated LocationCoordinate groups"
         );
+
+        // Every CBC child in UBL 2.1 LocationCoordinateType is an optional
+        // singleton (0..1), including AltitudeMeasure added in UBL 2.1.
+        for element in [
+            "CoordinateSystemCode",
+            "LatitudeDegreesMeasure",
+            "LatitudeMinutesMeasure",
+            "LatitudeDirectionCode",
+            "LongitudeDegreesMeasure",
+            "LongitudeMinutesMeasure",
+            "LongitudeDirectionCode",
+            "AltitudeMeasure",
+        ] {
+            let coordinate = format!(
+                "<cac:LocationCoordinate><cbc:{element}>First</cbc:{element}><cbc:{element}>Second</cbc:{element}></cac:LocationCoordinate>"
+            );
+            let duplicate = valid.replace(
+                "</cac:PostalAddress>",
+                &format!("{coordinate}</cac:PostalAddress>"),
+            );
+            let errors = validate_party(&duplicate);
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains("LocationCoordinate") && error.contains(&format!("cbc:{element}"))
+                }),
+                "duplicate LocationCoordinate singleton {element} must be rejected: {errors:?}"
+            );
+        }
 
         let duplicate_optional_field = valid.replace(
             "</cac:PostalAddress>",
