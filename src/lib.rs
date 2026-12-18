@@ -6283,7 +6283,141 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
         }
     };
 
+    const CUSTOMS_DECLARATION_CONTEXTS: &[&str] = &["CustomsDeclaration"];
+    const GOODS_ITEM_CONTAINER_CONTEXTS: &[&str] = &["GoodsItemContainer"];
+    const GOODS_ITEM_CONTEXTS: &[&str] = &[
+        "ContainedGoodsItem",
+        "GoodsItem",
+        "ReferencedGoodsItem",
+    ];
+    const GOODS_ITEM_CBC_SINGLETONS: &[&str] = &[
+        "ID",
+        "SequenceNumberID",
+        "HazardousRiskIndicator",
+        "DeclaredCustomsValueAmount",
+        "DeclaredForCarriageValueAmount",
+        "DeclaredStatisticsValueAmount",
+        "FreeOnBoardValueAmount",
+        "InsuranceValueAmount",
+        "ValueAmount",
+        "GrossWeightMeasure",
+        "NetWeightMeasure",
+        "NetNetWeightMeasure",
+        "ChargeableWeightMeasure",
+        "GrossVolumeMeasure",
+        "NetVolumeMeasure",
+        "Quantity",
+        "PreferenceCriterionCode",
+        "RequiredCustomsID",
+        "CustomsStatusCode",
+        "CustomsTariffQuantity",
+        "CustomsImportClassifiedIndicator",
+        "ChargeableQuantity",
+        "ReturnableQuantity",
+        "TraceID",
+    ];
+    const GOODS_ITEM_CAC_SINGLETONS: &[&str] = &[
+        "OriginAddress",
+        "Delivery",
+        "Pickup",
+        "Despatch",
+        "ShipmentDocumentReference",
+        "MinimumTemperature",
+        "MaximumTemperature",
+    ];
+    const HAZARDOUS_GOODS_TRANSIT_CBC_SINGLETONS: &[&str] = &[
+        "TransportEmergencyCardCode",
+        "PackingCriteriaCode",
+        "HazardousRegulationCode",
+        "InhalationToxicityZoneCode",
+        "TransportAuthorizationCode",
+    ];
+    const HAZARDOUS_ITEM_CBC_SINGLETONS: &[&str] = &[
+        "ID",
+        "PlacardNotation",
+        "PlacardEndorsement",
+        "UNDGCode",
+        "EmergencyProceduresCode",
+        "MedicalFirstAidGuideCode",
+        "TechnicalName",
+        "CategoryName",
+        "HazardousCategoryCode",
+        "UpperOrangeHazardPlacardID",
+        "LowerOrangeHazardPlacardID",
+        "MarkingID",
+        "HazardClassID",
+        "NetWeightMeasure",
+        "NetVolumeMeasure",
+        "Quantity",
+    ];
+    const LOT_IDENTIFICATION_CBC_SINGLETONS: &[&str] = &["LotNumberID", "ExpiryDate"];
+    const PACKAGE_CONTEXTS: &[&str] = &[
+        "ActualPackage",
+        "ContainedPackage",
+        "ContainingPackage",
+        "Package",
+        "ReferencedPackage",
+    ];
+    const PACKAGE_CBC_SINGLETONS: &[&str] = &[
+        "ID",
+        "Quantity",
+        "ReturnableMaterialIndicator",
+        "PackageLevelCode",
+        "PackagingTypeCode",
+        "TraceID",
+    ];
+
     validate_context("Item", ITEM_CBC_SINGLETONS, ITEM_CAC_SINGLETONS, &[]);
+
+    for context in CUSTOMS_DECLARATION_CONTEXTS {
+        validate_context(context, &["ID"], &["IssuerParty"], &["ID"]);
+    }
+    validate_context(
+        "GoodsItemContainer",
+        &["ID", "Quantity"],
+        &["TransportEquipment"],
+        &["ID"],
+    );
+    for context in GOODS_ITEM_CONTEXTS {
+        validate_context(context, GOODS_ITEM_CBC_SINGLETONS, GOODS_ITEM_CAC_SINGLETONS, &[]);
+    }
+    validate_context(
+        "HazardousGoodsTransit",
+        HAZARDOUS_GOODS_TRANSIT_CBC_SINGLETONS,
+        &["MaximumTemperature", "MinimumTemperature"],
+        &[],
+    );
+    validate_context(
+        "HazardousItem",
+        HAZARDOUS_ITEM_CBC_SINGLETONS,
+        &[
+            "ContactParty",
+            "EmergencyTemperature",
+            "FlashpointTemperature",
+            "AdditionalTemperature",
+            "SecondaryHazard",
+            "HazardousGoodsTransit",
+        ],
+        &[],
+    );
+    validate_context("LotIdentification", LOT_IDENTIFICATION_CBC_SINGLETONS, &["AdditionalItemProperty"], &[]);
+    for context in PACKAGE_CONTEXTS {
+        validate_context(
+            context,
+            PACKAGE_CBC_SINGLETONS,
+            &[
+                "ContainingTransportEquipment",
+                "Delivery",
+                "Pickup",
+                "Despatch",
+                "ContainedPackage",
+                "GoodsItem",
+                "MeasurementDimension",
+                "DeliveryUnit",
+            ],
+            &[],
+        );
+    }
 
     for context in ITEM_IDENTIFICATION_CONTEXTS {
         validate_context(
@@ -27078,4 +27212,159 @@ mod peppol_common_rule_tests {
             "foreign extension elements must not count as UBL PaymentTermsType fields"
         );
     }
+    #[test]
+    fn ubl_goods_and_identification_type_cardinality_is_enforced_for_invoice_and_credit_note() {
+        let validate = |root_name: &str, body: &str| {
+            let namespace = if root_name == "Invoice" { INVOICE_NS } else { CREDIT_NOTE_NS };
+            let line_name = if root_name == "Invoice" { "InvoiceLine" } else { "CreditNoteLine" };
+            let xml = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension"><cac:{line_name}>{body}</cac:{line_name}></{root_name}>"#
+            );
+            let document = parse_document(&xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_item_related_types_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let singleton_contexts: &[(&str, &[(&str, &str)])] = &[
+            ("CustomsDeclaration", &[("cbc", "ID"), ("cac", "IssuerParty")]),
+            ("GoodsItemContainer", &[("cbc", "ID"), ("cbc", "Quantity")]),
+            ("ContainedGoodsItem", &[
+                ("cbc", "ID"), ("cbc", "SequenceNumberID"), ("cbc", "HazardousRiskIndicator"),
+                ("cbc", "DeclaredCustomsValueAmount"), ("cbc", "DeclaredForCarriageValueAmount"),
+                ("cbc", "DeclaredStatisticsValueAmount"), ("cbc", "FreeOnBoardValueAmount"),
+                ("cbc", "InsuranceValueAmount"), ("cbc", "ValueAmount"), ("cbc", "GrossWeightMeasure"),
+                ("cbc", "NetWeightMeasure"), ("cbc", "NetNetWeightMeasure"), ("cbc", "ChargeableWeightMeasure"),
+                ("cbc", "GrossVolumeMeasure"), ("cbc", "NetVolumeMeasure"), ("cbc", "Quantity"),
+                ("cbc", "PreferenceCriterionCode"), ("cbc", "RequiredCustomsID"), ("cbc", "CustomsStatusCode"),
+                ("cbc", "CustomsTariffQuantity"), ("cbc", "CustomsImportClassifiedIndicator"),
+                ("cbc", "ChargeableQuantity"), ("cbc", "ReturnableQuantity"), ("cbc", "TraceID"),
+                ("cac", "OriginAddress"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
+                ("cac", "ShipmentDocumentReference"), ("cac", "MinimumTemperature"), ("cac", "MaximumTemperature"),
+            ]),
+            ("GoodsItem", &[
+                ("cbc", "ID"), ("cbc", "SequenceNumberID"), ("cbc", "HazardousRiskIndicator"),
+                ("cbc", "DeclaredCustomsValueAmount"), ("cbc", "DeclaredForCarriageValueAmount"),
+                ("cbc", "DeclaredStatisticsValueAmount"), ("cbc", "FreeOnBoardValueAmount"),
+                ("cbc", "InsuranceValueAmount"), ("cbc", "ValueAmount"), ("cbc", "GrossWeightMeasure"),
+                ("cbc", "NetWeightMeasure"), ("cbc", "NetNetWeightMeasure"), ("cbc", "ChargeableWeightMeasure"),
+                ("cbc", "GrossVolumeMeasure"), ("cbc", "NetVolumeMeasure"), ("cbc", "Quantity"),
+                ("cbc", "PreferenceCriterionCode"), ("cbc", "RequiredCustomsID"), ("cbc", "CustomsStatusCode"),
+                ("cbc", "CustomsTariffQuantity"), ("cbc", "CustomsImportClassifiedIndicator"),
+                ("cbc", "ChargeableQuantity"), ("cbc", "ReturnableQuantity"), ("cbc", "TraceID"),
+                ("cac", "OriginAddress"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
+                ("cac", "ShipmentDocumentReference"), ("cac", "MinimumTemperature"), ("cac", "MaximumTemperature"),
+            ]),
+            ("ReferencedGoodsItem", &[
+                ("cbc", "ID"), ("cbc", "SequenceNumberID"), ("cbc", "HazardousRiskIndicator"),
+                ("cbc", "DeclaredCustomsValueAmount"), ("cbc", "DeclaredForCarriageValueAmount"),
+                ("cbc", "DeclaredStatisticsValueAmount"), ("cbc", "FreeOnBoardValueAmount"),
+                ("cbc", "InsuranceValueAmount"), ("cbc", "ValueAmount"), ("cbc", "GrossWeightMeasure"),
+                ("cbc", "NetWeightMeasure"), ("cbc", "NetNetWeightMeasure"), ("cbc", "ChargeableWeightMeasure"),
+                ("cbc", "GrossVolumeMeasure"), ("cbc", "NetVolumeMeasure"), ("cbc", "Quantity"),
+                ("cbc", "PreferenceCriterionCode"), ("cbc", "RequiredCustomsID"), ("cbc", "CustomsStatusCode"),
+                ("cbc", "CustomsTariffQuantity"), ("cbc", "CustomsImportClassifiedIndicator"),
+                ("cbc", "ChargeableQuantity"), ("cbc", "ReturnableQuantity"), ("cbc", "TraceID"),
+                ("cac", "OriginAddress"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
+                ("cac", "ShipmentDocumentReference"), ("cac", "MinimumTemperature"), ("cac", "MaximumTemperature"),
+            ]),
+            ("HazardousGoodsTransit", &[
+                ("cbc", "TransportEmergencyCardCode"), ("cbc", "PackingCriteriaCode"),
+                ("cbc", "HazardousRegulationCode"), ("cbc", "InhalationToxicityZoneCode"),
+                ("cbc", "TransportAuthorizationCode"), ("cac", "MaximumTemperature"), ("cac", "MinimumTemperature"),
+            ]),
+            ("HazardousItem", &[
+                ("cbc", "ID"), ("cbc", "PlacardNotation"), ("cbc", "PlacardEndorsement"),
+                ("cbc", "UNDGCode"), ("cbc", "EmergencyProceduresCode"), ("cbc", "MedicalFirstAidGuideCode"),
+                ("cbc", "TechnicalName"), ("cbc", "CategoryName"), ("cbc", "HazardousCategoryCode"),
+                ("cbc", "UpperOrangeHazardPlacardID"), ("cbc", "LowerOrangeHazardPlacardID"),
+                ("cbc", "MarkingID"), ("cbc", "HazardClassID"), ("cbc", "NetWeightMeasure"),
+                ("cbc", "NetVolumeMeasure"), ("cbc", "Quantity"), ("cac", "ContactParty"),
+                ("cac", "EmergencyTemperature"), ("cac", "FlashpointTemperature"),
+            ]),
+            ("LotIdentification", &[("cbc", "LotNumberID"), ("cbc", "ExpiryDate"), ("cac", "AdditionalItemProperty")]),
+            ("ActualPackage", &[
+                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
+                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
+                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
+            ]),
+            ("ContainedPackage", &[
+                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
+                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
+                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
+            ]),
+            ("ContainingPackage", &[
+                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
+                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
+                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
+            ]),
+            ("Package", &[
+                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
+                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
+                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
+            ]),
+            ("ReferencedPackage", &[
+                ("cbc", "ID"), ("cbc", "Quantity"), ("cbc", "ReturnableMaterialIndicator"),
+                ("cbc", "PackageLevelCode"), ("cbc", "PackagingTypeCode"), ("cbc", "TraceID"),
+                ("cac", "ContainingTransportEquipment"), ("cac", "Delivery"), ("cac", "Pickup"), ("cac", "Despatch"),
+            ]),
+        ];
+
+        for root_name in ["Invoice", "CreditNote"] {
+            for (context, fields) in singleton_contexts {
+                for (prefix, field) in *fields {
+                    let child = if *prefix == "cbc" {
+                        format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
+                    } else {
+                        format!("<cac:{field}/><cac:{field}/>")
+                    };
+                    let xml = format!("<cac:{context}>{child}</cac:{context}>");
+                    let errors = validate(root_name, &xml);
+                    assert!(
+                        errors.iter().any(|error| error.contains(&format!("cac:{context}"))
+                            && error.contains(&format!("{prefix}:{field}")) && error.contains("найдено 2")),
+                        "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
+                    );
+                }
+            }
+
+            for context in ["CustomsDeclaration", "GoodsItemContainer"] {
+                let missing = format!("<cac:{context}/>");
+                let errors = validate(root_name, &missing);
+                assert!(
+                    errors.iter().any(|error| error.contains(&format!("cac:{context}"))
+                        && error.contains("cbc:ID") && error.contains("обязательный")),
+                    "{context} must require cbc:ID for {root_name}: {errors:?}"
+                );
+            }
+
+            let repeatable = concat!(
+                "<cac:GoodsItem><cbc:Description>one</cbc:Description><cbc:Description>two</cbc:Description>",
+                "<cac:Item/><cac:Item/><cac:GoodsItemContainer><cbc:ID>a</cbc:ID><cac:TransportEquipment/><cac:TransportEquipment/></cac:GoodsItemContainer>",
+                "<cac:FreightAllowanceCharge/><cac:FreightAllowanceCharge/><cac:InvoiceLine/><cac:InvoiceLine/>",
+                "<cac:Temperature/><cac:Temperature/><cac:ContainedGoodsItem/><cac:ContainedGoodsItem/>",
+                "<cac:MeasurementDimension/><cac:MeasurementDimension/><cac:ContainingPackage/><cac:ContainingPackage/></cac:GoodsItem>",
+                "<cac:HazardousItem><cbc:AdditionalInformation>a</cbc:AdditionalInformation><cbc:AdditionalInformation>b</cbc:AdditionalInformation>",
+                "<cac:SecondaryHazard/><cac:SecondaryHazard/><cac:HazardousGoodsTransit/><cac:HazardousGoodsTransit/>",
+                "<cac:AdditionalTemperature/><cac:AdditionalTemperature/></cac:HazardousItem>",
+                "<cac:LotIdentification><cac:AdditionalItemProperty/><cac:AdditionalItemProperty/></cac:LotIdentification>",
+                "<cac:Package><cbc:PackingMaterial>a</cbc:PackingMaterial><cbc:PackingMaterial>b</cbc:PackingMaterial>",
+                "<cac:ContainedPackage/><cac:ContainedPackage/><cac:GoodsItem/><cac:GoodsItem/>",
+                "<cac:MeasurementDimension/><cac:MeasurementDimension/><cac:DeliveryUnit/><cac:DeliveryUnit/></cac:Package>",
+                "<cac:GoodsItemContainer><cbc:ID>required</cbc:ID><cac:TransportEquipment/><cac:TransportEquipment/></cac:GoodsItemContainer>"
+            );
+            assert!(
+                validate(root_name, repeatable).is_empty(),
+                "all UBL 2.1 repeatable goods children must remain repeatable for {root_name}: {:?}",
+                validate(root_name, repeatable)
+            );
+
+            let foreign_namespace = "<cac:GoodsItem><ext:ID>one</ext:ID><ext:ID>two</ext:ID><cbc:ID>valid</cbc:ID><cac:OriginAddress><cbc:ID>nested</cbc:ID><cbc:ID>nested</cbc:ID></cac:OriginAddress></cac:GoodsItem>";
+            assert!(
+                validate(root_name, foreign_namespace).is_empty(),
+                "foreign namespace and nested same-name elements must not count for {root_name}"
+            );
+        }
+    }
+
 }
