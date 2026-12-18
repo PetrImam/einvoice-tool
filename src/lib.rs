@@ -25191,10 +25191,12 @@ mod peppol_common_rule_tests {
             "CountrySubentity", "CountrySubentityCode", "Region", "District",
             "TimezoneOffset",
         ] {
-            let duplicate = valid.replace(
-                "</cac:PostalAddress>",
+            let singleton_base =
+                valid.replace("<cbc:StreetName>Main Street</cbc:StreetName>", "");
+            let duplicate = singleton_base.replace(
+                "<cac:Country>",
                 &format!(
-                    "<cbc:{element}>First</cbc:{element}><cbc:{element}>Second</cbc:{element}></cac:PostalAddress>"
+                    "<cbc:{element}>First</cbc:{element}><cbc:{element}>Second</cbc:{element}><cac:Country>"
                 ),
             );
             let errors = validate_party(&duplicate);
