@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after the completed payment-related type group at commit `e3561d7be23dc034054c79f1171cc067fc47f69a`: **27**
-- Pending detailed cardinality audit: **81**
+- Marked reviewed after the completed payment-related type group and the MonetaryTotalType audit at commit `d0ca3731494543f9ced2ec7583a4d1bbc85f55cc`: **28**
+- Pending detailed cardinality audit: **80**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
