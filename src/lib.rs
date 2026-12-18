@@ -6140,7 +6140,13 @@ fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<S
             &[],
         );
     }
-    validate_context("FinancialInstitution", FINANCIAL_INSTITUTION_CBC, &["Address"], &[], &[]);
+    validate_context(
+        "FinancialInstitution",
+        FINANCIAL_INSTITUTION_CBC,
+        &["Address"],
+        &[],
+        &[],
+    );
     validate_context(
         "PaymentMandate",
         PAYMENT_MANDATE_CBC,
@@ -26118,65 +26124,136 @@ mod peppol_common_rule_tests {
         };
 
         let contexts: &[(&str, &[(&str, &str)])] = &[
-            ("CardAccount", &[
-                ("PrimaryAccountNumberID", "cbc"), ("NetworkID", "cbc"),
-                ("CardTypeCode", "cbc"), ("ValidityStartDate", "cbc"),
-                ("ExpiryDate", "cbc"), ("IssuerID", "cbc"), ("IssueNumberID", "cbc"),
-                ("CV2ID", "cbc"), ("CardChipCode", "cbc"), ("ChipApplicationID", "cbc"),
-                ("HolderName", "cbc"),
-            ]),
+            (
+                "CardAccount",
+                &[
+                    ("PrimaryAccountNumberID", "cbc"),
+                    ("NetworkID", "cbc"),
+                    ("CardTypeCode", "cbc"),
+                    ("ValidityStartDate", "cbc"),
+                    ("ExpiryDate", "cbc"),
+                    ("IssuerID", "cbc"),
+                    ("IssueNumberID", "cbc"),
+                    ("CV2ID", "cbc"),
+                    ("CardChipCode", "cbc"),
+                    ("ChipApplicationID", "cbc"),
+                    ("HolderName", "cbc"),
+                ],
+            ),
             ("CreditAccount", &[("AccountID", "cbc")]),
-            ("FinancialAccount", &[
-                ("ID", "cbc"), ("Name", "cbc"), ("AliasName", "cbc"),
-                ("AccountTypeCode", "cbc"), ("AccountFormatCode", "cbc"),
-                ("CurrencyCode", "cbc"), ("FinancialInstitutionBranch", "cac"),
-                ("Country", "cac"),
-            ]),
-            ("FinancingFinancialAccount", &[
-                ("ID", "cbc"), ("Name", "cbc"), ("AliasName", "cbc"),
-                ("AccountTypeCode", "cbc"), ("AccountFormatCode", "cbc"),
-                ("CurrencyCode", "cbc"), ("FinancialInstitutionBranch", "cac"),
-                ("Country", "cac"),
-            ]),
-            ("PayerFinancialAccount", &[
-                ("ID", "cbc"), ("Name", "cbc"), ("AliasName", "cbc"),
-                ("AccountTypeCode", "cbc"), ("AccountFormatCode", "cbc"),
-                ("CurrencyCode", "cbc"), ("FinancialInstitutionBranch", "cac"),
-                ("Country", "cac"),
-            ]),
-            ("PayeeFinancialAccount", &[
-                ("ID", "cbc"), ("Name", "cbc"), ("AliasName", "cbc"),
-                ("AccountTypeCode", "cbc"), ("AccountFormatCode", "cbc"),
-                ("CurrencyCode", "cbc"), ("FinancialInstitutionBranch", "cac"),
-                ("Country", "cac"),
-            ]),
-            ("FinancialInstitution", &[
-                ("ID", "cbc"), ("Name", "cbc"), ("Address", "cac"),
-            ]),
-            ("PaymentMandate", &[
-                ("ID", "cbc"), ("MandateTypeCode", "cbc"),
-                ("MaximumPaymentInstructionsNumeric", "cbc"), ("MaximumPaidAmount", "cbc"),
-                ("SignatureID", "cbc"), ("PayerParty", "cac"),
-                ("PayerFinancialAccount", "cac"), ("ValidityPeriod", "cac"),
-                ("PaymentReversalPeriod", "cac"),
-            ]),
-            ("Payment", &[
-                ("ID", "cbc"), ("PaidAmount", "cbc"), ("ReceivedDate", "cbc"),
-                ("PaidDate", "cbc"), ("PaidTime", "cbc"), ("InstructionID", "cbc"),
-            ]),
-            ("PrepaidPayment", &[
-                ("ID", "cbc"), ("PaidAmount", "cbc"), ("ReceivedDate", "cbc"),
-                ("PaidDate", "cbc"), ("PaidTime", "cbc"), ("InstructionID", "cbc"),
-            ]),
-            ("CollectedPayment", &[
-                ("ID", "cbc"), ("PaidAmount", "cbc"), ("ReceivedDate", "cbc"),
-                ("PaidDate", "cbc"), ("PaidTime", "cbc"), ("InstructionID", "cbc"),
-            ]),
-            ("TradeFinancing", &[
-                ("ID", "cbc"), ("FinancingInstrumentCode", "cbc"),
-                ("ContractDocumentReference", "cac"), ("FinancingParty", "cac"),
-                ("FinancingFinancialAccount", "cac"),
-            ]),
+            (
+                "FinancialAccount",
+                &[
+                    ("ID", "cbc"),
+                    ("Name", "cbc"),
+                    ("AliasName", "cbc"),
+                    ("AccountTypeCode", "cbc"),
+                    ("AccountFormatCode", "cbc"),
+                    ("CurrencyCode", "cbc"),
+                    ("FinancialInstitutionBranch", "cac"),
+                    ("Country", "cac"),
+                ],
+            ),
+            (
+                "FinancingFinancialAccount",
+                &[
+                    ("ID", "cbc"),
+                    ("Name", "cbc"),
+                    ("AliasName", "cbc"),
+                    ("AccountTypeCode", "cbc"),
+                    ("AccountFormatCode", "cbc"),
+                    ("CurrencyCode", "cbc"),
+                    ("FinancialInstitutionBranch", "cac"),
+                    ("Country", "cac"),
+                ],
+            ),
+            (
+                "PayerFinancialAccount",
+                &[
+                    ("ID", "cbc"),
+                    ("Name", "cbc"),
+                    ("AliasName", "cbc"),
+                    ("AccountTypeCode", "cbc"),
+                    ("AccountFormatCode", "cbc"),
+                    ("CurrencyCode", "cbc"),
+                    ("FinancialInstitutionBranch", "cac"),
+                    ("Country", "cac"),
+                ],
+            ),
+            (
+                "PayeeFinancialAccount",
+                &[
+                    ("ID", "cbc"),
+                    ("Name", "cbc"),
+                    ("AliasName", "cbc"),
+                    ("AccountTypeCode", "cbc"),
+                    ("AccountFormatCode", "cbc"),
+                    ("CurrencyCode", "cbc"),
+                    ("FinancialInstitutionBranch", "cac"),
+                    ("Country", "cac"),
+                ],
+            ),
+            (
+                "FinancialInstitution",
+                &[("ID", "cbc"), ("Name", "cbc"), ("Address", "cac")],
+            ),
+            (
+                "PaymentMandate",
+                &[
+                    ("ID", "cbc"),
+                    ("MandateTypeCode", "cbc"),
+                    ("MaximumPaymentInstructionsNumeric", "cbc"),
+                    ("MaximumPaidAmount", "cbc"),
+                    ("SignatureID", "cbc"),
+                    ("PayerParty", "cac"),
+                    ("PayerFinancialAccount", "cac"),
+                    ("ValidityPeriod", "cac"),
+                    ("PaymentReversalPeriod", "cac"),
+                ],
+            ),
+            (
+                "Payment",
+                &[
+                    ("ID", "cbc"),
+                    ("PaidAmount", "cbc"),
+                    ("ReceivedDate", "cbc"),
+                    ("PaidDate", "cbc"),
+                    ("PaidTime", "cbc"),
+                    ("InstructionID", "cbc"),
+                ],
+            ),
+            (
+                "PrepaidPayment",
+                &[
+                    ("ID", "cbc"),
+                    ("PaidAmount", "cbc"),
+                    ("ReceivedDate", "cbc"),
+                    ("PaidDate", "cbc"),
+                    ("PaidTime", "cbc"),
+                    ("InstructionID", "cbc"),
+                ],
+            ),
+            (
+                "CollectedPayment",
+                &[
+                    ("ID", "cbc"),
+                    ("PaidAmount", "cbc"),
+                    ("ReceivedDate", "cbc"),
+                    ("PaidDate", "cbc"),
+                    ("PaidTime", "cbc"),
+                    ("InstructionID", "cbc"),
+                ],
+            ),
+            (
+                "TradeFinancing",
+                &[
+                    ("ID", "cbc"),
+                    ("FinancingInstrumentCode", "cbc"),
+                    ("ContractDocumentReference", "cac"),
+                    ("FinancingParty", "cac"),
+                    ("FinancingFinancialAccount", "cac"),
+                ],
+            ),
         ];
 
         for (context, fields) in contexts {
@@ -26188,7 +26265,9 @@ mod peppol_common_rule_tests {
                 };
                 let required = match (*context, *field) {
                     ("CardAccount", "PrimaryAccountNumberID" | "NetworkID") => "",
-                    ("CardAccount", _) => "<cbc:PrimaryAccountNumberID>1</cbc:PrimaryAccountNumberID><cbc:NetworkID>VISA</cbc:NetworkID>",
+                    ("CardAccount", _) => {
+                        "<cbc:PrimaryAccountNumberID>1</cbc:PrimaryAccountNumberID><cbc:NetworkID>VISA</cbc:NetworkID>"
+                    },
                     ("CreditAccount", "AccountID") => "",
                     ("TradeFinancing", "FinancingParty") => "",
                     ("TradeFinancing", _) => "<cac:FinancingParty/>",
@@ -26199,9 +26278,11 @@ mod peppol_common_rule_tests {
                 );
                 let errors = validate(&xml);
                 assert!(
-                    errors.iter().any(|error| error.contains(&format!("cac:{context}"))
-                        && error.contains(&format!("{prefix}:{field}"))
-                        && error.contains("найдено 2")),
+                    errors
+                        .iter()
+                        .any(|error| error.contains(&format!("cac:{context}"))
+                            && error.contains(&format!("{prefix}:{field}"))
+                            && error.contains("найдено 2")),
                     "duplicate {prefix}:{field} must be rejected in {context}: {errors:?}"
                 );
             }
@@ -26217,8 +26298,10 @@ mod peppol_common_rule_tests {
             );
             let errors = validate(&xml);
             assert!(
-                errors.iter().any(|error| error.contains(&format!("cac:{context}"))
-                    && error.contains(required_field)),
+                errors
+                    .iter()
+                    .any(|error| error.contains(&format!("cac:{context}"))
+                        && error.contains(required_field)),
                 "missing required {required_field} must be rejected in {context}: {errors:?}"
             );
         }
