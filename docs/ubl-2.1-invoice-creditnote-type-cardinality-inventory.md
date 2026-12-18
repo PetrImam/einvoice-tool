@@ -89,7 +89,7 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 | `LocationType` | Pending |
 | `LotIdentificationType` | Pending |
 | `MaritimeTransportType` | Pending |
-| `MonetaryTotalType` | Pending |
+| `MonetaryTotalType` | Reviewed |
 | `OrderLineReferenceType` | Pending |
 | `OrderReferenceType` | Pending |
 | `PackageType` | Pending |
