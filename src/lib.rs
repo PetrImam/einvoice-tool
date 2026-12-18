@@ -6210,8 +6210,7 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
         "SellersItemIdentification",
         "StandardItemIdentification",
     ];
-    const ITEM_IDENTIFICATION_CBC_SINGLETONS: &[&str] =
-        &["ID", "ExtendedID", "BarcodeSymbologyID"];
+    const ITEM_IDENTIFICATION_CBC_SINGLETONS: &[&str] = &["ID", "ExtendedID", "BarcodeSymbologyID"];
     const ITEM_IDENTIFICATION_CAC_SINGLETONS: &[&str] = &["IssuerParty"];
     const ITEM_INSTANCE_CBC_SINGLETONS: &[&str] = &[
         "ProductTraceID",
@@ -6284,12 +6283,7 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
         }
     };
 
-    validate_context(
-        "Item",
-        ITEM_CBC_SINGLETONS,
-        ITEM_CAC_SINGLETONS,
-        &[],
-    );
+    validate_context("Item", ITEM_CBC_SINGLETONS, ITEM_CAC_SINGLETONS, &[]);
 
     for context in ITEM_IDENTIFICATION_CONTEXTS {
         validate_context(
@@ -6308,12 +6302,7 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     );
 
     for context in COMMODITY_CLASSIFICATION_CONTEXTS {
-        validate_context(
-            context,
-            COMMODITY_CLASSIFICATION_CBC_SINGLETONS,
-            &[],
-            &[],
-        );
+        validate_context(context, COMMODITY_CLASSIFICATION_CBC_SINGLETONS, &[], &[]);
     }
 }
 
@@ -26639,9 +26628,7 @@ mod peppol_common_rule_tests {
             }
 
             for field in item_cac_singletons {
-                let duplicate = format!(
-                    "<cac:Item><cac:{field}/><cac:{field}/></cac:Item>"
-                );
+                let duplicate = format!("<cac:Item><cac:{field}/><cac:{field}/></cac:Item>");
                 let errors = validate(root_name, &duplicate);
                 assert!(
                     errors.iter().any(|error| {
