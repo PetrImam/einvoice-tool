@@ -6426,10 +6426,6 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
                 "Delivery",
                 "Pickup",
                 "Despatch",
-                "ContainedPackage",
-                "GoodsItem",
-                "MeasurementDimension",
-                "DeliveryUnit",
             ],
             &[],
         );
