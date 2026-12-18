@@ -26296,6 +26296,7 @@ mod peppol_common_rule_tests {
 
         for (context, required_field) in [
             ("CardAccount", "PrimaryAccountNumberID"),
+            ("CardAccount", "NetworkID"),
             ("CreditAccount", "AccountID"),
             ("TradeFinancing", "FinancingParty"),
         ] {
