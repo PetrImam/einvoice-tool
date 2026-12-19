@@ -127,6 +127,19 @@ The group contains six reachable CAC complex types. Structural cardinality check
 
 Regression coverage checks required-field omissions, duplicate optional singleton children, every reachable alias, repeatable children, foreign namespaces, nested same-name elements, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
 
+## Completed group 10 — party wrappers, authority, and signature
+
+The group contains six reachable CAC complex types. Structural cardinality checks cover Invoice and CreditNote, count only direct children in the exact CBC/CAC namespaces, enforce required UBL 2.1 children, and reject duplicates of optional singleton children:
+
+- `CustomerPartyType` — `AccountingCustomerParty`, `BuyerCustomerParty`, `ContractorCustomerParty`, `CustomerParty`, `DeliveryCustomerParty`, `OriginatorCustomerParty`, and `RetailerCustomerParty`; optional singleton assigned-account IDs, Party, and role-specific contacts. `AdditionalAccountID` remains repeatable.
+- `SupplierPartyType` — `AccountingSupplierParty`, `DespatchSupplierParty`, `SellerParty`, and `SupplierParty`; optional singleton assigned-account IDs, data-sending capability, Party, and role-specific contacts. `AdditionalAccountID` remains repeatable.
+- `ServiceProviderPartyType` — required `cac:Party`; optional singleton ID, service type code, and seller contact. `ServiceType` remains repeatable.
+- `ShareholderPartyType` — optional singleton participation percentage and Party. Repeated `ShareholderParty` groups remain permitted by the parent.
+- `PowerOfAttorneyType` — required `cac:AgentParty`; optional singleton ID, issue date/time, and notary party. Descriptions, witness parties, and mandate document references remain repeatable.
+- `SignatureType` — required `cbc:ID`; optional singleton validation date/time, validator ID, canonicalization/signature methods, signatory party, digital-signature attachment, and original-document reference. `cbc:Note` remains repeatable.
+
+Regression coverage checks required-field omissions, duplicate optional singleton children, repeatable children, foreign namespaces, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
+
 ## Type register
 
 | UBL 2.1 CAC complex type | Stage 2 status |
@@ -165,7 +178,7 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `ContractType` | Reviewed |
 | `CorporateRegistrationSchemeType` | Reviewed |
 | `CreditAccountType` | Reviewed |
-| `CustomerPartyType` | Pending |
+| `CustomerPartyType` | Reviewed |
 | `CustomsDeclarationType` | Reviewed |
 | `DeliveryTermsType` | Reviewed |
 | `DeliveryUnitType` | Reviewed |
@@ -207,7 +220,7 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `PersonType` | Reviewed |
 | `PhysicalAttributeType` | Reviewed |
 | `PickupType` | Pending |
-| `PowerOfAttorneyType` | Pending |
+| `PowerOfAttorneyType` | Reviewed |
 | `PriceExtensionType` | Reviewed |
 | `PriceListType` | Reviewed |
 | `PriceType` | Reviewed |
@@ -220,14 +233,14 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `RoadTransportType` | Reviewed |
 | `SecondaryHazardType` | Pending |
 | `ServiceFrequencyType` | Pending |
-| `ServiceProviderPartyType` | Pending |
-| `ShareholderPartyType` | Pending |
+| `ServiceProviderPartyType` | Reviewed |
+| `ShareholderPartyType` | Reviewed |
 | `ShipmentStageType` | Reviewed |
 | `ShipmentType` | Reviewed |
-| `SignatureType` | Pending |
+| `SignatureType` | Reviewed |
 | `StatusType` | Pending |
 | `StowageType` | Reviewed |
-| `SupplierPartyType` | Pending |
+| `SupplierPartyType` | Reviewed |
 | `TemperatureType` | Pending |
 | `TradeFinancingType` | Reviewed |
 | `TradingTermsType` | Reviewed |
