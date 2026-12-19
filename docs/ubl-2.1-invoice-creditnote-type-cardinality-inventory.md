@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after the completed payment-related type group, MonetaryTotalType audit, ExchangeRateType audit, Item-related audit, goods-and-identification group, and product-characteristics group at code commit `055601e9827bce31e210ece38a8cae25b7cfa1a7`: **47**
-- Pending detailed cardinality audit: **61**
+- Marked reviewed after completion of groups 1–5 at code commit `e0f04ea3fe337f5a611b3a96b9b9e8fbcaee9a3e`: **60**
+- Pending detailed cardinality audit: **48**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -52,6 +52,27 @@ The group contains six reachable CAC types, all audited and covered by Invoice a
 - `PhysicalAttributeType` — `PhysicalAttribute`; required `cbc:AttributeID`.
 
 The validator checks direct children in the exact CBC/CAC namespaces, rejects duplicate singleton children, enforces XSD-required fields, and leaves repeatable children repeatable. Regression coverage includes all listed aliases, Invoice and CreditNote, foreign namespaces, and nested same-name elements.
+
+
+## Completed group 5 — prices, periods, and document references
+
+The group contains 13 reachable CAC complex types, audited with direct-child cardinality and required-field checks:
+
+- `DependentPriceReferenceType` — `DependentPriceReference`; optional singleton `cbc:Percent`, `cac:LocationAddress`, and `cac:DependentLineReference`.
+- `PriceExtensionType` — `ItemPriceExtension`; required `cbc:Amount`.
+- `PriceListType` — `PriceList`, `PreviousPriceList`; optional singleton `cbc:ID`, `cbc:StatusCode`, and `cac:PreviousPriceList`.
+- `PriceType` — `Price`, `AlternativeConditionPrice`; required `cbc:PriceAmount`; optional singleton price fields and references.
+- `PricingReferenceType` — `PricingReference`; optional singleton `cac:OriginalItemLocationQuantity`.
+- `DocumentReferenceType` — all reachable document-reference element aliases, including `AdditionalDocumentReference`, `InvoiceDocumentReference`, `ContractDocumentReference`, `CreditNoteDocumentReference`, `OrderReference/cac:DocumentReference`, and other UBL document-reference aliases; required `cbc:ID`, with optional singleton metadata and aggregate children.
+- `BillingReferenceLineType` — `BillingReferenceLine`; required `cbc:ID` and optional singleton `cbc:Amount`.
+- `LineReferenceType` — `DependentLineReference`, `DespatchLineReference`, `ReceiptLineReference`; required `cbc:LineID`.
+- `OrderLineReferenceType` — `OrderLineReference`; required `cbc:LineID`, optional singleton identifiers/status and `cac:OrderReference`.
+- `OrderReferenceType` — `OrderReference`; required `cbc:ID`, optional singleton order metadata and `cac:DocumentReference`.
+- `ProjectReferenceType` — `ProjectReference`; required `cbc:ID`.
+- `WorkPhaseReferenceType` — `WorkPhaseReference`; optional singleton work-phase fields.
+- `PeriodType` — reachable period aliases including `Period`, `InvoicePeriod`, delivery/despatch/transit, settlement, validity, and other period elements; date/time/duration children are optional singletons.
+
+The validator counts only direct CBC/CAC children in their exact UBL namespaces. Required fields are enforced where the UBL 2.1 XSD declares `minOccurs=1`; optional singleton fields reject duplicates, while repeatable children remain repeatable. Regression coverage exercises Invoice and CreditNote, the reachable aliases, missing required fields, duplicate singleton children, repeatable children, foreign namespaces, and nested same-name elements. This remains a structural-cardinality audit, not complete XSD sequence or semantic validation.
 
 ## Type register
 
