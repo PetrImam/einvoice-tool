@@ -5865,6 +5865,181 @@ fn validate_ubl_party_type_optional_singletons(root: Node, errors: &mut Vec<Stri
     }
 }
 
+fn validate_ubl_party_wrapper_and_signature_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    let count_direct = |parent: Node, name: &str, namespace: &str| {
+        parent
+            .children()
+            .filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == name
+                    && node.tag_name().namespace() == Some(namespace)
+            })
+            .count()
+    };
+
+    // CustomerPartyType and SupplierPartyType are reused by several CAC
+    // element names. AdditionalAccountID is repeatable in both types.
+    const CUSTOMER_PARTIES: &[&str] = &[
+        "AccountingCustomerParty",
+        "BuyerCustomerParty",
+        "ContractorCustomerParty",
+        "CustomerParty",
+        "DeliveryCustomerParty",
+        "OriginatorCustomerParty",
+        "RetailerCustomerParty",
+    ];
+    const SUPPLIER_PARTIES: &[&str] = &[
+        "AccountingSupplierParty",
+        "DespatchSupplierParty",
+        "SellerSupplierParty",
+        "SupplierParty",
+    ];
+
+    for node in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && (CUSTOMER_PARTIES.contains(&node.tag_name().name())
+                || SUPPLIER_PARTIES.contains(&node.tag_name().name()))
+    }) {
+        let name = node.tag_name().name();
+        let fields: &[(&str, &str)] = if CUSTOMER_PARTIES.contains(&name) {
+            &[
+                ("CustomerAssignedAccountID", CBC_NS),
+                ("SupplierAssignedAccountID", CBC_NS),
+                ("Party", CAC_NS),
+                ("DeliveryContact", CAC_NS),
+                ("AccountingContact", CAC_NS),
+                ("BuyerContact", CAC_NS),
+            ]
+        } else {
+            &[
+                ("CustomerAssignedAccountID", CBC_NS),
+                ("DataSendingCapability", CBC_NS),
+                ("Party", CAC_NS),
+                ("DespatchContact", CAC_NS),
+                ("AccountingContact", CAC_NS),
+                ("SellerContact", CAC_NS),
+            ]
+        };
+        for (field, namespace) in fields {
+            let count = count_direct(node, field, namespace);
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{name} допускает не более одного {}{field}; найдено {count}",
+                    if *namespace == CBC_NS { "cbc:" } else { "cac:" }
+                ));
+            }
+        }
+    }
+
+    // ServiceProviderPartyType requires one Party; ServiceType is 0..n.
+    for provider in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "ServiceProviderParty"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let party_count = count_direct(provider, "Party", CAC_NS);
+        if party_count != 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:ServiceProviderParty должен содержать ровно один cac:Party; найдено {party_count}"
+            ));
+        }
+        for (field, namespace) in [
+            ("ID", CBC_NS),
+            ("ServiceTypeCode", CBC_NS),
+            ("SellerContact", CAC_NS),
+        ] {
+            let count = count_direct(provider, field, namespace);
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:ServiceProviderParty допускает не более одного {}{field}; найдено {count}",
+                    if namespace == CBC_NS { "cbc:" } else { "cac:" }
+                ));
+            }
+        }
+    }
+
+    // ShareholderParty is repeatable in PartyLegalEntityType, while its
+    // own Party and PartecipationPercent children are optional singletons.
+    for shareholder in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "ShareholderParty"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for (field, namespace) in [("PartecipationPercent", CBC_NS), ("Party", CAC_NS)] {
+            let count = count_direct(shareholder, field, namespace);
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:ShareholderParty допускает не более одного {}{field}; найдено {count}",
+                    if namespace == CBC_NS { "cbc:" } else { "cac:" }
+                ));
+            }
+        }
+    }
+
+    // PowerOfAttorneyType requires AgentParty. Description, WitnessParty,
+    // and MandateDocumentReference are repeatable (0..n).
+    for power in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "PowerOfAttorney"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let agents = count_direct(power, "AgentParty", CAC_NS);
+        if agents != 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:PowerOfAttorney должен содержать ровно один cac:AgentParty; найдено {agents}"
+            ));
+        }
+        for (field, namespace) in [
+            ("ID", CBC_NS),
+            ("IssueDate", CBC_NS),
+            ("IssueTime", CBC_NS),
+            ("NotaryParty", CAC_NS),
+        ] {
+            let count = count_direct(power, field, namespace);
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:PowerOfAttorney допускает не более одного {}{field}; найдено {count}",
+                    if namespace == CBC_NS { "cbc:" } else { "cac:" }
+                ));
+            }
+        }
+    }
+
+    // SignatureType requires ID. Note is repeatable; the remaining
+    // components are optional singletons.
+    for signature in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "Signature"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let ids = count_direct(signature, "ID", CBC_NS);
+        if ids != 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:Signature должен содержать ровно один cbc:ID; найдено {ids}"
+            ));
+        }
+        for (field, namespace) in [
+            ("ValidationDate", CBC_NS),
+            ("ValidationTime", CBC_NS),
+            ("ValidatorID", CBC_NS),
+            ("CanonicalizationMethod", CBC_NS),
+            ("SignatureMethod", CBC_NS),
+            ("SignatoryParty", CAC_NS),
+            ("DigitalSignatureAttachment", CAC_NS),
+            ("OriginalDocumentReference", CAC_NS),
+        ] {
+            let count = count_direct(signature, field, namespace);
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:Signature допускает не более одного {}{field}; найдено {count}",
+                    if namespace == CBC_NS { "cbc:" } else { "cac:" }
+                ));
+            }
+        }
+    }
+}
+
 fn validate_ubl_contact_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 ContactType is reused by all seven CAC elements below.
     // Note and OtherCommunication are repeatable (0..n), so they are
@@ -9356,6 +9531,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_transport_logistics_types_cardinality(root, &mut errors);
     validate_ubl_commercial_terms_types_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
+    validate_ubl_party_wrapper_and_signature_types_cardinality(root, &mut errors);
     validate_ubl_contact_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_means_type_optional_singletons(root, &mut errors);
@@ -28578,6 +28754,80 @@ mod peppol_common_rule_tests {
         assert!(
             validate_parties(repeated_groups).is_empty(),
             "PartyType children with UBL cardinality 0..n must remain repeatable"
+        );
+    }
+
+    #[test]
+    fn ubl_party_wrapper_and_signature_types_enforce_cardinality() {
+        let validate_types = |root_name: &str, body: &str| {
+            let xml = format!(
+                r#"<{root_name} xmlns="urn:oasis:names:specification:ubl:schema:xsd:{root_name}-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">{body}</{root_name}>"#
+            );
+            let document = parse_document(&xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_party_wrapper_and_signature_types_cardinality(
+                document.root_element(),
+                &mut errors,
+            );
+            errors
+        };
+
+        for root_name in ["Invoice", "CreditNote"] {
+            assert!(
+                validate_types(root_name, "<cac:AccountingCustomerParty><cbc:AdditionalAccountID>a</cbc:AdditionalAccountID><cbc:AdditionalAccountID>b</cbc:AdditionalAccountID></cac:AccountingCustomerParty>").is_empty(),
+                "CustomerPartyType AdditionalAccountID is repeatable"
+            );
+            assert!(
+                validate_types(root_name, "<cac:AccountingSupplierParty><cbc:AdditionalAccountID>a</cbc:AdditionalAccountID><cbc:AdditionalAccountID>b</cbc:AdditionalAccountID></cac:AccountingSupplierParty>").is_empty(),
+                "SupplierPartyType AdditionalAccountID is repeatable"
+            );
+            assert!(
+                validate_types(root_name, "<cac:ServiceProviderParty><cac:Party/><cbc:ServiceType>a</cbc:ServiceType><cbc:ServiceType>b</cbc:ServiceType></cac:ServiceProviderParty>").is_empty(),
+                "ServiceProviderParty requires Party and permits repeated ServiceType"
+            );
+            assert!(
+                validate_types(root_name, "<cac:ShareholderParty><cbc:PartecipationPercent>10</cbc:PartecipationPercent><cac:Party/></cac:ShareholderParty><cac:ShareholderParty><cac:Party/></cac:ShareholderParty>").is_empty(),
+                "ShareholderParty groups are repeatable"
+            );
+            assert!(
+                validate_types(root_name, "<cac:PowerOfAttorney><cac:AgentParty/><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cac:WitnessParty/><cac:WitnessParty/></cac:PowerOfAttorney>").is_empty(),
+                "PowerOfAttorney requires AgentParty and allows repeated descriptions and witnesses"
+            );
+            assert!(
+                validate_types(root_name, "<cac:Signature><cbc:ID>sig-1</cbc:ID><cbc:Note>a</cbc:Note><cbc:Note>b</cbc:Note></cac:Signature>").is_empty(),
+                "Signature Note is repeatable"
+            );
+
+            let invalid_cases = [
+                ("<cac:AccountingCustomerParty><cbc:CustomerAssignedAccountID>a</cbc:CustomerAssignedAccountID><cbc:CustomerAssignedAccountID>b</cbc:CustomerAssignedAccountID></cac:AccountingCustomerParty>", "CustomerAssignedAccountID"),
+                ("<cac:AccountingSupplierParty><cbc:DataSendingCapability>a</cbc:DataSendingCapability><cbc:DataSendingCapability>b</cbc:DataSendingCapability></cac:AccountingSupplierParty>", "DataSendingCapability"),
+                ("<cac:ServiceProviderParty/>", "ровно один cac:Party"),
+                ("<cac:ServiceProviderParty><cac:Party/><cac:Party/></cac:ServiceProviderParty>", "ровно один cac:Party"),
+                ("<cac:ShareholderParty><cac:Party/><cac:Party/></cac:ShareholderParty>", "ShareholderParty"),
+                ("<cac:PowerOfAttorney/>", "ровно один cac:AgentParty"),
+                ("<cac:PowerOfAttorney><cac:AgentParty/><cac:AgentParty/></cac:PowerOfAttorney>", "ровно один cac:AgentParty"),
+                ("<cac:Signature/>", "ровно один cbc:ID"),
+                ("<cac:Signature><cbc:ID>a</cbc:ID><cbc:ID>b</cbc:ID></cac:Signature>", "ровно один cbc:ID"),
+            ];
+            for (xml, expected) in invalid_cases {
+                let errors = validate_types(root_name, xml);
+                assert!(
+                    errors.iter().any(|error| error.contains(expected)),
+                    "{root_name} should report {expected}: {errors:?}"
+                );
+            }
+        }
+
+        let foreign_namespace = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:Signature><ext:ID>a</ext:ID><ext:ID>b</ext:ID><cbc:ID>sig</cbc:ID></cac:Signature><cac:PowerOfAttorney><cac:AgentParty/><ext:AgentParty/><ext:AgentParty/></cac:PowerOfAttorney></Invoice>"#;
+        let document = parse_document(foreign_namespace).expect("foreign namespace test XML must parse");
+        let mut errors = Vec::new();
+        validate_ubl_party_wrapper_and_signature_types_cardinality(
+            document.root_element(),
+            &mut errors,
+        );
+        assert!(
+            errors.is_empty(),
+            "foreign namespace elements must not count as UBL children: {errors:?}"
         );
     }
 
