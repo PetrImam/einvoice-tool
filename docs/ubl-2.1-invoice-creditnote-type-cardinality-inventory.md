@@ -17,7 +17,7 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 
 - Unique reachable CAC complex types: **108**
 - Reviewed after completion of groups 1–12: **108**
-- Reviewed detailed cardinality audit: **0**
+- Pending detailed cardinality audit: **0**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -258,7 +258,7 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `ResultOfVerificationType` | Reviewed |
 | `RoadTransportType` | Reviewed |
 | `SecondaryHazardType` | Reviewed |
-| `ServiceFrequencyType` | Pending |
+| `ServiceFrequencyType` | Reviewed |
 | `ServiceProviderPartyType` | Reviewed |
 | `ShareholderPartyType` | Reviewed |
 | `ShipmentStageType` | Reviewed |
