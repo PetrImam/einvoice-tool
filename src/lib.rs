@@ -6144,6 +6144,88 @@ fn validate_ubl_branch_type_cardinality(root: Node, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 transport-mode aggregates reachable from Invoice/CreditNote.
+    // Repeated fields are intentionally excluded from singleton checks.
+    let specifications: &[(&str, &[(&str, &str, bool)])] = &[
+        ("AirTransport", &[("AircraftID", CBC_NS, true)]),
+        ("RoadTransport", &[("LicensePlateID", CBC_NS, true)]),
+        ("RailTransport", &[("TrainID", CBC_NS, true), ("RailCarID", CBC_NS, false)]),
+        (
+            "MaritimeTransport",
+            &[
+                ("VesselID", CBC_NS, false),
+                ("VesselName", CBC_NS, false),
+                ("RadioCallSignID", CBC_NS, false),
+                ("GrossTonnageMeasure", CBC_NS, false),
+                ("NetTonnageMeasure", CBC_NS, false),
+                ("RegistryCertificateDocumentReference", CAC_NS, false),
+                ("RegistryPortLocation", CAC_NS, false),
+            ],
+        ),
+        (
+            "Stowage",
+            &[("LocationID", CBC_NS, false)],
+        ),
+        (
+            "TransportMeans",
+            &[
+                ("JourneyID", CBC_NS, false),
+                ("RegistrationNationalityID", CBC_NS, false),
+                ("DirectionCode", CBC_NS, false),
+                ("TransportMeansTypeCode", CBC_NS, false),
+                ("TradeServiceCode", CBC_NS, false),
+                ("Stowage", CAC_NS, false),
+                ("AirTransport", CAC_NS, false),
+                ("RoadTransport", CAC_NS, false),
+                ("RailTransport", CAC_NS, false),
+                ("MaritimeTransport", CAC_NS, false),
+                ("OwnerParty", CAC_NS, false),
+            ],
+        ),
+    ];
+    for (parent_name, fields) in specifications {
+        let aliases: &[&str] = if *parent_name == "TransportMeans" {
+            &["TransportMeans", "ApplicableTransportMeans"]
+        } else {
+            &[*parent_name]
+        };
+        for parent in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && aliases.contains(&node.tag_name().name())
+        }) {
+            for (field, namespace, required) in *fields {
+                let count = parent
+                    .children()
+                    .filter(|child| {
+                        child.is_element()
+                            && child.tag_name().name() == *field
+                            && child.tag_name().namespace() == Some(*namespace)
+                    })
+                    .count();
+                if (*required && count != 1) || (!*required && count > 1) {
+                    let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
+                    let expectation = if *required {
+                        "должен содержать ровно один"
+                    } else {
+                        "допускается не более одного"
+                    };
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} элемент; найдено {count}",
+                        parent.tag_name().name(),
+                        prefix
+                    ));
+                }
+            }
+        }
+    }
+
+    // StowageType permits multiple cbc:Location and cac:MeasurementDimension;
+    // TransportMeansType permits multiple cbc:RegistrationNationality and
+    // cac:MeasurementDimension. These are deliberately left repeatable.
+}
+
 fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 PaymentTermsType is reused by these eight CAC elements.
     // PaymentMeansID and Note are repeatable (0..*); all other children
@@ -8797,6 +8879,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_person_type_cardinality(root, &mut errors);
     validate_ubl_corporate_registration_scheme_type_cardinality(root, &mut errors);
     validate_ubl_branch_type_cardinality(root, &mut errors);
+    validate_ubl_transport_mode_types_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_ubl_contact_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
@@ -27593,6 +27676,41 @@ mod peppol_common_rule_tests {
                 .iter()
                 .any(|e| e.contains("Person") && e.contains("FamilyName")),
             "CreditNote PersonType duplicates must be rejected: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn ubl_transport_mode_type_cardinality_is_enforced() {
+        let validate = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_transport_mode_types_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let missing_required = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"><cac:AirTransport/><cac:RoadTransport/><cac:RailTransport/></Invoice>"#;
+        let errors = validate(missing_required);
+        for expected in ["AirTransport", "RoadTransport", "RailTransport"] {
+            assert!(
+                errors.iter().any(|error| error.contains(expected) && error.contains("найдено 0")),
+                "missing required transport identifier for {expected}: {errors:?}"
+            );
+        }
+
+        let duplicates = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:AirTransport><cbc:AircraftID>A</cbc:AircraftID><cbc:AircraftID>B</cbc:AircraftID></cac:AirTransport><cac:RoadTransport><cbc:LicensePlateID>A</cbc:LicensePlateID><cbc:LicensePlateID>B</cbc:LicensePlateID></cac:RoadTransport><cac:RailTransport><cbc:TrainID>A</cbc:TrainID><cbc:TrainID>B</cbc:TrainID></cac:RailTransport><cac:MaritimeTransport><cbc:VesselID>A</cbc:VesselID><cbc:VesselID>B</cbc:VesselID></cac:MaritimeTransport><cac:Stowage><cbc:LocationID>A</cbc:LocationID><cbc:LocationID>B</cbc:LocationID></cac:Stowage><cac:TransportMeans><cbc:JourneyID>A</cbc:JourneyID><cbc:JourneyID>B</cbc:JourneyID><cac:AirTransport/><cac:AirTransport/></cac:TransportMeans></Invoice>"#;
+        let errors = validate(duplicates);
+        for expected in ["AirTransport", "RoadTransport", "RailTransport", "MaritimeTransport", "Stowage", "TransportMeans"] {
+            assert!(
+                errors.iter().any(|error| error.contains(expected) && error.contains("найдено 2")),
+                "missing duplicate singleton diagnostic for {expected}: {errors:?}"
+            );
+        }
+
+        let repeatable_and_foreign = r#"<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:Stowage><cbc:Location>one</cbc:Location><cbc:Location>two</cbc:Location><cac:MeasurementDimension/><cac:MeasurementDimension/></cac:Stowage><cac:TransportMeans><cbc:RegistrationNationality>one</cbc:RegistrationNationality><cbc:RegistrationNationality>two</cbc:RegistrationNationality><cac:MeasurementDimension/><cac:MeasurementDimension/></cac:TransportMeans><cac:RailTransport><cbc:TrainID>train</cbc:TrainID><ext:RailCarID>foreign</ext:RailCarID></cac:RailTransport></CreditNote>"#;
+        assert!(
+            validate(repeatable_and_foreign).is_empty(),
+            "repeatable children and foreign namespaces must remain valid: {:?}",
+            validate(repeatable_and_foreign)
         );
     }
 
