@@ -3,7 +3,7 @@ use einvoice_tool::{
     detect_profile, validate, validate_detailed, validate_js,
 };
 
-const VALID_INVOICE: &str = include_str!("../test.xml");
+const VALID_INVOICE: &str = include_str!(concat!(env!("OUT_DIR"), "/test.xml"));
 
 #[test]
 fn public_profile_detection_types_and_function_are_accessible() {
@@ -55,6 +55,35 @@ fn legacy_and_detailed_apis_keep_warning_compatibility() {
             .and_then(|issue| issue.code.as_deref()),
         Some("BR-DE-26")
     );
+}
+
+#[test]
+fn legacy_api_includes_fatal_peppol_common_errors() {
+    let xml = VALID_INVOICE
+        .replace(
+            "urn:xeinkauf.de:kosit:xrechnung_3.0",
+            "urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        )
+        .replacen(
+            "</cac:Party>",
+            "<cac:PartyIdentification><cbc:ID schemeID=\"0217\">123</cbc:ID></cac:PartyIdentification></cac:Party>",
+            1,
+        );
+
+    let legacy_errors = validate(&xml).unwrap();
+    let report = validate_detailed(&xml).unwrap();
+    let detailed_errors: Vec<&str> = report
+        .errors()
+        .map(|issue| issue.message.as_str())
+        .collect();
+    let legacy_messages: Vec<&str> = legacy_errors.iter().map(String::as_str).collect();
+
+    assert!(
+        legacy_errors
+            .iter()
+            .any(|message| message.contains("PEPPOL-COMMON-R057"))
+    );
+    assert_eq!(legacy_messages, detailed_errors);
 }
 
 #[test]

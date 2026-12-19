@@ -27,10 +27,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .kosit kosit-config kosit-reports
-          curl --fail --location --retry 3 --retry-all-errors \
-            https://repo1.maven.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar \
+          # Download the exact standalone artifact from the official KoSIT
+          # GitHub release. The digest is published in the release asset metadata.
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+            --retry-max-time 120 --connect-timeout 20 --max-time 180 \
+            https://github.com/itplr-kosit/validator/releases/download/v1.6.3/validator-1.6.3-standalone.jar \
             --output .kosit/validator-1.6.3-standalone.jar
-          curl --fail --location --retry 3 --retry-all-errors \
+          echo "799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9  .kosit/validator-1.6.3-standalone.jar" | sha256sum --check
+          # Download the pinned official XRechnung configuration release.
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+            --retry-max-time 120 --connect-timeout 20 --max-time 180 \
             https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip \
             --output .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip
           echo "2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8  .kosit/xrechnung-3.0.2-validator-configuration-2026-08-31.zip" | sha256sum --check

@@ -89,8 +89,55 @@ let errors = validate(xml)?;
 This API returns only blocking findings. Use `validate_detailed` to access
 structured errors and warnings.
 
+### Other public Rust API
+
+The crate also exports profile-detection types and a helper:
+
+- `ProfileKind` identifies the supported profile families: generic EN 16931,
+  XRechnung Standard, XRechnung Extension, and Peppol BIS Billing 3.0.
+- `ProfileDetection` describes a detected profile or why the supplied
+  identifiers do not form a supported pair.
+- `detect_profile(customization_id, profile_id)` evaluates already-extracted
+  BT-24 (CustomizationID) and BT-23 (ProfileID) values. It trims surrounding
+  whitespace. Both values must be present and non-empty. For generic EN 16931
+  and XRechnung, any non-empty ProfileID is accepted; Peppol Billing requires
+  one of the process identifiers supported by this crate.
+- `MAX_XML_SIZE_BYTES` exposes the parser's 10 MiB input limit in bytes.
+  The parser also limits the XML document to 100,000 nodes, rejects DTDs, and
+  disables external entity resolution.
+
+Example:
+
+```rust
+use einvoice_tool::{detect_profile, ProfileDetection, ProfileKind};
+
+let profile = detect_profile(
+    Some("urn:cen.eu:en16931:2017"),
+    Some("urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"),
+);
+
+assert_eq!(profile, ProfileDetection::Detected(ProfileKind::En16931));
+```
+
+The `DuplicateCustomizationId` and `DuplicateProfileId` variants are used
+when the validator inspects an XML document and finds repeated BT-24 or BT-23
+elements. The standalone `detect_profile` helper receives one optional value
+for each identifier and therefore does not produce those duplicate variants.
+
+For structured findings, `ValidationReport` exposes `issues`,
+`is_valid()`, `error_count()`, `warning_count()`, `errors()`, and
+`warnings()`. Each `ValidationIssue` has public `severity`, `code`, and
+`message` fields. `ValidationSeverity::Error` is blocking;
+`ValidationSeverity::Warning` is non-blocking. A missing rule code is
+represented by `None`.
+
 ## WebAssembly
 
 The library also builds for `wasm32-unknown-unknown`. The repository's browser
 demo performs validation in the browser; XML is not uploaded by that demo.
-The public text interface is intended for integration by the browser wrapper.
+The exported WebAssembly function is `validate_js(&str) -> String`. It
+uses the same detailed validation path as `validate_detailed` and returns a
+human-readable text summary with blocking errors and warnings separated.
+Malformed XML and input-limit failures are rendered as an error string.
+The output is intended for display; applications that need structured data
+should use the Rust `validate_detailed` API.

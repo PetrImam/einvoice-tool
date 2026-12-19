@@ -5,13 +5,18 @@ use std::io::Read;
 use std::process;
 
 fn main() {
-    let path = match env::args().nth(1) {
+    let mut args = env::args().skip(1);
+    let path = match args.next() {
         Some(path) => path,
         None => {
             println!("Использование: einvoice-tool <файл.xml>");
             process::exit(2);
         }
     };
+    if args.next().is_some() {
+        println!("Использование: einvoice-tool <файл.xml>");
+        process::exit(2);
+    }
 
     let file = match File::open(&path) {
         Ok(file) => file,

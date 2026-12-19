@@ -34,17 +34,31 @@ const EN16931_CUSTOMIZATION_ID: &str = "urn:cen.eu:en16931:2017";
 const XR_STANDARD_CUSTOMIZATION_ID: &str =
     "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
 const XR_EXTENSION_CUSTOMIZATION_ID: &str = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
-const PEPPOL_CUSTOMIZATION_ID: &str =
+pub(super) const PEPPOL_CUSTOMIZATION_ID: &str =
     "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0";
 const PEPPOL_BILLING_PROFILE_ID: &str = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
 const PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID: &str = "urn:peppol:bis:billing_with_response";
+const PEPPOL_FRANCE_REGULATED_PROFILE_ID: &str = "urn:peppol:france:billing:regulated";
+const PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID: &str = "urn:peppol:france:billing:non-regulated";
 
-/// Identifies a supported UBL profile using exact BT-24 and BT-23 values.
+pub(super) fn is_peppol_profile_id(value: &str) -> bool {
+    matches!(
+        value,
+        PEPPOL_BILLING_PROFILE_ID
+            | PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID
+            | PEPPOL_FRANCE_REGULATED_PROFILE_ID
+            | PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID
+    )
+}
+
+/// Identifies a supported UBL profile from its BT-24 and BT-23 values.
 ///
-/// Whitespace around XML text values is ignored, but identifiers are otherwise
-/// compared exactly. XRechnung allows its business-process identifier to be
-/// selected by the applicable process; Peppol Billing 3.0 accepts its two
-/// documented billing process identifiers.
+/// Surrounding whitespace is trimmed. For generic EN 16931 and XRechnung,
+/// the CustomizationID selects the profile and any non-empty ProfileID is
+/// accepted. Peppol Billing 3.0 additionally requires ProfileID to match one
+/// of its supported process identifiers, including the two temporary French
+/// regulated and non-regulated identifiers introduced for the November 2026
+/// release.
 pub fn detect_profile(
     customization_id: Option<&str>,
     profile_id: Option<&str>,
@@ -64,7 +78,9 @@ pub fn detect_profile(
         }
         PEPPOL_CUSTOMIZATION_ID
             if profile_id == PEPPOL_BILLING_PROFILE_ID
-                || profile_id == PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID =>
+                || profile_id == PEPPOL_BILLING_WITH_RESPONSE_PROFILE_ID
+                || profile_id == PEPPOL_FRANCE_REGULATED_PROFILE_ID
+                || profile_id == PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID =>
         {
             ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
         }
@@ -119,6 +135,19 @@ mod tests {
             ),
             ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
         );
+    }
+
+    #[test]
+    fn detects_temporary_french_peppol_billing_profiles() {
+        for profile_id in [
+            PEPPOL_FRANCE_REGULATED_PROFILE_ID,
+            PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID,
+        ] {
+            assert_eq!(
+                detect_profile(Some(PEPPOL_CUSTOMIZATION_ID), Some(profile_id)),
+                ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
+            );
+        }
     }
 
     #[test]

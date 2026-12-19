@@ -15,9 +15,90 @@ jobs:
           toolchain: stable
       - run: cargo fmt --all -- --check
       - run: cargo test --locked
-      - run: cargo clippy --all-targets --locked
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
       - run: cargo package --locked
+      - name: Verify published package contents and license boundary
+        run: |
+          archive=target/package/einvoice-tool-0.1.0.crate
+          tar -tzf "$archive" | sed 's#^[^/]*/##' | sort > target/package-files.txt
+
+          for required in \
+            Cargo.toml README.md CHANGELOG.md LICENSE build.rs \
+            src/lib.rs src/main.rs src/profile.rs \
+            docs/usage.md docs/validation-scope.md
+          do
+            if ! grep -Fxq "$required" target/package-files.txt; then
+              echo "Required package file is missing: $required"
+              exit 1
+            fi
+          done
+
+          if grep -Eq '^(tests/|test\\.xml$|LICENSE-APACHE$|\\.github/|web/|samples/)' target/package-files.txt; then
+            echo "Package contains test fixtures or files outside the publication boundary:"
+            grep -E '^(tests/|test\\.xml$|LICENSE-APACHE$|\\.github/|web/|samples/)' target/package-files.txt
+            exit 1
+          fi
+      - name: Test unpacked published package
+        run: |
+          mkdir -p target/package-unpacked
+          tar -xzf target/package/einvoice-tool-0.1.0.crate -C target/package-unpacked
+          cargo test --manifest-path target/package-unpacked/einvoice-tool-0.1.0/Cargo.toml
+      - name: Smoke-test published package as a downstream dependency
+        run: |
+          mkdir -p target/package-smoke/src
+          cat > target/package-smoke/Cargo.toml <<'EOF'
+          [package]
+          name = "einvoice-tool-package-smoke"
+          version = "0.1.0"
+          edition = "2024"
+
+          [dependencies]
+          einvoice-tool = { path = "../package-unpacked/einvoice-tool-0.1.0" }
+          EOF
+          cat > target/package-smoke/src/lib.rs <<'EOF'
+          use einvoice_tool::{
+              ProfileDetection, ProfileKind, ValidationIssue, ValidationReport,
+              ValidationSeverity, detect_profile, validate, validate_detailed,
+          };
+
+          #[test]
+          fn downstream_can_detect_a_supported_profile() {
+              assert_eq!(
+                  detect_profile(
+                      Some("urn:cen.eu:en16931:2017"),
+                      Some("urn:example:process"),
+                  ),
+                  ProfileDetection::Detected(ProfileKind::En16931),
+              );
+          }
+
+          #[test]
+          fn downstream_can_use_structured_report_types() {
+              let report = ValidationReport {
+                  issues: vec![ValidationIssue {
+                      severity: ValidationSeverity::Error,
+                      code: Some("BR-TEST-1".to_string()),
+                      message: "blocking finding".to_string(),
+                  }],
+              };
+
+              assert!(!report.is_valid());
+              assert_eq!(report.error_count(), 1);
+              assert_eq!(report.warning_count(), 0);
+              assert_eq!(report.errors().count(), 1);
+          }
+
+          #[test]
+          fn downstream_can_call_validation_apis() {
+              assert!(validate("<Invoice").is_err());
+
+              let report = validate_detailed("<root/>").unwrap();
+              assert!(!report.is_valid());
+              assert_eq!(report.error_count(), 1);
+          }
+          EOF
+          cargo test --manifest-path target/package-smoke/Cargo.toml
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo check --lib --target wasm32-unknown-unknown --locked
 
