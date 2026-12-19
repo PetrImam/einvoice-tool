@@ -3,6 +3,7 @@ changes are grouped under `Unreleased`. The project is currently version
 `0.1.0`; this file does not imply that a stable `1.0.0` release has been made.
 
 ## [Unreleased]
+- Completed the UBL 2.1 Invoice/CreditNote structural-cardinality audit for all 108 reachable CAC complex types (12 groups), including emissions, document responses, verification results, secondary hazards, and service frequency; added direct-child namespace-aware checks and regression coverage for required, singleton, repeatable, alias, and foreign-namespace cases.
 - Added Peppol UBL cardinality checks for PayeeParty and payment groups: R187–R192 for CreditNote and R255–R260 for Invoice, with missing, duplicate, and valid-child regression coverage.
 - Enforced Peppol PartyIdentification cardinality: Seller remains repeatable, Buyer and Payee allow at most one group, and each supplied group must contain exactly one cbc:ID; BR-DE-30 now searches all Seller identification groups for the SEPA creditor ID.
 - Corrected Peppol BIS PartyTaxScheme group cardinality: Seller allows at most two groups and Buyer at most one; added Invoice/CreditNote regression coverage while preserving the valid two-group Seller case.
