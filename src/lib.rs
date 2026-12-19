@@ -28008,6 +28008,80 @@ mod peppol_common_rule_tests {
             );
         }
 
+        let aliases = [
+            ("Consignment", "CarrierAssignedID", "cbc"),
+            ("ChildConsignment", "CarrierAssignedID", "cbc"),
+            ("ReferencedConsignment", "CarrierAssignedID", "cbc"),
+            ("Shipment", "ShippingPriorityLevelCode", "cbc"),
+            ("ConsolidatedShipment", "ShippingPriorityLevelCode", "cbc"),
+            ("ReferencedShipment", "ShippingPriorityLevelCode", "cbc"),
+            ("ReportedShipment", "ShippingPriorityLevelCode", "cbc"),
+            ("ShipmentStage", "TransportModeCode", "cbc"),
+            ("MainCarriageShipmentStage", "TransportModeCode", "cbc"),
+            ("PreCarriageShipmentStage", "TransportModeCode", "cbc"),
+            ("OnCarriageShipmentStage", "TransportModeCode", "cbc"),
+            ("TransportEquipment", "TransportEquipmentTypeCode", "cbc"),
+            ("AttachedTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
+            ("ContainedInTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
+            ("ContainingTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
+            ("ReferencedTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
+            ("SupportedTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
+            ("UnsupportedTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
+            ("TransportEquipmentSeal", "Condition", "cbc"),
+            ("TransportHandlingUnit", "TraceID", "cbc"),
+            ("PackagedTransportHandlingUnit", "TraceID", "cbc"),
+            ("TransportEvent", "OccurrenceDate", "cbc"),
+            ("AcceptanceTransportEvent", "OccurrenceDate", "cbc"),
+            ("ActualArrivalTransportEvent", "OccurrenceDate", "cbc"),
+            ("ActualDepartureTransportEvent", "OccurrenceDate", "cbc"),
+            ("ActualPickupTransportEvent", "OccurrenceDate", "cbc"),
+            ("ActualWaypointTransportEvent", "OccurrenceDate", "cbc"),
+            ("AvailabilityTransportEvent", "OccurrenceDate", "cbc"),
+            ("DeliveryTransportEvent", "OccurrenceDate", "cbc"),
+            ("DetentionTransportEvent", "OccurrenceDate", "cbc"),
+            ("DischargeTransportEvent", "OccurrenceDate", "cbc"),
+            ("DropoffTransportEvent", "OccurrenceDate", "cbc"),
+            ("EstimatedArrivalTransportEvent", "OccurrenceDate", "cbc"),
+            ("EstimatedDepartureTransportEvent", "OccurrenceDate", "cbc"),
+            ("ExaminationTransportEvent", "OccurrenceDate", "cbc"),
+            ("ExportationTransportEvent", "OccurrenceDate", "cbc"),
+            ("HandlingTransportEvent", "OccurrenceDate", "cbc"),
+            ("LoadingTransportEvent", "OccurrenceDate", "cbc"),
+            ("OptionalTakeoverTransportEvent", "OccurrenceDate", "cbc"),
+            ("PickupTransportEvent", "OccurrenceDate", "cbc"),
+            ("PlannedArrivalTransportEvent", "OccurrenceDate", "cbc"),
+            ("PlannedDeliveryTransportEvent", "OccurrenceDate", "cbc"),
+            ("PlannedDepartureTransportEvent", "OccurrenceDate", "cbc"),
+            ("PlannedPickupTransportEvent", "OccurrenceDate", "cbc"),
+            ("PlannedWaypointTransportEvent", "OccurrenceDate", "cbc"),
+            ("PositioningTransportEvent", "OccurrenceDate", "cbc"),
+            ("QuarantineTransportEvent", "OccurrenceDate", "cbc"),
+            ("ReceiptTransportEvent", "OccurrenceDate", "cbc"),
+            ("RequestedArrivalTransportEvent", "OccurrenceDate", "cbc"),
+            ("RequestedDeliveryTransportEvent", "OccurrenceDate", "cbc"),
+            ("RequestedDepartureTransportEvent", "OccurrenceDate", "cbc"),
+            ("RequestedPickupTransportEvent", "OccurrenceDate", "cbc"),
+            ("RequestedWaypointTransportEvent", "OccurrenceDate", "cbc"),
+            ("StorageTransportEvent", "OccurrenceDate", "cbc"),
+            ("TakeoverTransportEvent", "OccurrenceDate", "cbc"),
+            ("UpdatedDeliveryTransportEvent", "OccurrenceDate", "cbc"),
+            ("UpdatedPickupTransportEvent", "OccurrenceDate", "cbc"),
+            ("WarehousingTransportEvent", "OccurrenceDate", "cbc"),
+        ];
+        for (alias, field, prefix) in aliases {
+            let child = format!(
+                "<{prefix}:{field}>one</{prefix}:{field}><{prefix}:{field}>two</{prefix}:{field}>"
+            );
+            let xml = format!(
+                r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:{alias}>{child}</cac:{alias}></Invoice>"#
+            );
+            let errors = validate(&xml);
+            assert!(
+                errors.iter().any(|error| error.contains(alias) && error.contains("найдено 2")),
+                "duplicate singleton must be rejected for alias {alias}: {errors:?}"
+            );
+        }
+
         let repeatable_and_foreign = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:Location><cac:ValidityPeriod/><cac:ValidityPeriod/><cac:LocationCoordinate/><cac:LocationCoordinate/></cac:Location><cac:CorporateRegistrationScheme><cac:JurisdictionRegionAddress/><cac:JurisdictionRegionAddress/></cac:CorporateRegistrationScheme><cac:PartyIdentification><ext:ID>A</ext:ID><cbc:ID>B</cbc:ID></cac:PartyIdentification><ext:Person><cbc:FirstName>A</cbc:FirstName><cbc:FirstName>B</cbc:FirstName></ext:Person></Invoice>"#;
         assert!(
             validate(repeatable_and_foreign).is_empty(),
