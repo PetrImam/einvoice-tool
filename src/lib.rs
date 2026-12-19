@@ -27578,4 +27578,186 @@ mod peppol_common_rule_tests {
             );
         }
     }
+    #[test]
+    fn ubl_product_characteristic_type_cardinality_is_enforced_for_invoice_and_credit_note() {
+        let validate = |root_name: &str, body: &str| {
+            let namespace = if root_name == "Invoice" {
+                INVOICE_NS
+            } else {
+                CREDIT_NOTE_NS
+            };
+            let line_name = if root_name == "Invoice" {
+                "InvoiceLine"
+            } else {
+                "CreditNoteLine"
+            };
+            let xml = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension"><cac:{line_name}>{body}</cac:{line_name}></{root_name}>"#
+            );
+            let document = parse_document(&xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_product_characteristic_types_cardinality(
+                document.root_element(),
+                &mut errors,
+            );
+            errors
+        };
+
+        let duplicate_fields = |root_name: &str, context: &str, fields: &[(&str, &str)]| {
+            for (prefix, field) in fields {
+                let child = if *prefix == "cbc" {
+                    format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
+                } else {
+                    format!("<cac:{field}/><cac:{field}/>")
+                };
+                let errors = validate(root_name, &format!("<cac:{context}>{child}</cac:{context}>"));
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains(&format!("{prefix}:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
+                );
+            }
+        };
+
+        let dimension_fields = [
+            ("cbc", "AttributeID"),
+            ("cbc", "Measure"),
+            ("cbc", "MinimumMeasure"),
+            ("cbc", "MaximumMeasure"),
+        ];
+        let item_location_quantity_fields = [
+            ("cbc", "LeadTimeMeasure"),
+            ("cbc", "MinimumQuantity"),
+            ("cbc", "MaximumQuantity"),
+            ("cbc", "HazardousRiskIndicator"),
+            ("cac", "Price"),
+            ("cac", "Package"),
+            ("cac", "DependentPriceReference"),
+        ];
+        let item_property_group_fields = [
+            ("cbc", "ID"),
+            ("cbc", "Name"),
+            ("cbc", "ImportanceCode"),
+        ];
+        let item_property_range_fields = [
+            ("cbc", "MinimumValue"),
+            ("cbc", "MaximumValue"),
+        ];
+        let item_property_fields = [
+            ("cbc", "ID"),
+            ("cbc", "Name"),
+            ("cbc", "NameCode"),
+            ("cbc", "TestMethod"),
+            ("cbc", "Value"),
+            ("cbc", "ValueQuantity"),
+            ("cbc", "ImportanceCode"),
+            ("cac", "UsabilityPeriod"),
+            ("cac", "RangeDimension"),
+            ("cac", "ItemPropertyRange"),
+        ];
+        let physical_attribute_fields = [
+            ("cbc", "AttributeID"),
+            ("cbc", "PositionCode"),
+            ("cbc", "DescriptionCode"),
+        ];
+
+        for root_name in ["Invoice", "CreditNote"] {
+            for context in [
+                "Dimension",
+                "FloorSpaceMeasurementDimension",
+                "MeasurementDimension",
+                "PalletSpaceMeasurementDimension",
+                "RangeDimension",
+                "TotalCapacityDimension",
+            ] {
+                duplicate_fields(root_name, context, &dimension_fields);
+                let missing = validate(root_name, &format!("<cac:{context}/>"));
+                assert!(
+                    missing.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains("cbc:AttributeID")
+                            && error.contains("обязательный")
+                    }),
+                    "{context} must require cbc:AttributeID for {root_name}: {missing:?}"
+                );
+            }
+
+            for context in [
+                "ItemLocationQuantity",
+                "OfferedItemLocationQuantity",
+                "OriginalItemLocationQuantity",
+                "RequiredItemLocationQuantity",
+            ] {
+                duplicate_fields(root_name, context, &item_location_quantity_fields);
+            }
+
+            duplicate_fields(root_name, "ItemPropertyGroup", &item_property_group_fields);
+            let missing_group_id = validate(root_name, "<cac:ItemPropertyGroup/>");
+            assert!(
+                missing_group_id.iter().any(|error| {
+                    error.contains("cac:ItemPropertyGroup")
+                        && error.contains("cbc:ID")
+                        && error.contains("обязательный")
+                }),
+                "ItemPropertyGroup must require cbc:ID for {root_name}: {missing_group_id:?}"
+            );
+
+            duplicate_fields(root_name, "ItemPropertyRange", &item_property_range_fields);
+            for context in ["AdditionalItemProperty", "ItemProperty", "KeywordItemProperty"] {
+                duplicate_fields(root_name, context, &item_property_fields);
+                let missing_name = validate(root_name, &format!("<cac:{context}/>"));
+                assert!(
+                    missing_name.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains("cbc:Name")
+                            && error.contains("обязательный")
+                    }),
+                    "{context} must require cbc:Name for {root_name}: {missing_name:?}"
+                );
+            }
+
+            duplicate_fields(root_name, "PhysicalAttribute", &physical_attribute_fields);
+            let missing_attribute = validate(root_name, "<cac:PhysicalAttribute/>");
+            assert!(
+                missing_attribute.iter().any(|error| {
+                    error.contains("cac:PhysicalAttribute")
+                        && error.contains("cbc:AttributeID")
+                        && error.contains("обязательный")
+                }),
+                "PhysicalAttribute must require cbc:AttributeID for {root_name}: {missing_attribute:?}"
+            );
+
+            let repeatable = concat!(
+                "<cac:MeasurementDimension><cbc:AttributeID>length</cbc:AttributeID>",
+                "<cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description></cac:MeasurementDimension>",
+                "<cac:ItemProperty><cbc:Name>colour</cbc:Name>",
+                "<cbc:ValueQualifier>a</cbc:ValueQualifier><cbc:ValueQualifier>b</cbc:ValueQualifier>",
+                "<cbc:ListValue>a</cbc:ListValue><cbc:ListValue>b</cbc:ListValue></cac:ItemProperty>",
+                "<cac:ItemLocationQuantity><cbc:TradingRestrictions>a</cbc:TradingRestrictions>",
+                "<cbc:TradingRestrictions>b</cbc:TradingRestrictions><cac:DeliveryUnit><cbc:BatchQuantity>1</cbc:BatchQuantity></cac:DeliveryUnit>",
+                "<cac:DeliveryUnit><cbc:BatchQuantity>2</cbc:BatchQuantity></cac:DeliveryUnit></cac:ItemLocationQuantity>",
+                "<cac:PhysicalAttribute><cbc:AttributeID>shape</cbc:AttributeID>",
+                "<cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description></cac:PhysicalAttribute>"
+            );
+            assert!(
+                validate(root_name, repeatable).is_empty(),
+                "repeatable product-characteristic children must remain repeatable for {root_name}: {:?}",
+                validate(root_name, repeatable)
+            );
+
+            let foreign_and_nested = concat!(
+                "<cac:ItemProperty><cbc:Name>valid</cbc:Name><ext:Value>a</ext:Value><ext:Value>b</ext:Value>",
+                "<cac:ItemPropertyRange><cbc:MinimumValue>nested</cbc:MinimumValue>",
+                "<cbc:MinimumValue>nested</cbc:MinimumValue></cac:ItemPropertyRange></cac:ItemProperty>"
+            );
+            assert!(
+                validate(root_name, foreign_and_nested).is_empty(),
+                "foreign namespace and nested same-name elements must not count for {root_name}"
+            );
+        }
+    }
+
 }
