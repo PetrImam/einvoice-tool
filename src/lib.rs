@@ -6228,8 +6228,6 @@ fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<St
     // TransportMeansType permits multiple cbc:RegistrationNationality and
     // cac:MeasurementDimension. These are deliberately left repeatable.
 }
-
-
 type TransportAggregateAliasCardinalitySpec = (
     &'static [&'static str],
     &'static [TransportFieldCardinalitySpec],
