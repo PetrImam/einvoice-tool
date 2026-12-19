@@ -6449,7 +6449,6 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     }
 }
 
-
 fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 product characteristics and item-location quantity aggregates.
     // Count only direct children in their exact CBC/CAC namespaces.
@@ -6516,8 +6515,11 @@ fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mu
         "OriginalItemLocationQuantity",
         "RequiredItemLocationQuantity",
     ];
-    const ITEM_PROPERTY_CONTEXTS: &[&str] =
-        &["AdditionalItemProperty", "ItemProperty", "KeywordItemProperty"];
+    const ITEM_PROPERTY_CONTEXTS: &[&str] = &[
+        "AdditionalItemProperty",
+        "ItemProperty",
+        "KeywordItemProperty",
+    ];
 
     validate_context(
         "Dimension",
@@ -6525,7 +6527,11 @@ fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mu
         &[],
         &["AttributeID"],
     );
-    for context in DIMENSION_CONTEXTS.iter().copied().filter(|name| *name != "Dimension") {
+    for context in DIMENSION_CONTEXTS
+        .iter()
+        .copied()
+        .filter(|name| *name != "Dimension")
+    {
         validate_context(
             context,
             &["AttributeID", "Measure", "MinimumMeasure", "MaximumMeasure"],
@@ -6543,11 +6549,7 @@ fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mu
                 "MaximumQuantity",
                 "HazardousRiskIndicator",
             ],
-            &[
-                "Price",
-                "Package",
-                "DependentPriceReference",
-            ],
+            &["Price", "Package", "DependentPriceReference"],
             &[],
         );
     }
@@ -6576,11 +6578,7 @@ fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mu
                 "ValueQuantity",
                 "ImportanceCode",
             ],
-            &[
-                "UsabilityPeriod",
-                "RangeDimension",
-                "ItemPropertyRange",
-            ],
+            &["UsabilityPeriod", "RangeDimension", "ItemPropertyRange"],
             &["Name"],
         );
     }
@@ -27610,7 +27608,10 @@ mod peppol_common_rule_tests {
                 } else {
                     format!("<cac:{field}/><cac:{field}/>")
                 };
-                let errors = validate(root_name, &format!("<cac:{context}>{child}</cac:{context}>"));
+                let errors = validate(
+                    root_name,
+                    &format!("<cac:{context}>{child}</cac:{context}>"),
+                );
                 assert!(
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
@@ -27637,15 +27638,9 @@ mod peppol_common_rule_tests {
             ("cac", "Package"),
             ("cac", "DependentPriceReference"),
         ];
-        let item_property_group_fields = [
-            ("cbc", "ID"),
-            ("cbc", "Name"),
-            ("cbc", "ImportanceCode"),
-        ];
-        let item_property_range_fields = [
-            ("cbc", "MinimumValue"),
-            ("cbc", "MaximumValue"),
-        ];
+        let item_property_group_fields =
+            [("cbc", "ID"), ("cbc", "Name"), ("cbc", "ImportanceCode")];
+        let item_property_range_fields = [("cbc", "MinimumValue"), ("cbc", "MaximumValue")];
         let item_property_fields = [
             ("cbc", "ID"),
             ("cbc", "Name"),
@@ -27706,7 +27701,11 @@ mod peppol_common_rule_tests {
             );
 
             duplicate_fields(root_name, "ItemPropertyRange", &item_property_range_fields);
-            for context in ["AdditionalItemProperty", "ItemProperty", "KeywordItemProperty"] {
+            for context in [
+                "AdditionalItemProperty",
+                "ItemProperty",
+                "KeywordItemProperty",
+            ] {
                 duplicate_fields(root_name, context, &item_property_fields);
                 let missing_name = validate(root_name, &format!("<cac:{context}/>"));
                 assert!(
@@ -27735,9 +27734,13 @@ mod peppol_common_rule_tests {
                 "<cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description></cac:MeasurementDimension>",
                 "<cac:ItemProperty><cbc:Name>colour</cbc:Name>",
                 "<cbc:ValueQualifier>a</cbc:ValueQualifier><cbc:ValueQualifier>b</cbc:ValueQualifier>",
-                "<cbc:ListValue>a</cbc:ListValue><cbc:ListValue>b</cbc:ListValue></cac:ItemProperty>",
+                "<cbc:ListValue>a</cbc:ListValue><cbc:ListValue>b</cbc:ListValue>",
+                "<cac:ItemPropertyGroup><cbc:ID>g1</cbc:ID></cac:ItemPropertyGroup>",
+                "<cac:ItemPropertyGroup><cbc:ID>g2</cbc:ID></cac:ItemPropertyGroup></cac:ItemProperty>",
                 "<cac:ItemLocationQuantity><cbc:TradingRestrictions>a</cbc:TradingRestrictions>",
-                "<cbc:TradingRestrictions>b</cbc:TradingRestrictions><cac:DeliveryUnit><cbc:BatchQuantity>1</cbc:BatchQuantity></cac:DeliveryUnit>",
+                "<cbc:TradingRestrictions>b</cbc:TradingRestrictions><cac:ApplicableTerritoryAddress/>",
+                "<cac:ApplicableTerritoryAddress/><cac:ApplicableTaxCategory/><cac:ApplicableTaxCategory/>",
+                "<cac:AllowanceCharge/><cac:AllowanceCharge/><cac:DeliveryUnit><cbc:BatchQuantity>1</cbc:BatchQuantity></cac:DeliveryUnit>",
                 "<cac:DeliveryUnit><cbc:BatchQuantity>2</cbc:BatchQuantity></cac:DeliveryUnit></cac:ItemLocationQuantity>",
                 "<cac:PhysicalAttribute><cbc:AttributeID>shape</cbc:AttributeID>",
                 "<cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description></cac:PhysicalAttribute>"
