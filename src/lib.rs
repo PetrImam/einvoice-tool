@@ -6449,6 +6449,149 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
     }
 }
 
+
+fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 product characteristics and item-location quantity aggregates.
+    // Count only direct children in their exact CBC/CAC namespaces.
+    let mut validate_context = |context_name: &str,
+                                cbc_fields: &[&str],
+                                cac_fields: &[&str],
+                                required_cbc_fields: &[&str]| {
+        for context in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == context_name
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            for (field, namespace) in cbc_fields
+                .iter()
+                .map(|field| (*field, CBC_NS))
+                .chain(cac_fields.iter().map(|field| (*field, CAC_NS)))
+            {
+                let count = context
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == field
+                            && node.tag_name().namespace() == Some(namespace)
+                    })
+                    .count();
+                if count > 1 {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} допускается не более одного элемента; найдено {count}",
+                        if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                        field
+                    ));
+                }
+            }
+
+            for field in required_cbc_fields {
+                let count = context
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == *field
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if count == 0 {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} должен содержать обязательный cbc:{field}"
+                    ));
+                }
+            }
+        }
+    };
+
+    const DIMENSION_CONTEXTS: &[&str] = &[
+        "Dimension",
+        "FloorSpaceMeasurementDimension",
+        "MeasurementDimension",
+        "PalletSpaceMeasurementDimension",
+        "RangeDimension",
+        "TotalCapacityDimension",
+    ];
+    const ITEM_LOCATION_QUANTITY_CONTEXTS: &[&str] = &[
+        "ItemLocationQuantity",
+        "OfferedItemLocationQuantity",
+        "OriginalItemLocationQuantity",
+        "RequiredItemLocationQuantity",
+    ];
+    const ITEM_PROPERTY_CONTEXTS: &[&str] =
+        &["AdditionalItemProperty", "ItemProperty", "KeywordItemProperty"];
+
+    validate_context(
+        "Dimension",
+        &["AttributeID", "Measure", "MinimumMeasure", "MaximumMeasure"],
+        &[],
+        &["AttributeID"],
+    );
+    for context in DIMENSION_CONTEXTS.iter().copied().filter(|name| *name != "Dimension") {
+        validate_context(
+            context,
+            &["AttributeID", "Measure", "MinimumMeasure", "MaximumMeasure"],
+            &[],
+            &["AttributeID"],
+        );
+    }
+
+    for context in ITEM_LOCATION_QUANTITY_CONTEXTS {
+        validate_context(
+            context,
+            &[
+                "LeadTimeMeasure",
+                "MinimumQuantity",
+                "MaximumQuantity",
+                "HazardousRiskIndicator",
+            ],
+            &[
+                "Price",
+                "Package",
+                "DependentPriceReference",
+            ],
+            &[],
+        );
+    }
+
+    validate_context(
+        "ItemPropertyGroup",
+        &["ID", "Name", "ImportanceCode"],
+        &[],
+        &["ID"],
+    );
+    validate_context(
+        "ItemPropertyRange",
+        &["MinimumValue", "MaximumValue"],
+        &[],
+        &[],
+    );
+    for context in ITEM_PROPERTY_CONTEXTS {
+        validate_context(
+            context,
+            &[
+                "ID",
+                "Name",
+                "NameCode",
+                "TestMethod",
+                "Value",
+                "ValueQuantity",
+                "ImportanceCode",
+            ],
+            &[
+                "UsabilityPeriod",
+                "RangeDimension",
+                "ItemPropertyRange",
+            ],
+            &["Name"],
+        );
+    }
+    validate_context(
+        "PhysicalAttribute",
+        &["AttributeID", "PositionCode", "DescriptionCode"],
+        &[],
+        &["AttributeID"],
+    );
+}
+
 fn validate_ubl_exchange_rate_type_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 ExchangeRateType is reused by document-level exchange rates,
     // Price/PricingExchangeRate, and PaymentTerms/ExchangeRate.
@@ -7601,6 +7744,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_payment_means_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_related_types_cardinality(root, &mut errors);
     validate_ubl_item_related_types_cardinality(root, &mut errors);
+    validate_ubl_product_characteristic_types_cardinality(root, &mut errors);
     validate_ubl_exchange_rate_type_cardinality(root, &mut errors);
     validate_ubl_monetary_total_type_cardinality(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
