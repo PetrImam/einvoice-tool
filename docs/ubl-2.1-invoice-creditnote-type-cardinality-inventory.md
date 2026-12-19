@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Reviewed after completion of groups 1–11: **102**
-- Pending detailed cardinality audit: **6**
+- Reviewed after completion of groups 1–12: **108**
+- Reviewed detailed cardinality audit: **0**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -153,6 +153,19 @@ The group contains six reachable CAC complex types. Structural cardinality check
 
 Regression coverage checks required-field omissions, duplicate optional singleton children, aliases, repeatable children, foreign namespaces, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
 
+## Completed group 12 — emissions, responses, hazards, and service frequency
+
+The final group contains the six remaining reachable CAC complex types. Structural cardinality checks cover Invoice and CreditNote, count only direct children in the exact CBC/CAC namespaces, enforce the UBL 2.1 required children, and reject duplicates of optional singleton children:
+
+- `EmissionCalculationMethodType` — `EmissionCalculationMethod`; optional singleton `cbc:CalculationMethodCode`, `cbc:FullnessIndicationCode`, `cac:MeasurementFromLocation`, and `cac:MeasurementToLocation`.
+- `EnvironmentalEmissionType` — `EnvironmentalEmission`; required exactly-one `cbc:EnvironmentalEmissionTypeCode` and `cbc:ValueMeasure`. `cbc:Description` and `cac:EmissionCalculationMethod` remain repeatable.
+- `ResponseType` — `Response` and `DiscrepancyResponse`; optional singleton reference ID, response code, effective date, and effective time. Description and Status remain repeatable.
+- `ResultOfVerificationType` — `ResultOfVerification`; optional singleton validator/result/date/time/process/tool/version fields and `cac:SignatoryParty`.
+- `SecondaryHazardType` — `SecondaryHazard`; optional singleton ID, placard notation/endorsement, and emergency-procedures code. `cbc:Extension` remains repeatable.
+- `ServiceFrequencyType` — `ServiceFrequency`; required exactly-one `cbc:WeekDayCode`.
+
+Regression coverage checks required-field omissions, duplicate optional singletons, both response aliases, repeatable children, foreign namespaces, nested same-name elements, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
+
 ## Type register
 
 | UBL 2.1 CAC complex type | Stage 2 status |
@@ -200,8 +213,8 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `DespatchType` | Reviewed |
 | `DimensionType` | Reviewed |
 | `DocumentReferenceType` | Reviewed |
-| `EmissionCalculationMethodType` | Pending |
-| `EnvironmentalEmissionType` | Pending |
+| `EmissionCalculationMethodType` | Reviewed |
+| `EnvironmentalEmissionType` | Reviewed |
 | `ExchangeRateType` | Reviewed |
 | `FinancialAccountType` | Reviewed |
 | `FinancialInstitutionType` | Reviewed |
@@ -241,10 +254,10 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `ProjectReferenceType` | Reviewed |
 | `RailTransportType` | Reviewed |
 | `ReceiptLineType` | Reviewed |
-| `ResponseType` | Pending |
-| `ResultOfVerificationType` | Pending |
+| `ResponseType` | Reviewed |
+| `ResultOfVerificationType` | Reviewed |
 | `RoadTransportType` | Reviewed |
-| `SecondaryHazardType` | Pending |
+| `SecondaryHazardType` | Reviewed |
 | `ServiceFrequencyType` | Pending |
 | `ServiceProviderPartyType` | Reviewed |
 | `ShareholderPartyType` | Reviewed |
