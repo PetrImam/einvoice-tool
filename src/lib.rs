@@ -6877,6 +6877,220 @@ fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut V
     // handling instructions, marks, packages, equipment, dimensions and status.
 }
 
+fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
+    root: Node,
+    errors: &mut Vec<String>,
+) {
+    let count_direct = |parent: Node, field: &str, namespace: &str| {
+        parent
+            .children()
+            .filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == field
+                    && child.tag_name().namespace() == Some(namespace)
+            })
+            .count()
+    };
+
+    let check_singletons = |parent: Node,
+                            fields: &[(&str, &str)],
+                            errors: &mut Vec<String>| {
+        for (field, namespace) in fields {
+            let count = count_direct(parent, field, namespace);
+            if count > 1 {
+                let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} допускается не более одного элемента; найдено {count}",
+                    parent.tag_name().name(),
+                    prefix
+                ));
+            }
+        }
+    };
+
+    // DespatchLineType: ID and Item are exactly one; OrderLineReference is
+    // one-or-more. Note, BackorderReason, OutstandingReason, DocumentReference,
+    // and Shipment are repeatable in UBL 2.1.
+    for line in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && ["DespatchLine", "HandlingUnitDespatchLine"]
+                .contains(&node.tag_name().name())
+    }) {
+        for (field, namespace) in [("ID", CBC_NS), ("Item", CAC_NS)] {
+            let count = count_direct(line, field, namespace);
+            if count != 1 {
+                let prefix = if namespace == CBC_NS { "cbc" } else { "cac" };
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} должен содержать ровно один элемент; найдено {count}",
+                    line.tag_name().name(),
+                    prefix
+                ));
+            }
+        }
+        let order_references = count_direct(line, "OrderLineReference", CAC_NS);
+        if order_references == 0 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:OrderLineReference должен содержать не менее одного элемента; найдено 0",
+                line.tag_name().name()
+            ));
+        }
+        check_singletons(
+            line,
+            &[
+                ("UUID", CBC_NS),
+                ("LineStatusCode", CBC_NS),
+                ("DeliveredQuantity", CBC_NS),
+                ("BackorderQuantity", CBC_NS),
+                ("OutstandingQuantity", CBC_NS),
+                ("OversupplyQuantity", CBC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // DespatchType has only optional singleton fields except Instructions
+    // and NotifyParty, which are repeatable.
+    for despatch in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "Despatch"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        check_singletons(
+            despatch,
+            &[
+                ("ID", CBC_NS),
+                ("RequestedDespatchDate", CBC_NS),
+                ("RequestedDespatchTime", CBC_NS),
+                ("EstimatedDespatchDate", CBC_NS),
+                ("EstimatedDespatchTime", CBC_NS),
+                ("ActualDespatchDate", CBC_NS),
+                ("ActualDespatchTime", CBC_NS),
+                ("GuaranteedDespatchDate", CBC_NS),
+                ("GuaranteedDespatchTime", CBC_NS),
+                ("ReleaseID", CBC_NS),
+                ("DespatchAddress", CAC_NS),
+                ("DespatchLocation", CAC_NS),
+                ("DespatchParty", CAC_NS),
+                ("CarrierParty", CAC_NS),
+                ("Contact", CAC_NS),
+                ("EstimatedDespatchPeriod", CAC_NS),
+                ("RequestedDespatchPeriod", CAC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // PickupType consists entirely of optional singleton children.
+    for pickup in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "Pickup"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        check_singletons(
+            pickup,
+            &[
+                ("ID", CBC_NS),
+                ("ActualPickupDate", CBC_NS),
+                ("ActualPickupTime", CBC_NS),
+                ("EarliestPickupDate", CBC_NS),
+                ("EarliestPickupTime", CBC_NS),
+                ("LatestPickupDate", CBC_NS),
+                ("LatestPickupTime", CBC_NS),
+                ("PickupLocation", CAC_NS),
+                ("PickupParty", CAC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // ReceiptLineType requires ID. Its Item and Shipment associations are
+    // repeatable, as are Note, RejectReason, DespatchLineReference and
+    // DocumentReference.
+    for line in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && ["ReceiptLine", "ReceivedHandlingUnitReceiptLine"]
+                .contains(&node.tag_name().name())
+    }) {
+        let ids = count_direct(line, "ID", CBC_NS);
+        if ids != 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:ID должен содержать ровно один элемент; найдено {ids}",
+                line.tag_name().name()
+            ));
+        }
+        check_singletons(
+            line,
+            &[
+                ("UUID", CBC_NS),
+                ("ReceivedQuantity", CBC_NS),
+                ("ShortQuantity", CBC_NS),
+                ("ShortageActionCode", CBC_NS),
+                ("RejectedQuantity", CBC_NS),
+                ("RejectReasonCode", CBC_NS),
+                ("RejectActionCode", CBC_NS),
+                ("QuantityDiscrepancyCode", CBC_NS),
+                ("OversupplyQuantity", CBC_NS),
+                ("ReceivedDate", CBC_NS),
+                ("TimingComplaintCode", CBC_NS),
+                ("TimingComplaint", CBC_NS),
+                ("OrderLineReference", CAC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // StatusType is used by both CurrentStatus and Status. Description,
+    // StatusReason, Text, and Condition are repeatable.
+    for status in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && ["CurrentStatus", "Status"].contains(&node.tag_name().name())
+    }) {
+        check_singletons(
+            status,
+            &[
+                ("ConditionCode", CBC_NS),
+                ("ReferenceDate", CBC_NS),
+                ("ReferenceTime", CBC_NS),
+                ("StatusReasonCode", CBC_NS),
+                ("SequenceID", CBC_NS),
+                ("IndicationIndicator", CBC_NS),
+                ("Percent", CBC_NS),
+                ("ReliabilityPercent", CBC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // TemperatureType is reused by all six aliases below. AttributeID and
+    // Measure are required exactly once; Description is repeatable.
+    const TEMPERATURE_ELEMENTS: &[&str] = &[
+        "AdditionalTemperature",
+        "EmergencyTemperature",
+        "FlashpointTemperature",
+        "MaximumTemperature",
+        "MinimumTemperature",
+        "Temperature",
+    ];
+    for temperature in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && TEMPERATURE_ELEMENTS.contains(&node.tag_name().name())
+    }) {
+        for field in ["AttributeID", "Measure"] {
+            let count = count_direct(temperature, field, CBC_NS);
+            if count != 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} должен содержать ровно один элемент; найдено {count}",
+                    temperature.tag_name().name()
+                ));
+            }
+        }
+    }
+}
+
 fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 PaymentTermsType is reused by these eight CAC elements.
     // PaymentMeansID and Note are repeatable (0..*); all other children
@@ -9532,6 +9746,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_branch_type_cardinality(root, &mut errors);
     validate_ubl_transport_mode_types_cardinality(root, &mut errors);
     validate_ubl_transport_logistics_types_cardinality(root, &mut errors);
+    validate_ubl_despatch_receipt_status_temperature_types_cardinality(root, &mut errors);
     validate_ubl_commercial_terms_types_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_ubl_party_wrapper_and_signature_types_cardinality(root, &mut errors);
