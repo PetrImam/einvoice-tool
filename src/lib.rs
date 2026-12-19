@@ -5952,7 +5952,7 @@ fn validate_ubl_language_type_cardinality(root: Node, errors: &mut Vec<String>) 
 
 fn validate_ubl_location_type_cardinality(root: Node, errors: &mut Vec<String>) {
     const ELEMENTS: &[&str] = &[
-        "AtLocation", "DeliveryLocation", "AlternativeDeliveryLocation",
+        "AtLocation", "DeliveryLocation", "AlternativeDeliveryLocation", "PhysicalLocation",
         "FirstArrivalPortLocation", "FromLocation", "LastExitPortLocation",
         "LoadingLocation", "LoadingPortLocation", "Location", "OccurenceLocation",
         "RealizedLocation", "StatusLocation", "ToLocation",
@@ -27487,7 +27487,7 @@ mod peppol_common_rule_tests {
         assert!(errors.iter().any(|e| e.contains("PartyIdentification") && e.contains("cbc:ID") && e.contains("найдено 0")), "{errors:?}");
         assert!(errors.iter().any(|e| e.contains("PartyName") && e.contains("cbc:Name") && e.contains("найдено 0")), "{errors:?}");
 
-        let duplicate_singletons = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PartyIdentification><cbc:ID>A</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>A</cbc:Name></cac:PartyName><cac:Language><cbc:ID>en</cbc:ID><cbc:ID>de</cbc:ID></cac:Language><cac:DeliveryLocation><cbc:Description>A</cbc:Description><cbc:Description>B</cbc:Description></cac:DeliveryLocation><cac:Person><cbc:FirstName>A</cbc:FirstName><cbc:FirstName>B</cbc:FirstName></cac:Person><cac:CorporateRegistrationScheme><cbc:Name>A</cbc:Name><cbc:Name>B</cbc:Name></cac:CorporateRegistrationScheme><cac:Branch><cac:Address/><cac:Address/></cac:Branch></Invoice>"#;
+        let duplicate_singletons = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PartyIdentification><cbc:ID>A</cbc:ID><cbc:ID>B</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>A</cbc:Name><cbc:Name>B</cbc:Name></cac:PartyName><cac:Language><cbc:ID>en</cbc:ID><cbc:ID>de</cbc:ID></cac:Language><cac:DeliveryLocation><cbc:Description>A</cbc:Description><cbc:Description>B</cbc:Description></cac:DeliveryLocation><cac:Person><cbc:FirstName>A</cbc:FirstName><cbc:FirstName>B</cbc:FirstName></cac:Person><cac:CorporateRegistrationScheme><cbc:Name>A</cbc:Name><cbc:Name>B</cbc:Name></cac:CorporateRegistrationScheme><cac:Branch><cac:Address/><cac:Address/></cac:Branch></Invoice>"#;
         let errors = validate(duplicate_singletons);
         for expected in ["Language", "DeliveryLocation", "Person", "CorporateRegistrationScheme", "Branch"] {
             assert!(errors.iter().any(|e| e.contains(expected) && e.contains("найдено 2")), "missing duplicate diagnostic for {expected}: {errors:?}");
@@ -27495,6 +27495,11 @@ mod peppol_common_rule_tests {
 
         let repeatable_and_foreign = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:Location><cac:ValidityPeriod/><cac:ValidityPeriod/><cac:LocationCoordinate/><cac:LocationCoordinate/></cac:Location><cac:CorporateRegistrationScheme><cac:JurisdictionRegionAddress/><cac:JurisdictionRegionAddress/></cac:CorporateRegistrationScheme><cac:PartyIdentification><ext:ID>A</ext:ID><cbc:ID>B</cbc:ID></cac:PartyIdentification><ext:Person><cbc:FirstName>A</cbc:FirstName><cbc:FirstName>B</cbc:FirstName></ext:Person></Invoice>"#;
         assert!(validate(repeatable_and_foreign).is_empty(), "repeatable groups and foreign namespaces must not be rejected: {:?}", validate(repeatable_and_foreign));
+
+        let credit_note = r#"<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PartyIdentification/><cac:Person><cbc:FamilyName>One</cbc:FamilyName><cbc:FamilyName>Two</cbc:FamilyName></cac:Person></CreditNote>"#;
+        let errors = validate(credit_note);
+        assert!(errors.iter().any(|e| e.contains("PartyIdentification") && e.contains("cbc:ID")), "CreditNote must use the same UBL type checks: {errors:?}");
+        assert!(errors.iter().any(|e| e.contains("Person") && e.contains("FamilyName")), "CreditNote PersonType duplicates must be rejected: {errors:?}");
     }
 
     #[test]
