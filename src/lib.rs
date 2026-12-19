@@ -6892,9 +6892,7 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
             .count()
     };
 
-    let check_singletons = |parent: Node,
-                            fields: &[(&str, &str)],
-                            errors: &mut Vec<String>| {
+    let check_singletons = |parent: Node, fields: &[(&str, &str)], errors: &mut Vec<String>| {
         for (field, namespace) in fields {
             let count = count_direct(parent, field, namespace);
             if count > 1 {
@@ -6914,8 +6912,7 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
     for line in root.descendants().filter(|node| {
         node.is_element()
             && node.tag_name().namespace() == Some(CAC_NS)
-            && ["DespatchLine", "HandlingUnitDespatchLine"]
-                .contains(&node.tag_name().name())
+            && ["DespatchLine", "HandlingUnitDespatchLine"].contains(&node.tag_name().name())
     }) {
         for (field, namespace) in [("ID", CBC_NS), ("Item", CAC_NS)] {
             let count = count_direct(line, field, namespace);
@@ -7010,8 +7007,7 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
     for line in root.descendants().filter(|node| {
         node.is_element()
             && node.tag_name().namespace() == Some(CAC_NS)
-            && ["ReceiptLine", "ReceivedHandlingUnitReceiptLine"]
-                .contains(&node.tag_name().name())
+            && ["ReceiptLine", "ReceivedHandlingUnitReceiptLine"].contains(&node.tag_name().name())
     }) {
         let ids = count_direct(line, "ID", CBC_NS);
         if ids != 1 {
