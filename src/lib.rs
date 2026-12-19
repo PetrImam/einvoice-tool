@@ -6167,7 +6167,12 @@ fn validate_ubl_commercial_terms_types_cardinality(root: Node, errors: &mut Vec<
             ],
         ),
         (
-            &["Contract", "ForeignExchangeContract", "ReferencedContract", "TransportContract"],
+            &[
+                "Contract",
+                "ForeignExchangeContract",
+                "ReferencedContract",
+                "TransportContract",
+            ],
             &[
                 ("ID", CBC_NS, false),
                 ("IssueDate", CBC_NS, false),
@@ -6201,10 +6206,7 @@ fn validate_ubl_commercial_terms_types_cardinality(root: Node, errors: &mut Vec<
         ),
         (
             &["TransactionConditions"],
-            &[
-                ("ID", CBC_NS, false),
-                ("ActionCode", CBC_NS, false),
-            ],
+            &[("ID", CBC_NS, false), ("ActionCode", CBC_NS, false)],
         ),
         (
             &[
@@ -28208,16 +28210,35 @@ mod peppol_common_rule_tests {
                 );
             }
 
-            for alias in ["DeliveryTerms", "HaulageTradingTerms", "TradingTerms", "TransactionConditions"] {
+            for alias in [
+                "DeliveryTerms",
+                "HaulageTradingTerms",
+                "TradingTerms",
+                "TransactionConditions",
+            ] {
                 let field = match alias {
                     "DeliveryTerms" => ("cbc:ID", "<cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID>"),
-                    "HaulageTradingTerms" | "TradingTerms" => ("cbc:Reference", "<cbc:Reference>a</cbc:Reference><cbc:Reference>b</cbc:Reference>"),
-                    _ => ("cbc:ActionCode", "<cbc:ActionCode>a</cbc:ActionCode><cbc:ActionCode>b</cbc:ActionCode>"),
+                    "HaulageTradingTerms" | "TradingTerms" => (
+                        "cbc:Reference",
+                        "<cbc:Reference>a</cbc:Reference><cbc:Reference>b</cbc:Reference>",
+                    ),
+                    _ => (
+                        "cbc:ActionCode",
+                        "<cbc:ActionCode>a</cbc:ActionCode><cbc:ActionCode>b</cbc:ActionCode>",
+                    ),
                 };
-                let errors = validate(root_name, &format!("<cac:{alias}>{}</cac:{alias}>", field.1));
+                let errors = validate(
+                    root_name,
+                    &format!("<cac:{alias}>{}</cac:{alias}>", field.1),
+                );
                 assert!(
-                    errors.iter().any(|error| error.contains(&format!("cac:{alias}")) && error.contains(field.0) && error.contains("найдено 2")),
-                    "duplicate {} must be rejected for {alias} in {root_name}: {errors:?}", field.0
+                    errors
+                        .iter()
+                        .any(|error| error.contains(&format!("cac:{alias}"))
+                            && error.contains(field.0)
+                            && error.contains("найдено 2")),
+                    "duplicate {} must be rejected for {alias} in {root_name}: {errors:?}",
+                    field.0
                 );
             }
 
