@@ -132,7 +132,7 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 The group contains six reachable CAC complex types. Structural cardinality checks cover Invoice and CreditNote, count only direct children in the exact CBC/CAC namespaces, enforce required UBL 2.1 children, and reject duplicates of optional singleton children:
 
 - `CustomerPartyType` — `AccountingCustomerParty`, `BuyerCustomerParty`, `ContractorCustomerParty`, `CustomerParty`, `DeliveryCustomerParty`, `OriginatorCustomerParty`, and `RetailerCustomerParty`; optional singleton assigned-account IDs, Party, and role-specific contacts. `AdditionalAccountID` remains repeatable.
-- `SupplierPartyType` — `AccountingSupplierParty`, `DespatchSupplierParty`, `SellerParty`, and `SupplierParty`; optional singleton assigned-account IDs, data-sending capability, Party, and role-specific contacts. `AdditionalAccountID` remains repeatable.
+- `SupplierPartyType` — `AccountingSupplierParty`, `DespatchSupplierParty`, `SellerSupplierParty`, and `SupplierParty`; optional singleton assigned-account IDs, data-sending capability, Party, and role-specific contacts. `AdditionalAccountID` remains repeatable.
 - `ServiceProviderPartyType` — required `cac:Party`; optional singleton ID, service type code, and seller contact. `ServiceType` remains repeatable.
 - `ShareholderPartyType` — optional singleton participation percentage and Party. Repeated `ShareholderParty` groups remain permitted by the parent.
 - `PowerOfAttorneyType` — required `cac:AgentParty`; optional singleton ID, issue date/time, and notary party. Descriptions, witness parties, and mandate document references remain repeatable.
