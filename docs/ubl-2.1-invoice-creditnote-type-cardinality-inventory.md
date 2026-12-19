@@ -17,7 +17,7 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 
 - Unique reachable CAC complex types: **108**
 - Marked reviewed after completion of groups 1–7 at code commit `7cb3c6818314f50aa9a5c8cb2ab1e0bbe1aa70aa`: **73**
-- Reviewed detailed cardinality audit: **35**
+- Pending detailed cardinality audit: **35**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -168,7 +168,7 @@ Regression coverage checks required-field omissions, duplicate singleton childre
 | `LineReferenceType` | Reviewed |
 | `LocationType` | Reviewed |
 | `LotIdentificationType` | Reviewed |
-| `MaritimeTransportType` | Pending |
+| `MaritimeTransportType` | Reviewed |
 | `MonetaryTotalType` | Reviewed |
 | `OrderLineReferenceType` | Reviewed |
 | `OrderReferenceType` | Reviewed |
@@ -187,11 +187,11 @@ Regression coverage checks required-field omissions, duplicate singleton childre
 | `PriceType` | Reviewed |
 | `PricingReferenceType` | Reviewed |
 | `ProjectReferenceType` | Reviewed |
-| `RailTransportType` | Pending |
+| `RailTransportType` | Reviewed |
 | `ReceiptLineType` | Pending |
 | `ResponseType` | Pending |
 | `ResultOfVerificationType` | Pending |
-| `RoadTransportType` | Pending |
+| `RoadTransportType` | Reviewed |
 | `SecondaryHazardType` | Pending |
 | `ServiceFrequencyType` | Pending |
 | `ServiceProviderPartyType` | Pending |
@@ -200,7 +200,7 @@ Regression coverage checks required-field omissions, duplicate singleton childre
 | `ShipmentType` | Pending |
 | `SignatureType` | Pending |
 | `StatusType` | Pending |
-| `StowageType` | Pending |
+| `StowageType` | Reviewed |
 | `SupplierPartyType` | Pending |
 | `TemperatureType` | Pending |
 | `TradeFinancingType` | Reviewed |
@@ -210,7 +210,7 @@ Regression coverage checks required-field omissions, duplicate singleton childre
 | `TransportEquipmentType` | Pending |
 | `TransportEventType` | Pending |
 | `TransportHandlingUnitType` | Pending |
-| `TransportMeansType` | Pending |
+| `TransportMeansType` | Reviewed |
 | `TransportationServiceType` | Pending |
 | `WorkPhaseReferenceType` | Reviewed |
 
