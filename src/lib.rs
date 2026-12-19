@@ -7152,7 +7152,13 @@ fn validate_ubl_price_reference_period_types_cardinality(root: Node, errors: &mu
         ("ProjectReference", &["UUID", "IssueDate"], &[], &["ID"]),
         (
             "WorkPhaseReference",
-            &["ID", "WorkPhaseCode", "ProgressPercent", "StartDate", "EndDate"],
+            &[
+                "ID",
+                "WorkPhaseCode",
+                "ProgressPercent",
+                "StartDate",
+                "EndDate",
+            ],
             &[],
             &[],
         ),
