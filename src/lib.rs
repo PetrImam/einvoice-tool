@@ -6239,7 +6239,7 @@ fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut V
     // children are deliberately omitted from singleton checks.
     let specifications: &[TransportAggregateAliasCardinalitySpec] = &[
         (
-            &["Consignment", "ChildConsignment"],
+            &["Consignment", "ChildConsignment", "ReferencedConsignment"],
             &[
                 ("ID", CBC_NS, true),
                 ("CarrierAssignedID", CBC_NS, false),
@@ -6397,6 +6397,7 @@ fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut V
                 ("PlannedDepartureTransportEvent", CAC_NS, false),
                 ("PlannedArrivalTransportEvent", CAC_NS, false),
                 ("ActualDepartureTransportEvent", CAC_NS, false),
+                ("ActualWaypointTransportEvent", CAC_NS, false),
                 ("ActualArrivalTransportEvent", CAC_NS, false),
                 ("EstimatedDepartureTransportEvent", CAC_NS, false),
                 ("EstimatedArrivalTransportEvent", CAC_NS, false),
@@ -6412,6 +6413,7 @@ fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut V
                 "AttachedTransportEquipment",
                 "ContainedInTransportEquipment",
                 "ContainingTransportEquipment",
+                "ReferencedTransportEquipment",
                 "SupportedTransportEquipment",
                 "UnsupportedTransportEquipment",
             ],
@@ -6503,16 +6505,22 @@ fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut V
                 "OptionalTakeoverTransportEvent",
                 "PickupTransportEvent",
                 "PlannedArrivalTransportEvent",
+                "PlannedDeliveryTransportEvent",
                 "PlannedDepartureTransportEvent",
+                "PlannedPickupTransportEvent",
                 "PlannedWaypointTransportEvent",
                 "PositioningTransportEvent",
                 "QuarantineTransportEvent",
                 "ReceiptTransportEvent",
                 "RequestedArrivalTransportEvent",
+                "RequestedDeliveryTransportEvent",
                 "RequestedDepartureTransportEvent",
+                "RequestedPickupTransportEvent",
                 "RequestedWaypointTransportEvent",
                 "StorageTransportEvent",
                 "TakeoverTransportEvent",
+                "UpdatedDeliveryTransportEvent",
+                "UpdatedPickupTransportEvent",
                 "WarehousingTransportEvent",
             ],
             &[
