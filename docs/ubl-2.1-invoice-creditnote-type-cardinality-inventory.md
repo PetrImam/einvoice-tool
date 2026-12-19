@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after completion of groups 1–8 at code commit `66af0d7e3ff8a21f3680c8ac5ff3684826b6d8c2`: **84**
-- Pending detailed cardinality audit: **24**
+- Marked reviewed after completion of groups 1–9 at code commit `8e8e4e7e67ba0f5ffaf4ab2503f3dece54197a21`: **90**
+- Pending detailed cardinality audit: **18**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -114,6 +114,19 @@ The group contains seven reachable CAC complex types. Structural cardinality che
 - `TransportEventType` — all reachable event aliases, including `TransportEvent`, acceptance, actual, availability, delivery, detention, discharge, dropoff, estimated, examination, exportation, handling, loading, optional-takeover, pickup, planned, positioning, quarantine, receipt, requested, storage, takeover, updated-delivery/pickup, and warehousing events. Optional singleton identification/date/time/type/completion fields and reported shipment/location/signature associations are checked. Descriptions, current statuses, contacts, and periods remain repeatable.
 
 Regression coverage checks required-field omissions, duplicate optional singletons, every reachable element alias, repeatable children, foreign namespaces, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
+## Completed group 9 — contracts and commercial terms
+
+The group contains six reachable CAC complex types. Structural cardinality checks cover Invoice and CreditNote and inspect direct children in the exact CBC/CAC namespaces:
+
+- `ConditionType` — `Condition`; required `cbc:AttributeID`; optional singleton `cbc:Measure`, `cbc:MinimumMeasure`, and `cbc:MaximumMeasure`; repeatable `cbc:Description`.
+- `ContractType` — `Contract`, `ForeignExchangeContract`, `ReferencedContract`, and `TransportContract`; optional singleton identifiers, issue/nomination date and time, contract type fields, version, validity/nomination periods, and contractual delivery. Notes, descriptions, and contract document references remain repeatable.
+- `DeliveryTermsType` — `DeliveryTerms`; optional singleton identifier, loss-risk responsibility code, amount, delivery location, and allowance/charge. Special terms and loss-risk descriptions remain repeatable.
+- `TradingTermsType` — `HaulageTradingTerms` and `TradingTerms`; optional singleton reference and applicable address. Information remains repeatable.
+- `TransactionConditionsType` — `TransactionConditions`; optional singleton identifier and action code. Descriptions and document references remain repeatable.
+- `TransportationServiceType` — `AdditionalTransportationService`, `MainTransportationService`, and `TransportationService`; required `cbc:TransportServiceCode`; optional singleton tariff class, priority, freight-rate class, details URI, nomination date/time, name, sequence number, total capacity dimension, responsible provider party, and estimated duration. Service descriptions, equipment, commodity classifications, shipment stages, transport events, environmental emissions, and scheduled service frequencies remain repeatable.
+
+Regression coverage checks required-field omissions, duplicate optional singleton children, every reachable alias, repeatable children, foreign namespaces, nested same-name elements, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
+
 ## Type register
 
 | UBL 2.1 CAC complex type | Stage 2 status |
@@ -147,14 +160,14 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `ClauseType` | Reviewed |
 | `CommodityClassificationType` | Reviewed |
 | `CommunicationType` | Reviewed |
-| `ConditionType` | Pending |
+| `ConditionType` | Reviewed |
 | `ConsignmentType` | Reviewed |
-| `ContractType` | Pending |
+| `ContractType` | Reviewed |
 | `CorporateRegistrationSchemeType` | Reviewed |
 | `CreditAccountType` | Reviewed |
 | `CustomerPartyType` | Pending |
 | `CustomsDeclarationType` | Reviewed |
-| `DeliveryTermsType` | Pending |
+| `DeliveryTermsType` | Reviewed |
 | `DeliveryUnitType` | Reviewed |
 | `DependentPriceReferenceType` | Reviewed |
 | `DespatchLineType` | Pending |
@@ -217,14 +230,14 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `SupplierPartyType` | Pending |
 | `TemperatureType` | Pending |
 | `TradeFinancingType` | Reviewed |
-| `TradingTermsType` | Pending |
-| `TransactionConditionsType` | Pending |
+| `TradingTermsType` | Reviewed |
+| `TransactionConditionsType` | Reviewed |
 | `TransportEquipmentSealType` | Reviewed |
 | `TransportEquipmentType` | Reviewed |
 | `TransportEventType` | Reviewed |
 | `TransportHandlingUnitType` | Reviewed |
 | `TransportMeansType` | Reviewed |
-| `TransportationServiceType` | Pending |
+| `TransportationServiceType` | Reviewed |
 | `WorkPhaseReferenceType` | Reviewed |
 
 ## Completion rule
