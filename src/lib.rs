@@ -5904,6 +5904,193 @@ fn validate_ubl_contact_type_optional_singletons(root: Node, errors: &mut Vec<St
     }
 }
 
+fn validate_ubl_party_identity_related_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 PartyIdentificationType and PartyNameType each have one
+    // required CBC child. Validate every reachable context, not only Peppol.
+    for (group_name, child_name) in [("PartyIdentification", "ID"), ("PartyName", "Name")] {
+        for group in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == group_name
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            let count = group.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == child_name
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            }).count();
+            if count != 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{group_name} должен содержать ровно один cbc:{child_name}; найдено {count}"
+                ));
+            }
+        }
+    }
+}
+
+fn validate_ubl_language_type_cardinality(root: Node, errors: &mut Vec<String>) {
+    const ELEMENTS: &[&str] = &["Language", "DefaultLanguage", "RequestedLanguage"];
+    for node in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && ELEMENTS.contains(&node.tag_name().name())
+    }) {
+        for field in ["ID", "Name", "LocaleCode"] {
+            let count = node.children().filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == field
+                    && child.tag_name().namespace() == Some(CBC_NS)
+            }).count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    node.tag_name().name()
+                ));
+            }
+        }
+    }
+}
+
+fn validate_ubl_location_type_cardinality(root: Node, errors: &mut Vec<String>) {
+    const ELEMENTS: &[&str] = &[
+        "AtLocation", "DeliveryLocation", "AlternativeDeliveryLocation",
+        "FirstArrivalPortLocation", "FromLocation", "LastExitPortLocation",
+        "LoadingLocation", "LoadingPortLocation", "Location", "OccurenceLocation",
+        "RealizedLocation", "StatusLocation", "ToLocation",
+    ];
+    const CBC_FIELDS: &[&str] = &[
+        "ID", "Description", "Conditions", "CountrySubentity",
+        "CountrySubentityCode", "LocationTypeCode",
+    ];
+    for node in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && ELEMENTS.contains(&node.tag_name().name())
+    }) {
+        for field in CBC_FIELDS {
+            let count = node.children().filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == *field
+                    && child.tag_name().namespace() == Some(CBC_NS)
+            }).count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    node.tag_name().name()
+                ));
+            }
+        }
+        for field in ["Address", "SubsidiaryLocation"] {
+            let count = node.children().filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == field
+                    && child.tag_name().namespace() == Some(CAC_NS)
+            }).count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} допускается не более одного элемента; найдено {count}",
+                    node.tag_name().name()
+                ));
+            }
+        }
+    }
+}
+
+fn validate_ubl_person_type_cardinality(root: Node, errors: &mut Vec<String>) {
+    const ELEMENTS: &[&str] = &["Person", "TechnicalCommitteePerson"];
+    const CBC_FIELDS: &[&str] = &[
+        "ID", "FirstName", "FamilyName", "Title", "MiddleName", "NameSuffix",
+        "JobTitle", "OrganizationDepartment",
+    ];
+    for person in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && ELEMENTS.contains(&node.tag_name().name())
+    }) {
+        for field in CBC_FIELDS {
+            let count = person.children().filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == *field
+                    && child.tag_name().namespace() == Some(CBC_NS)
+            }).count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    person.tag_name().name()
+                ));
+            }
+        }
+        for field in ["Contact", "FinancialAccount"] {
+            let count = person.children().filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == field
+                    && child.tag_name().namespace() == Some(CAC_NS)
+            }).count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} допускается не более одного элемента; найдено {count}",
+                    person.tag_name().name()
+                ));
+            }
+        }
+    }
+}
+
+fn validate_ubl_corporate_registration_scheme_type_cardinality(root: Node, errors: &mut Vec<String>) {
+    for scheme in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "CorporateRegistrationScheme"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for field in ["ID", "Name", "CorporateRegistrationTypeCode"] {
+            let count = scheme.children().filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == field
+                    && child.tag_name().namespace() == Some(CBC_NS)
+            }).count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:CorporateRegistrationScheme/cbc:{field} допускается не более одного элемента; найдено {count}"
+                ));
+            }
+        }
+    }
+}
+
+fn validate_ubl_branch_type_cardinality(root: Node, errors: &mut Vec<String>) {
+    for branch in root.descendants().filter(|node| {
+        node.is_element()
+            && matches!(node.tag_name().name(), "Branch" | "FinancialInstitutionBranch")
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for field in ["ID", "Name"] {
+            let count = branch.children().filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == field
+                    && child.tag_name().namespace() == Some(CBC_NS)
+            }).count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    branch.tag_name().name()
+                ));
+            }
+        }
+        for field in ["FinancialInstitution", "Address"] {
+            let count = branch.children().filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == field
+                    && child.tag_name().namespace() == Some(CAC_NS)
+            }).count();
+            if count > 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} допускается не более одного элемента; найдено {count}",
+                    branch.tag_name().name()
+                ));
+            }
+        }
+    }
+}
+
 fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 PaymentTermsType is reused by these eight CAC elements.
     // PaymentMeansID and Note are repeatable (0..*); all other children
@@ -8551,6 +8738,12 @@ fn validate_document(root: Node) -> Vec<String> {
     }
 
     validate_ubl_country_type_cardinality(root, &mut errors);
+    validate_ubl_party_identity_related_types_cardinality(root, &mut errors);
+    validate_ubl_language_type_cardinality(root, &mut errors);
+    validate_ubl_location_type_cardinality(root, &mut errors);
+    validate_ubl_person_type_cardinality(root, &mut errors);
+    validate_ubl_corporate_registration_scheme_type_cardinality(root, &mut errors);
+    validate_ubl_branch_type_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_ubl_contact_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
@@ -27273,6 +27466,35 @@ mod peppol_common_rule_tests {
             validate_countries(&wrong_namespace).is_empty(),
             "foreign extension elements must not be treated as UBL Country"
         );
+    }
+
+    #[test]
+    fn ubl_party_identity_related_type_cardinality_is_enforced() {
+        let validate = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_party_identity_related_types_cardinality(document.root_element(), &mut errors);
+            validate_ubl_language_type_cardinality(document.root_element(), &mut errors);
+            validate_ubl_location_type_cardinality(document.root_element(), &mut errors);
+            validate_ubl_person_type_cardinality(document.root_element(), &mut errors);
+            validate_ubl_corporate_registration_scheme_type_cardinality(document.root_element(), &mut errors);
+            validate_ubl_branch_type_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let missing_required = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PartyIdentification/><cac:PartyName/></Invoice>"#;
+        let errors = validate(missing_required);
+        assert!(errors.iter().any(|e| e.contains("PartyIdentification") && e.contains("cbc:ID") && e.contains("найдено 0")), "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains("PartyName") && e.contains("cbc:Name") && e.contains("найдено 0")), "{errors:?}");
+
+        let duplicate_singletons = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:PartyIdentification><cbc:ID>A</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>A</cbc:Name></cac:PartyName><cac:Language><cbc:ID>en</cbc:ID><cbc:ID>de</cbc:ID></cac:Language><cac:DeliveryLocation><cbc:Description>A</cbc:Description><cbc:Description>B</cbc:Description></cac:DeliveryLocation><cac:Person><cbc:FirstName>A</cbc:FirstName><cbc:FirstName>B</cbc:FirstName></cac:Person><cac:CorporateRegistrationScheme><cbc:Name>A</cbc:Name><cbc:Name>B</cbc:Name></cac:CorporateRegistrationScheme><cac:Branch><cac:Address/><cac:Address/></cac:Branch></Invoice>"#;
+        let errors = validate(duplicate_singletons);
+        for expected in ["Language", "DeliveryLocation", "Person", "CorporateRegistrationScheme", "Branch"] {
+            assert!(errors.iter().any(|e| e.contains(expected) && e.contains("найдено 2")), "missing duplicate diagnostic for {expected}: {errors:?}");
+        }
+
+        let repeatable_and_foreign = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:Location><cac:ValidityPeriod/><cac:ValidityPeriod/><cac:LocationCoordinate/><cac:LocationCoordinate/></cac:Location><cac:CorporateRegistrationScheme><cac:JurisdictionRegionAddress/><cac:JurisdictionRegionAddress/></cac:CorporateRegistrationScheme><cac:PartyIdentification><ext:ID>A</ext:ID><cbc:ID>B</cbc:ID></cac:PartyIdentification><ext:Person><cbc:FirstName>A</cbc:FirstName><cbc:FirstName>B</cbc:FirstName></ext:Person></Invoice>"#;
+        assert!(validate(repeatable_and_foreign).is_empty(), "repeatable groups and foreign namespaces must not be rejected: {:?}", validate(repeatable_and_foreign));
     }
 
     #[test]
