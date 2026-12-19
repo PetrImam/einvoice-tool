@@ -7153,7 +7153,7 @@ fn validate_ubl_price_reference_period_types_cardinality(root: Node, errors: &mu
         (
             "WorkPhaseReference",
             &["ID", "WorkPhaseCode", "ProgressPercent", "StartDate", "EndDate"],
-            &["WorkOrderDocumentReference"],
+            &[],
             &[],
         ),
         (
@@ -28696,7 +28696,6 @@ mod peppol_common_rule_tests {
                 ("WorkPhaseReference", "cbc", "ProgressPercent"),
                 ("WorkPhaseReference", "cbc", "StartDate"),
                 ("WorkPhaseReference", "cbc", "EndDate"),
-                ("WorkPhaseReference", "cac", "WorkOrderDocumentReference"),
                 ("Period", "cbc", "StartDate"),
                 ("Period", "cbc", "StartTime"),
                 ("Period", "cbc", "EndDate"),
@@ -28731,7 +28730,7 @@ mod peppol_common_rule_tests {
                 "<cac:AdditionalDocumentReference><cbc:ID>id</cbc:ID><cbc:XPath>a</cbc:XPath><cbc:XPath>b</cbc:XPath><cbc:DocumentDescription>a</cbc:DocumentDescription><cbc:DocumentDescription>b</cbc:DocumentDescription></cac:AdditionalDocumentReference>",
                 "<cac:BillingReferenceLine><cbc:ID>id</cbc:ID><cac:AllowanceCharge/><cac:AllowanceCharge/></cac:BillingReferenceLine>",
                 "<cac:ProjectReference><cbc:ID>id</cbc:ID><cac:WorkPhaseReference/><cac:WorkPhaseReference/></cac:ProjectReference>",
-                "<cac:WorkPhaseReference><cbc:WorkPhase>a</cbc:WorkPhase><cbc:WorkPhase>b</cbc:WorkPhase><cac:WorkOrderDocumentReference/><cac:WorkOrderDocumentReference/></cac:WorkPhaseReference>",
+                "<cac:WorkPhaseReference><cbc:WorkPhase>a</cbc:WorkPhase><cbc:WorkPhase>b</cbc:WorkPhase><cac:WorkOrderDocumentReference><cbc:ID>one</cbc:ID></cac:WorkOrderDocumentReference><cac:WorkOrderDocumentReference><cbc:ID>two</cbc:ID></cac:WorkOrderDocumentReference></cac:WorkPhaseReference>",
                 "<cac:Period><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cbc:DescriptionCode>a</cbc:DescriptionCode><cbc:DescriptionCode>b</cbc:DescriptionCode></cac:Period>"
             );
             assert!(
