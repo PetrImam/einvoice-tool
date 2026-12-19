@@ -6229,6 +6229,346 @@ fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<St
     // cac:MeasurementDimension. These are deliberately left repeatable.
 }
 
+
+type TransportAggregateAliasCardinalitySpec =
+    (&'static [&'static str], &'static [TransportFieldCardinalitySpec]);
+
+fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 transport/logistics aggregates reachable from Invoice/CreditNote.
+    // The field lists follow the UBL 2.1 CAC XSD sequence; repeatable 0..n
+    // children are deliberately omitted from singleton checks.
+    let specifications: &[TransportAggregateAliasCardinalitySpec] = &[
+        (
+            &["Consignment", "ChildConsignment"],
+            &[
+                ("ID", CBC_NS, true),
+                ("CarrierAssignedID", CBC_NS, false),
+                ("ConsigneeAssignedID", CBC_NS, false),
+                ("ConsignorAssignedID", CBC_NS, false),
+                ("FreightForwarderAssignedID", CBC_NS, false),
+                ("BrokerAssignedID", CBC_NS, false),
+                ("ContractedCarrierAssignedID", CBC_NS, false),
+                ("PerformingCarrierAssignedID", CBC_NS, false),
+                ("TotalInvoiceAmount", CBC_NS, false),
+                ("DeclaredCustomsValueAmount", CBC_NS, false),
+                ("TariffCode", CBC_NS, false),
+                ("InsurancePremiumAmount", CBC_NS, false),
+                ("GrossWeightMeasure", CBC_NS, false),
+                ("NetWeightMeasure", CBC_NS, false),
+                ("NetNetWeightMeasure", CBC_NS, false),
+                ("ChargeableWeightMeasure", CBC_NS, false),
+                ("GrossVolumeMeasure", CBC_NS, false),
+                ("NetVolumeMeasure", CBC_NS, false),
+                ("LoadingLengthMeasure", CBC_NS, false),
+                ("HazardousRiskIndicator", CBC_NS, false),
+                ("AnimalFoodIndicator", CBC_NS, false),
+                ("HumanFoodIndicator", CBC_NS, false),
+                ("LivestockIndicator", CBC_NS, false),
+                ("BulkCargoIndicator", CBC_NS, false),
+                ("ContainerizedIndicator", CBC_NS, false),
+                ("GeneralCargoIndicator", CBC_NS, false),
+                ("SpecialSecurityIndicator", CBC_NS, false),
+                ("ThirdPartyPayerIndicator", CBC_NS, false),
+                ("SequenceID", CBC_NS, false),
+                ("ShippingPriorityLevelCode", CBC_NS, false),
+                ("HandlingCode", CBC_NS, false),
+                ("TotalGoodsItemQuantity", CBC_NS, false),
+                ("TotalTransportHandlingUnitQuantity", CBC_NS, false),
+                ("InsuranceValueAmount", CBC_NS, false),
+                ("DeclaredForCarriageValueAmount", CBC_NS, false),
+                ("DeclaredStatisticsValueAmount", CBC_NS, false),
+                ("FreeOnBoardValueAmount", CBC_NS, false),
+                ("SplitConsignmentIndicator", CBC_NS, false),
+                ("ConsignmentQuantity", CBC_NS, false),
+                ("ConsolidatableIndicator", CBC_NS, false),
+                ("LoadingSequenceID", CBC_NS, false),
+                ("ChildConsignmentQuantity", CBC_NS, false),
+                ("TotalPackagesQuantity", CBC_NS, false),
+                ("RequestedPickupTransportEvent", CAC_NS, false),
+                ("RequestedDeliveryTransportEvent", CAC_NS, false),
+                ("PlannedPickupTransportEvent", CAC_NS, false),
+                ("PlannedDeliveryTransportEvent", CAC_NS, false),
+                ("ConsigneeParty", CAC_NS, false),
+                ("ExporterParty", CAC_NS, false),
+                ("ConsignorParty", CAC_NS, false),
+                ("ImporterParty", CAC_NS, false),
+                ("CarrierParty", CAC_NS, false),
+                ("FreightForwarderParty", CAC_NS, false),
+                ("NotifyParty", CAC_NS, false),
+                ("OriginalDespatchParty", CAC_NS, false),
+                ("FinalDeliveryParty", CAC_NS, false),
+                ("PerformingCarrierParty", CAC_NS, false),
+                ("SubstituteCarrierParty", CAC_NS, false),
+                ("LogisticsOperatorParty", CAC_NS, false),
+                ("TransportAdvisorParty", CAC_NS, false),
+                ("HazardousItemNotificationParty", CAC_NS, false),
+                ("InsuranceParty", CAC_NS, false),
+                ("MortgageHolderParty", CAC_NS, false),
+                ("BillOfLadingHolderParty", CAC_NS, false),
+                ("OriginalDepartureCountry", CAC_NS, false),
+                ("FinalDestinationCountry", CAC_NS, false),
+                ("TransportContract", CAC_NS, false),
+                ("OriginalDespatchTransportationService", CAC_NS, false),
+                ("FinalDeliveryTransportationService", CAC_NS, false),
+                ("DeliveryTerms", CAC_NS, false),
+                ("PaymentTerms", CAC_NS, false),
+                ("CollectPaymentTerms", CAC_NS, false),
+                ("DisbursementPaymentTerms", CAC_NS, false),
+                ("PrepaidPaymentTerms", CAC_NS, false),
+                ("FirstArrivalPortLocation", CAC_NS, false),
+                ("LastExitPortLocation", CAC_NS, false),
+            ],
+        ),
+        (
+            &["Shipment", "ConsolidatedShipment", "ReferencedShipment", "ReportedShipment"],
+            &[
+                ("ID", CBC_NS, true),
+                ("ShippingPriorityLevelCode", CBC_NS, false),
+                ("HandlingCode", CBC_NS, false),
+                ("GrossWeightMeasure", CBC_NS, false),
+                ("NetWeightMeasure", CBC_NS, false),
+                ("NetNetWeightMeasure", CBC_NS, false),
+                ("GrossVolumeMeasure", CBC_NS, false),
+                ("NetVolumeMeasure", CBC_NS, false),
+                ("TotalGoodsItemQuantity", CBC_NS, false),
+                ("TotalTransportHandlingUnitQuantity", CBC_NS, false),
+                ("InsuranceValueAmount", CBC_NS, false),
+                ("DeclaredCustomsValueAmount", CBC_NS, false),
+                ("DeclaredForCarriageValueAmount", CBC_NS, false),
+                ("DeclaredStatisticsValueAmount", CBC_NS, false),
+                ("FreeOnBoardValueAmount", CBC_NS, false),
+                ("SplitConsignmentIndicator", CBC_NS, false),
+                ("ConsignmentQuantity", CBC_NS, false),
+                ("Delivery", CAC_NS, false),
+                ("ReturnAddress", CAC_NS, false),
+                ("OriginAddress", CAC_NS, false),
+                ("FirstArrivalPortLocation", CAC_NS, false),
+                ("LastExitPortLocation", CAC_NS, false),
+                ("ExportCountry", CAC_NS, false),
+            ],
+        ),
+        (
+            &[
+                "ShipmentStage",
+                "MainCarriageShipmentStage",
+                "PreCarriageShipmentStage",
+                "OnCarriageShipmentStage",
+            ],
+            &[
+                ("ID", CBC_NS, false),
+                ("TransportModeCode", CBC_NS, false),
+                ("TransportMeansTypeCode", CBC_NS, false),
+                ("TransitDirectionCode", CBC_NS, false),
+                ("PreCarriageIndicator", CBC_NS, false),
+                ("OnCarriageIndicator", CBC_NS, false),
+                ("EstimatedDeliveryDate", CBC_NS, false),
+                ("EstimatedDeliveryTime", CBC_NS, false),
+                ("RequiredDeliveryDate", CBC_NS, false),
+                ("RequiredDeliveryTime", CBC_NS, false),
+                ("LoadingSequenceID", CBC_NS, false),
+                ("SuccessiveSequenceID", CBC_NS, false),
+                ("CrewQuantity", CBC_NS, false),
+                ("PassengerQuantity", CBC_NS, false),
+                ("TransitPeriod", CAC_NS, false),
+                ("TransportMeans", CAC_NS, false),
+                ("LoadingPortLocation", CAC_NS, false),
+                ("UnloadingPortLocation", CAC_NS, false),
+                ("TransshipPortLocation", CAC_NS, false),
+                ("LoadingTransportEvent", CAC_NS, false),
+                ("ExaminationTransportEvent", CAC_NS, false),
+                ("AvailabilityTransportEvent", CAC_NS, false),
+                ("ExportationTransportEvent", CAC_NS, false),
+                ("DischargeTransportEvent", CAC_NS, false),
+                ("WarehousingTransportEvent", CAC_NS, false),
+                ("TakeoverTransportEvent", CAC_NS, false),
+                ("OptionalTakeoverTransportEvent", CAC_NS, false),
+                ("DropoffTransportEvent", CAC_NS, false),
+                ("ActualPickupTransportEvent", CAC_NS, false),
+                ("DeliveryTransportEvent", CAC_NS, false),
+                ("ReceiptTransportEvent", CAC_NS, false),
+                ("StorageTransportEvent", CAC_NS, false),
+                ("AcceptanceTransportEvent", CAC_NS, false),
+                ("TerminalOperatorParty", CAC_NS, false),
+                ("CustomsAgentParty", CAC_NS, false),
+                ("EstimatedTransitPeriod", CAC_NS, false),
+                ("FreightChargeLocation", CAC_NS, false),
+                ("RequestedDepartureTransportEvent", CAC_NS, false),
+                ("RequestedArrivalTransportEvent", CAC_NS, false),
+                ("PlannedDepartureTransportEvent", CAC_NS, false),
+                ("PlannedArrivalTransportEvent", CAC_NS, false),
+                ("ActualDepartureTransportEvent", CAC_NS, false),
+                ("ActualArrivalTransportEvent", CAC_NS, false),
+                ("EstimatedDepartureTransportEvent", CAC_NS, false),
+                ("EstimatedArrivalTransportEvent", CAC_NS, false),
+                ("ReportingPerson", CAC_NS, false),
+                ("SecurityOfficerPerson", CAC_NS, false),
+                ("MasterPerson", CAC_NS, false),
+                ("ShipsSurgeonPerson", CAC_NS, false),
+            ],
+        ),
+        (
+            &[
+                "TransportEquipment",
+                "AttachedTransportEquipment",
+                "ContainedInTransportEquipment",
+                "ContainingTransportEquipment",
+                "SupportedTransportEquipment",
+                "UnsupportedTransportEquipment",
+            ],
+            &[
+                ("ID", CBC_NS, false),
+                ("TransportEquipmentTypeCode", CBC_NS, false),
+                ("ProviderTypeCode", CBC_NS, false),
+                ("OwnerTypeCode", CBC_NS, false),
+                ("SizeTypeCode", CBC_NS, false),
+                ("DispositionCode", CBC_NS, false),
+                ("FullnessIndicationCode", CBC_NS, false),
+                ("RefrigerationOnIndicator", CBC_NS, false),
+                ("ReturnabilityIndicator", CBC_NS, false),
+                ("LegalStatusIndicator", CBC_NS, false),
+                ("AirFlowPercent", CBC_NS, false),
+                ("HumidityPercent", CBC_NS, false),
+                ("AnimalFoodApprovedIndicator", CBC_NS, false),
+                ("HumanFoodApprovedIndicator", CBC_NS, false),
+                ("DangerousGoodsApprovedIndicator", CBC_NS, false),
+                ("RefrigeratedIndicator", CBC_NS, false),
+                ("Characteristics", CBC_NS, false),
+                ("GrossWeightMeasure", CBC_NS, false),
+                ("GrossVolumeMeasure", CBC_NS, false),
+                ("TareWeightMeasure", CBC_NS, false),
+                ("TrackingDeviceCode", CBC_NS, false),
+                ("PowerIndicator", CBC_NS, false),
+                ("TraceID", CBC_NS, false),
+                ("MinimumTemperature", CAC_NS, false),
+                ("MaximumTemperature", CAC_NS, false),
+                ("ProviderParty", CAC_NS, false),
+                ("LoadingProofParty", CAC_NS, false),
+                ("SupplierParty", CAC_NS, false),
+                ("OwnerParty", CAC_NS, false),
+                ("OperatingParty", CAC_NS, false),
+                ("LoadingLocation", CAC_NS, false),
+                ("UnloadingLocation", CAC_NS, false),
+                ("StorageLocation", CAC_NS, false),
+                ("ApplicableTransportMeans", CAC_NS, false),
+                ("Delivery", CAC_NS, false),
+                ("Pickup", CAC_NS, false),
+                ("Despatch", CAC_NS, false),
+            ],
+        ),
+        (
+            &["TransportEquipmentSeal"],
+            &[
+                ("ID", CBC_NS, true),
+                ("SealIssuerTypeCode", CBC_NS, false),
+                ("Condition", CBC_NS, false),
+                ("SealStatusCode", CBC_NS, false),
+                ("SealingPartyType", CBC_NS, false),
+            ],
+        ),
+        (
+            &["TransportHandlingUnit", "PackagedTransportHandlingUnit"],
+            &[
+                ("ID", CBC_NS, false),
+                ("TransportHandlingUnitTypeCode", CBC_NS, false),
+                ("HandlingCode", CBC_NS, false),
+                ("HazardousRiskIndicator", CBC_NS, false),
+                ("TotalGoodsItemQuantity", CBC_NS, false),
+                ("TotalPackageQuantity", CBC_NS, false),
+                ("TraceID", CBC_NS, false),
+                ("MinimumTemperature", CAC_NS, false),
+                ("MaximumTemperature", CAC_NS, false),
+                ("FloorSpaceMeasurementDimension", CAC_NS, false),
+                ("PalletSpaceMeasurementDimension", CAC_NS, false),
+            ],
+        ),
+        (
+            &[
+                "TransportEvent",
+                "AcceptanceTransportEvent",
+                "ActualArrivalTransportEvent",
+                "ActualDepartureTransportEvent",
+                "ActualPickupTransportEvent",
+                "ActualWaypointTransportEvent",
+                "AvailabilityTransportEvent",
+                "DeliveryTransportEvent",
+                "DetentionTransportEvent",
+                "DischargeTransportEvent",
+                "DropoffTransportEvent",
+                "EstimatedArrivalTransportEvent",
+                "EstimatedDepartureTransportEvent",
+                "ExaminationTransportEvent",
+                "ExportationTransportEvent",
+                "HandlingTransportEvent",
+                "LoadingTransportEvent",
+                "OptionalTakeoverTransportEvent",
+                "PickupTransportEvent",
+                "PlannedArrivalTransportEvent",
+                "PlannedDepartureTransportEvent",
+                "PlannedWaypointTransportEvent",
+                "PositioningTransportEvent",
+                "QuarantineTransportEvent",
+                "ReceiptTransportEvent",
+                "RequestedArrivalTransportEvent",
+                "RequestedDepartureTransportEvent",
+                "RequestedWaypointTransportEvent",
+                "StorageTransportEvent",
+                "TakeoverTransportEvent",
+                "WarehousingTransportEvent",
+            ],
+            &[
+                ("IdentificationID", CBC_NS, false),
+                ("OccurrenceDate", CBC_NS, false),
+                ("OccurrenceTime", CBC_NS, false),
+                ("TransportEventTypeCode", CBC_NS, false),
+                ("CompletionIndicator", CBC_NS, false),
+                ("ReportedShipment", CAC_NS, false),
+                ("Location", CAC_NS, false),
+                ("Signature", CAC_NS, false),
+            ],
+        ),
+    ];
+
+    for (aliases, fields) in specifications {
+        for parent in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && aliases.contains(&node.tag_name().name())
+        }) {
+            for (field, namespace, required) in *fields {
+                let count = parent
+                    .children()
+                    .filter(|child| {
+                        child.is_element()
+                            && child.tag_name().name() == *field
+                            && child.tag_name().namespace() == Some(*namespace)
+                    })
+                    .count();
+                if (*required && count != 1) || (!*required && count > 1) {
+                    let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
+                    let expectation = if *required {
+                        "должен содержать ровно один"
+                    } else {
+                        "допускается не более одного"
+                    };
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} элемент; найдено {count}",
+                        parent.tag_name().name(),
+                        prefix
+                    ));
+                }
+            }
+        }
+    }
+
+    // Repeatable children intentionally excluded from singleton checks:
+    // Consignment and Shipment descriptions/instructions, child consignments,
+    // transport events, shipment stages and handling units; ShipmentStage
+    // carrier/person/event lists; TransportEquipment references, information,
+    // dimensions, seals, events, equipment, packages and goods; TransportEvent
+    // descriptions, statuses, contacts and periods; TransportHandlingUnit
+    // handling instructions, marks, packages, equipment, dimensions and status.
+}
+
 fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 PaymentTermsType is reused by these eight CAC elements.
     // PaymentMeansID and Note are repeatable (0..*); all other children
@@ -8883,6 +9223,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_corporate_registration_scheme_type_cardinality(root, &mut errors);
     validate_ubl_branch_type_cardinality(root, &mut errors);
     validate_ubl_transport_mode_types_cardinality(root, &mut errors);
+    validate_ubl_transport_logistics_types_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_ubl_contact_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
@@ -27724,6 +28065,59 @@ mod peppol_common_rule_tests {
         assert!(
             validate(repeatable_and_foreign).is_empty(),
             "repeatable children and foreign namespaces must remain valid: {:?}",
+            validate(repeatable_and_foreign)
+        );
+    }
+
+    #[test]
+    fn ubl_transport_logistics_type_cardinality_is_enforced() {
+        let validate = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_transport_logistics_types_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let missing_required = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"><cac:Consignment/><cac:Shipment/><cac:TransportEquipmentSeal/></Invoice>"#;
+        let errors = validate(missing_required);
+        for expected in ["Consignment", "Shipment", "TransportEquipmentSeal"] {
+            assert!(
+                errors.iter().any(|error| error.contains(expected) && error.contains("найдено 0")),
+                "missing required identifier for {expected}: {errors:?}"
+            );
+        }
+
+        let duplicate_singletons = r#"<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+            <cac:Consignment><cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID><cbc:CarrierAssignedID>a</cbc:CarrierAssignedID><cbc:CarrierAssignedID>b</cbc:CarrierAssignedID></cac:Consignment>
+            <cac:Shipment><cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID><cbc:GrossWeightMeasure>1</cbc:GrossWeightMeasure><cbc:GrossWeightMeasure>2</cbc:GrossWeightMeasure></cac:Shipment>
+            <cac:ShipmentStage><cbc:TransportModeCode>1</cbc:TransportModeCode><cbc:TransportModeCode>2</cbc:TransportModeCode><cac:TransportMeans/><cac:TransportMeans/></cac:ShipmentStage>
+            <cac:TransportEquipment><cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID><cac:ApplicableTransportMeans/><cac:ApplicableTransportMeans/></cac:TransportEquipment>
+            <cac:TransportEquipmentSeal><cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID></cac:TransportEquipmentSeal>
+            <cac:TransportHandlingUnit><cbc:TraceID>one</cbc:TraceID><cbc:TraceID>two</cbc:TraceID></cac:TransportHandlingUnit>
+            <cac:TransportEvent><cbc:OccurrenceDate>2026-01-01</cbc:OccurrenceDate><cbc:OccurrenceDate>2026-01-02</cbc:OccurrenceDate><cac:Location/><cac:Location/></cac:TransportEvent>
+        </CreditNote>"#;
+        let errors = validate(duplicate_singletons);
+        for expected in [
+            "Consignment", "Shipment", "ShipmentStage", "TransportEquipment",
+            "TransportEquipmentSeal", "TransportHandlingUnit", "TransportEvent",
+        ] {
+            assert!(
+                errors.iter().any(|error| error.contains(expected) && error.contains("найдено 2")),
+                "duplicate singleton must be rejected for {expected}: {errors:?}"
+            );
+        }
+
+        let repeatable_and_foreign = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension">
+            <cac:Consignment><cbc:ID>C1</cbc:ID><cbc:SummaryDescription>a</cbc:SummaryDescription><cbc:SummaryDescription>b</cbc:SummaryDescription><cac:TransportEvent/><cac:TransportEvent/></cac:Consignment>
+            <cac:Shipment><cbc:ID>S1</cbc:ID><cbc:HandlingInstructions>a</cbc:HandlingInstructions><cbc:HandlingInstructions>b</cbc:HandlingInstructions><cac:Consignment/><cac:Consignment/><cac:ShipmentStage/><cac:ShipmentStage/></cac:Shipment>
+            <cac:TransportEquipment><cbc:ReferencedConsignmentID>a</cbc:ReferencedConsignmentID><cbc:ReferencedConsignmentID>b</cbc:ReferencedConsignmentID><cac:TransportEquipmentSeal><cbc:ID>seal-1</cbc:ID></cac:TransportEquipmentSeal><cac:TransportEquipmentSeal><cbc:ID>seal-2</cbc:ID></cac:TransportEquipmentSeal></cac:TransportEquipment>
+            <cac:TransportHandlingUnit><cbc:HandlingInstructions>a</cbc:HandlingInstructions><cbc:HandlingInstructions>b</cbc:HandlingInstructions><cac:Package/><cac:Package/></cac:TransportHandlingUnit>
+            <cac:TransportEvent><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cac:CurrentStatus/><cac:CurrentStatus/><cac:Contact/><cac:Contact/><cac:Period/><cac:Period/></cac:TransportEvent>
+            <cac:TransportEquipmentSeal><cbc:ID>seal-3</cbc:ID><ext:Condition>a</ext:Condition><ext:Condition>b</ext:Condition></cac:TransportEquipmentSeal>
+        </Invoice>"#;
+        assert!(
+            validate(repeatable_and_foreign).is_empty(),
+            "repeatable children and foreign namespace elements must not be rejected: {:?}",
             validate(repeatable_and_foreign)
         );
     }
