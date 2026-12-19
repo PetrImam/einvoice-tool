@@ -28873,6 +28873,119 @@ mod peppol_common_rule_tests {
     }
 
     #[test]
+    fn ubl_despatch_receipt_status_temperature_types_enforce_cardinality() {
+        let validate = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_despatch_receipt_status_temperature_types_cardinality(
+                document.root_element(),
+                &mut errors,
+            );
+            errors
+        };
+
+        for root_name in ["Invoice", "CreditNote"] {
+            let namespace = if root_name == "Invoice" {
+                "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+            } else {
+                "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+            };
+            let missing_required = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"><cac:DespatchLine/><cac:ReceiptLine/><cac:AdditionalTemperature/></{root_name}>"#
+            );
+            let errors = validate(&missing_required);
+            for (element, field) in [
+                ("DespatchLine", "cbc:ID"),
+                ("DespatchLine", "cac:Item"),
+                ("DespatchLine", "cac:OrderLineReference"),
+                ("ReceiptLine", "cbc:ID"),
+                ("AdditionalTemperature", "cbc:AttributeID"),
+                ("AdditionalTemperature", "cbc:Measure"),
+            ] {
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(element) && error.contains(field) && error.contains("найдено 0")
+                    }),
+                    "missing required {field} for {element} in {root_name}: {errors:?}"
+                );
+            }
+        }
+
+        let duplicate_singletons = r#"<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+            <cac:Despatch><cbc:ActualDespatchDate>a</cbc:ActualDespatchDate><cbc:ActualDespatchDate>b</cbc:ActualDespatchDate><cac:CarrierParty/><cac:CarrierParty/></cac:Despatch>
+            <cac:Pickup><cbc:EarliestPickupDate>a</cbc:EarliestPickupDate><cbc:EarliestPickupDate>b</cbc:EarliestPickupDate><cac:PickupParty/><cac:PickupParty/></cac:Pickup>
+            <cac:DespatchLine><cbc:ID>1</cbc:ID><cbc:UUID>a</cbc:UUID><cbc:UUID>b</cbc:UUID><cac:OrderLineReference/><cac:Item/></cac:DespatchLine>
+            <cac:ReceiptLine><cbc:ID>1</cbc:ID><cbc:ReceivedQuantity>1</cbc:ReceivedQuantity><cbc:ReceivedQuantity>2</cbc:ReceivedQuantity><cac:OrderLineReference/><cac:OrderLineReference/></cac:ReceiptLine>
+            <cac:CurrentStatus><cbc:ConditionCode>a</cbc:ConditionCode><cbc:ConditionCode>b</cbc:ConditionCode></cac:CurrentStatus>
+            <cac:Temperature><cbc:AttributeID>x</cbc:AttributeID><cbc:Measure>1</cbc:Measure><cbc:Measure>2</cbc:Measure></cac:Temperature>
+        </CreditNote>"#;
+        let errors = validate(duplicate_singletons);
+        for expected in [
+            "Despatch",
+            "Pickup",
+            "DespatchLine",
+            "ReceiptLine",
+            "CurrentStatus",
+            "Temperature",
+        ] {
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(expected) && error.contains("найдено 2")
+                }),
+                "duplicate singleton must be rejected for {expected}: {errors:?}"
+            );
+        }
+
+        let aliases = [
+            ("HandlingUnitDespatchLine", "UUID", "cbc"),
+            ("ReceivedHandlingUnitReceiptLine", "ReceivedDate", "cbc"),
+            ("Status", "SequenceID", "cbc"),
+            ("EmergencyTemperature", "AttributeID", "cbc"),
+            ("FlashpointTemperature", "Measure", "cbc"),
+            ("MaximumTemperature", "Measure", "cbc"),
+            ("MinimumTemperature", "Measure", "cbc"),
+            ("AdditionalTemperature", "Measure", "cbc"),
+        ];
+        for (alias, field, prefix) in aliases {
+            let children = if field == "Measure" || field == "AttributeID" {
+                format!("<{prefix}:{field}>one</{prefix}:{field}><{prefix}:{field}>two</{prefix}:{field}>")
+            } else {
+                format!("<{prefix}:{field}>one</{prefix}:{field}><{prefix}:{field}>two</{prefix}:{field}>")
+            };
+            let required = match alias {
+                "HandlingUnitDespatchLine" => "<cbc:ID>1</cbc:ID><cac:OrderLineReference/><cac:Item/>",
+                "ReceivedHandlingUnitReceiptLine" => "<cbc:ID>1</cbc:ID>",
+                "EmergencyTemperature" | "FlashpointTemperature" | "MaximumTemperature" | "MinimumTemperature" | "AdditionalTemperature" => {
+                    if field == "Measure" { "<cbc:AttributeID>x</cbc:AttributeID>" } else { "<cbc:Measure>1</cbc:Measure>" }
+                }
+                _ => "",
+            };
+            let xml = format!(
+                r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:{alias}>{required}{children}</cac:{alias}></Invoice>"#
+            );
+            let errors = validate(&xml);
+            assert!(
+                errors.iter().any(|error| error.contains(alias) && error.contains("найдено 2")),
+                "duplicate singleton must be rejected for alias {alias}: {errors:?}"
+            );
+        }
+
+        let repeatable_and_foreign = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension">
+            <cac:Despatch><cbc:Instructions>a</cbc:Instructions><cbc:Instructions>b</cbc:Instructions><cac:NotifyParty/><cac:NotifyParty/></cac:Despatch>
+            <cac:DespatchLine><cbc:ID>1</cbc:ID><cbc:Note>a</cbc:Note><cbc:Note>b</cbc:Note><cbc:BackorderReason>a</cbc:BackorderReason><cbc:BackorderReason>b</cbc:BackorderReason><cac:OrderLineReference/><cac:OrderLineReference/><cac:Item/></cac:DespatchLine>
+            <cac:ReceiptLine><cbc:ID>1</cbc:ID><cbc:Note>a</cbc:Note><cbc:Note>b</cbc:Note><cbc:RejectReason>a</cbc:RejectReason><cbc:RejectReason>b</cbc:RejectReason><cac:DespatchLineReference/><cac:DespatchLineReference/><cac:Item/><cac:Item/><cac:Shipment/><cac:Shipment/></cac:ReceiptLine>
+            <cac:Status><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cbc:StatusReason>a</cbc:StatusReason><cbc:StatusReason>b</cbc:StatusReason><cbc:Text>a</cbc:Text><cbc:Text>b</cbc:Text><cac:Condition/><cac:Condition/></cac:Status>
+            <cac:Temperature><cbc:AttributeID>x</cbc:AttributeID><cbc:Measure>1</cbc:Measure><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description></cac:Temperature>
+            <cac:Pickup><ext:ID>a</ext:ID><ext:ID>b</ext:ID></cac:Pickup>
+        </Invoice>"#;
+        assert!(
+            validate(repeatable_and_foreign).is_empty(),
+            "repeatable children and foreign namespace elements must not be rejected: {:?}",
+            validate(repeatable_and_foreign)
+        );
+    }
+
+    #[test]
     fn ubl_contact_type_optional_singletons_reject_duplicates_in_all_contexts() {
         let validate_contacts = |xml: &str| {
             let document = parse_document(xml).expect("test XML must parse");
