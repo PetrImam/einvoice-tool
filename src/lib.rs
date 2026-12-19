@@ -28028,12 +28028,36 @@ mod peppol_common_rule_tests {
             ("PreCarriageShipmentStage", "TransportModeCode", "cbc"),
             ("OnCarriageShipmentStage", "TransportModeCode", "cbc"),
             ("TransportEquipment", "TransportEquipmentTypeCode", "cbc"),
-            ("AttachedTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
-            ("ContainedInTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
-            ("ContainingTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
-            ("ReferencedTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
-            ("SupportedTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
-            ("UnsupportedTransportEquipment", "TransportEquipmentTypeCode", "cbc"),
+            (
+                "AttachedTransportEquipment",
+                "TransportEquipmentTypeCode",
+                "cbc",
+            ),
+            (
+                "ContainedInTransportEquipment",
+                "TransportEquipmentTypeCode",
+                "cbc",
+            ),
+            (
+                "ContainingTransportEquipment",
+                "TransportEquipmentTypeCode",
+                "cbc",
+            ),
+            (
+                "ReferencedTransportEquipment",
+                "TransportEquipmentTypeCode",
+                "cbc",
+            ),
+            (
+                "SupportedTransportEquipment",
+                "TransportEquipmentTypeCode",
+                "cbc",
+            ),
+            (
+                "UnsupportedTransportEquipment",
+                "TransportEquipmentTypeCode",
+                "cbc",
+            ),
             ("TransportEquipmentSeal", "Condition", "cbc"),
             ("TransportHandlingUnit", "TraceID", "cbc"),
             ("PackagedTransportHandlingUnit", "TraceID", "cbc"),
@@ -28084,7 +28108,9 @@ mod peppol_common_rule_tests {
             );
             let errors = validate(&xml);
             assert!(
-                errors.iter().any(|error| error.contains(alias) && error.contains("найдено 2")),
+                errors
+                    .iter()
+                    .any(|error| error.contains(alias) && error.contains("найдено 2")),
                 "duplicate singleton must be rejected for alias {alias}: {errors:?}"
             );
         }
