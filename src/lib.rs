@@ -6590,6 +6590,112 @@ fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mu
     );
 }
 
+
+fn validate_ubl_price_reference_period_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 pricing, document-reference, line-reference, project, and period aggregates.
+    // Only direct children in their exact CBC/CAC namespaces are counted.
+    const CONTEXTS: &[(&str, &[&str], &[&str], &[&str])] = &[
+        ("DependentPriceReference", &["Percent"], &["LocationAddress", "DependentLineReference"], &[]),
+        ("ItemPriceExtension", &["Amount"], &[], &["Amount"]),
+        ("PriceList", &["ID", "StatusCode"], &["PreviousPriceList"], &[]),
+        ("PreviousPriceList", &["ID", "StatusCode"], &["PreviousPriceList"], &[]),
+        ("Price", &["PriceAmount", "BaseQuantity", "PriceTypeCode", "PriceType", "OrderableUnitFactorRate"], &["PriceList", "PricingExchangeRate"], &["PriceAmount"]),
+        ("AlternativeConditionPrice", &["PriceAmount", "BaseQuantity", "PriceTypeCode", "PriceType", "OrderableUnitFactorRate"], &["PriceList", "PricingExchangeRate"], &["PriceAmount"]),
+        ("PricingReference", &[], &["OriginalItemLocationQuantity"], &[]),
+        ("AdditionalDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("CatalogueDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("ContractDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("CreditNoteDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("DebitNoteDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("DespatchDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("DocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("IdentityDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("InvoiceDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("ItemSpecificationDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("MandateDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("OriginalDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("OriginatorDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("ReceiptDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("RegistryCertificateDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("ReminderDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("SelfBilledCreditNoteDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("SelfBilledInvoiceDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("ShipmentDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("StatementDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("WorkOrderDocumentReference", &["CopyIndicator", "UUID", "IssueDate", "IssueTime", "DocumentTypeCode", "DocumentType", "LanguageID", "LocaleCode", "VersionID", "DocumentStatusCode"], &["Attachment", "ValidityPeriod", "IssuerParty", "ResultOfVerification"], &["ID"]),
+        ("BillingReferenceLine", &["Amount"], &["AllowanceCharge"], &["ID"]),
+        ("DependentLineReference", &["UUID", "LineStatusCode"], &["DocumentReference"], &["LineID"]),
+        ("DespatchLineReference", &["UUID", "LineStatusCode"], &["DocumentReference"], &["LineID"]),
+        ("ReceiptLineReference", &["UUID", "LineStatusCode"], &["DocumentReference"], &["LineID"]),
+        ("OrderLineReference", &["SalesOrderLineID", "UUID", "LineStatusCode"], &["OrderReference"], &["LineID"]),
+        ("OrderReference", &["SalesOrderID", "CopyIndicator", "UUID", "IssueDate", "IssueTime", "CustomerReference", "OrderTypeCode"], &["DocumentReference"], &["ID"]),
+        ("ProjectReference", &["UUID", "IssueDate"], &[], &["ID"]),
+        ("WorkPhaseReference", &["WorkPhaseCode", "ProgressPercent", "StartDate", "EndDate"], &["WorkOrderDocumentReference"], &[]),
+        ("EstimatedDeliveryPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("EstimatedDespatchPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("EstimatedDurationPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("EstimatedTransitPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("InvoicePeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("NominationPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("PaymentReversalPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("PenaltyPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("Period", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("PromisedDeliveryPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("RequestedDeliveryPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("RequestedDespatchPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("SettlementPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("TransitPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("UsabilityPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+        ("ValidityPeriod", &["StartDate", "StartTime", "EndDate", "EndTime", "DurationMeasure"], &[], &[]),
+    ];
+
+    for (context_name, cbc_fields, cac_fields, required_cbc_fields) in CONTEXTS {
+        for context in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == *context_name
+                && node.tag_name().namespace() == Some(CAC_NS)
+        }) {
+            for (field, namespace) in cbc_fields
+                .iter()
+                .map(|field| (*field, CBC_NS))
+                .chain(cac_fields.iter().map(|field| (*field, CAC_NS)))
+            {
+                let count = context
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == field
+                            && node.tag_name().namespace() == Some(namespace)
+                    })
+                    .count();
+                if count > 1 {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} допускается не более одного элемента; найдено {count}",
+                        if namespace == CBC_NS { "cbc:" } else { "cac:" },
+                        field
+                    ));
+                }
+            }
+
+            for field in *required_cbc_fields {
+                let count = context
+                    .children()
+                    .filter(|node| {
+                        node.is_element()
+                            && node.tag_name().name() == *field
+                            && node.tag_name().namespace() == Some(CBC_NS)
+                    })
+                    .count();
+                if count == 0 {
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} должен содержать обязательный cbc:{field}"
+                    ));
+                }
+            }
+        }
+    }
+}
+
 fn validate_ubl_exchange_rate_type_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 ExchangeRateType is reused by document-level exchange rates,
     // Price/PricingExchangeRate, and PaymentTerms/ExchangeRate.
@@ -7743,6 +7849,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_payment_related_types_cardinality(root, &mut errors);
     validate_ubl_item_related_types_cardinality(root, &mut errors);
     validate_ubl_product_characteristic_types_cardinality(root, &mut errors);
+    validate_ubl_price_reference_period_types_cardinality(root, &mut errors);
     validate_ubl_exchange_rate_type_cardinality(root, &mut errors);
     validate_ubl_monetary_total_type_cardinality(root, &mut errors);
     validate_tax_and_delivery_structure(root, &mut errors);
@@ -27762,4 +27869,151 @@ mod peppol_common_rule_tests {
             );
         }
     }
+
+    #[test]
+    fn ubl_price_reference_period_type_cardinality_is_enforced_for_invoice_and_credit_note() {
+        let validate = |root_name: &str, body: &str| {
+            let namespace = if root_name == "Invoice" { INVOICE_NS } else { CREDIT_NOTE_NS };
+            let line_name = if root_name == "Invoice" { "InvoiceLine" } else { "CreditNoteLine" };
+            let xml = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension"><cac:{line_name}>{body}</cac:{line_name}></{root_name}>"#
+            );
+            let document = parse_document(&xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_price_reference_period_types_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        let required = [
+            ("ItemPriceExtension", "Amount"),
+            ("Price", "PriceAmount"),
+            ("AlternativeConditionPrice", "PriceAmount"),
+            ("AdditionalDocumentReference", "ID"),
+            ("InvoiceDocumentReference", "ID"),
+            ("BillingReferenceLine", "ID"),
+            ("DependentLineReference", "LineID"),
+            ("DespatchLineReference", "LineID"),
+            ("ReceiptLineReference", "LineID"),
+            ("OrderLineReference", "LineID"),
+            ("OrderReference", "ID"),
+            ("ProjectReference", "ID"),
+        ];
+        for root_name in ["Invoice", "CreditNote"] {
+            for (context, field) in required {
+                let errors = validate(root_name, &format!("<cac:{context}/>"));
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains(&format!("cbc:{field}"))
+                            && error.contains("обязательный")
+                    }),
+                    "{context} must require cbc:{field} for {root_name}: {errors:?}"
+                );
+            }
+
+            let singleton_cases = [
+                ("DependentPriceReference", "cbc", "Percent"),
+                ("DependentPriceReference", "cac", "LocationAddress"),
+                ("DependentPriceReference", "cac", "DependentLineReference"),
+                ("ItemPriceExtension", "cbc", "Amount"),
+                ("PriceList", "cbc", "ID"),
+                ("PriceList", "cbc", "StatusCode"),
+                ("PriceList", "cac", "PreviousPriceList"),
+                ("Price", "cbc", "PriceAmount"),
+                ("Price", "cbc", "BaseQuantity"),
+                ("Price", "cbc", "PriceTypeCode"),
+                ("Price", "cbc", "PriceType"),
+                ("Price", "cbc", "OrderableUnitFactorRate"),
+                ("Price", "cac", "PriceList"),
+                ("Price", "cac", "PricingExchangeRate"),
+                ("PricingReference", "cac", "OriginalItemLocationQuantity"),
+                ("AdditionalDocumentReference", "cbc", "CopyIndicator"),
+                ("AdditionalDocumentReference", "cbc", "UUID"),
+                ("AdditionalDocumentReference", "cbc", "IssueDate"),
+                ("AdditionalDocumentReference", "cbc", "IssueTime"),
+                ("AdditionalDocumentReference", "cbc", "DocumentTypeCode"),
+                ("AdditionalDocumentReference", "cbc", "DocumentType"),
+                ("AdditionalDocumentReference", "cbc", "LanguageID"),
+                ("AdditionalDocumentReference", "cbc", "LocaleCode"),
+                ("AdditionalDocumentReference", "cbc", "VersionID"),
+                ("AdditionalDocumentReference", "cbc", "DocumentStatusCode"),
+                ("AdditionalDocumentReference", "cac", "Attachment"),
+                ("AdditionalDocumentReference", "cac", "ValidityPeriod"),
+                ("AdditionalDocumentReference", "cac", "IssuerParty"),
+                ("AdditionalDocumentReference", "cac", "ResultOfVerification"),
+                ("BillingReferenceLine", "cbc", "Amount"),
+                ("BillingReferenceLine", "cac", "AllowanceCharge"),
+                ("DependentLineReference", "cbc", "UUID"),
+                ("DependentLineReference", "cbc", "LineStatusCode"),
+                ("DependentLineReference", "cac", "DocumentReference"),
+                ("OrderLineReference", "cbc", "SalesOrderLineID"),
+                ("OrderLineReference", "cbc", "UUID"),
+                ("OrderLineReference", "cbc", "LineStatusCode"),
+                ("OrderLineReference", "cac", "OrderReference"),
+                ("OrderReference", "cbc", "SalesOrderID"),
+                ("OrderReference", "cbc", "CopyIndicator"),
+                ("OrderReference", "cbc", "UUID"),
+                ("OrderReference", "cbc", "IssueDate"),
+                ("OrderReference", "cbc", "IssueTime"),
+                ("OrderReference", "cbc", "CustomerReference"),
+                ("OrderReference", "cbc", "OrderTypeCode"),
+                ("OrderReference", "cac", "DocumentReference"),
+                ("ProjectReference", "cbc", "UUID"),
+                ("ProjectReference", "cbc", "IssueDate"),
+                ("WorkPhaseReference", "cbc", "WorkPhaseCode"),
+                ("WorkPhaseReference", "cbc", "ProgressPercent"),
+                ("WorkPhaseReference", "cbc", "StartDate"),
+                ("WorkPhaseReference", "cbc", "EndDate"),
+                ("WorkPhaseReference", "cac", "WorkOrderDocumentReference"),
+                ("Period", "cbc", "StartDate"),
+                ("Period", "cbc", "StartTime"),
+                ("Period", "cbc", "EndDate"),
+                ("Period", "cbc", "EndTime"),
+                ("Period", "cbc", "DurationMeasure"),
+            ];
+            for (context, prefix, field) in singleton_cases {
+                let child = if prefix == "cbc" {
+                    format!("<cbc:{field}>one</cbc:{field}><cbc:{field}>two</cbc:{field}>")
+                } else {
+                    format!("<cac:{field}/><cac:{field}/>")
+                };
+                let errors = validate(root_name, &format!("<cac:{context}>{child}</cac:{context}>"));
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains(&format!("{prefix}:{field}"))
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
+                );
+            }
+
+            let repeatable = concat!(
+                "<cac:ItemPriceExtension><cbc:Amount>1</cbc:Amount><cac:TaxTotal/><cac:TaxTotal/></cac:ItemPriceExtension>",
+                "<cac:PriceList><cac:ValidityPeriod/><cac:ValidityPeriod/></cac:PriceList>",
+                "<cac:Price><cbc:PriceAmount>1</cbc:PriceAmount><cbc:PriceChangeReason>a</cbc:PriceChangeReason><cbc:PriceChangeReason>b</cbc:PriceChangeReason><cac:ValidityPeriod/><cac:ValidityPeriod/><cac:AllowanceCharge/><cac:AllowanceCharge/></cac:Price>",
+                "<cac:PricingReference><cac:AlternativeConditionPrice><cbc:PriceAmount>1</cbc:PriceAmount></cac:AlternativeConditionPrice><cac:AlternativeConditionPrice><cbc:PriceAmount>2</cbc:PriceAmount></cac:AlternativeConditionPrice></cac:PricingReference>",
+                "<cac:AdditionalDocumentReference><cbc:ID>id</cbc:ID><cbc:XPath>a</cbc:XPath><cbc:XPath>b</cbc:XPath><cbc:DocumentDescription>a</cbc:DocumentDescription><cbc:DocumentDescription>b</cbc:DocumentDescription></cac:AdditionalDocumentReference>",
+                "<cac:BillingReferenceLine><cbc:ID>id</cbc:ID><cac:AllowanceCharge/><cac:AllowanceCharge/></cac:BillingReferenceLine>",
+                "<cac:ProjectReference><cbc:ID>id</cbc:ID><cac:WorkPhaseReference/><cac:WorkPhaseReference/></cac:ProjectReference>",
+                "<cac:WorkPhaseReference><cbc:WorkPhase>a</cbc:WorkPhase><cbc:WorkPhase>b</cbc:WorkPhase><cac:WorkOrderDocumentReference/><cac:WorkOrderDocumentReference/></cac:WorkPhaseReference>",
+                "<cac:Period><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cbc:DescriptionCode>a</cbc:DescriptionCode><cbc:DescriptionCode>b</cbc:DescriptionCode></cac:Period>"
+            );
+            assert!(
+                validate(root_name, repeatable).is_empty(),
+                "UBL repeatable children must remain repeatable for {root_name}: {:?}",
+                validate(root_name, repeatable)
+            );
+
+            let foreign_and_nested = concat!(
+                "<cac:AdditionalDocumentReference><cbc:ID>valid</cbc:ID><ext:UUID>a</ext:UUID><ext:UUID>b</ext:UUID>",
+                "<cac:Attachment><cbc:UUID>nested</cbc:UUID><cbc:UUID>nested</cbc:UUID></cac:Attachment></cac:AdditionalDocumentReference>"
+            );
+            assert!(
+                validate(root_name, foreign_and_nested).is_empty(),
+                "foreign namespace and nested same-name elements must not count for {root_name}"
+            );
+        }
+    }
+
 }
