@@ -100,7 +100,7 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `TaxTotalType` | Reviewed |
 | `AirTransportType` | Pending |
 | `AttachmentType` | Pending |
-| `BillingReferenceLineType` | Pending |
+| `BillingReferenceLineType` | Reviewed |
 | `BranchType` | Pending |
 | `CardAccountType` | Reviewed |
 | `CertificateType` | Pending |
@@ -116,11 +116,11 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `CustomsDeclarationType` | Reviewed |
 | `DeliveryTermsType` | Pending |
 | `DeliveryUnitType` | Reviewed |
-| `DependentPriceReferenceType` | Pending |
+| `DependentPriceReferenceType` | Reviewed |
 | `DespatchLineType` | Pending |
 | `DespatchType` | Pending |
 | `DimensionType` | Reviewed |
-| `DocumentReferenceType` | Pending |
+| `DocumentReferenceType` | Reviewed |
 | `EmissionCalculationMethodType` | Pending |
 | `EnvironmentalEmissionType` | Pending |
 | `ExchangeRateType` | Reviewed |
@@ -138,28 +138,28 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `ItemPropertyType` | Reviewed |
 | `ItemType` | Reviewed |
 | `LanguageType` | Pending |
-| `LineReferenceType` | Pending |
+| `LineReferenceType` | Reviewed |
 | `LocationType` | Pending |
 | `LotIdentificationType` | Reviewed |
 | `MaritimeTransportType` | Pending |
 | `MonetaryTotalType` | Reviewed |
-| `OrderLineReferenceType` | Pending |
-| `OrderReferenceType` | Pending |
+| `OrderLineReferenceType` | Reviewed |
+| `OrderReferenceType` | Reviewed |
 | `PackageType` | Reviewed |
 | `PartyIdentificationType` | Pending |
 | `PartyNameType` | Pending |
 | `PaymentMandateType` | Reviewed |
 | `PaymentType` | Reviewed |
-| `PeriodType` | Pending |
+| `PeriodType` | Reviewed |
 | `PersonType` | Pending |
 | `PhysicalAttributeType` | Reviewed |
 | `PickupType` | Pending |
 | `PowerOfAttorneyType` | Pending |
-| `PriceExtensionType` | Pending |
-| `PriceListType` | Pending |
-| `PriceType` | Pending |
-| `PricingReferenceType` | Pending |
-| `ProjectReferenceType` | Pending |
+| `PriceExtensionType` | Reviewed |
+| `PriceListType` | Reviewed |
+| `PriceType` | Reviewed |
+| `PricingReferenceType` | Reviewed |
+| `ProjectReferenceType` | Reviewed |
 | `RailTransportType` | Pending |
 | `ReceiptLineType` | Pending |
 | `ResponseType` | Pending |
@@ -185,7 +185,7 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `TransportHandlingUnitType` | Pending |
 | `TransportMeansType` | Pending |
 | `TransportationServiceType` | Pending |
-| `WorkPhaseReferenceType` | Pending |
+| `WorkPhaseReferenceType` | Reviewed |
 
 ## Completion rule
 
