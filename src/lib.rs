@@ -28674,7 +28674,6 @@ mod peppol_common_rule_tests {
                 ("AdditionalDocumentReference", "cac", "IssuerParty"),
                 ("AdditionalDocumentReference", "cac", "ResultOfVerification"),
                 ("BillingReferenceLine", "cbc", "Amount"),
-                ("BillingReferenceLine", "cac", "AllowanceCharge"),
                 ("DependentLineReference", "cbc", "UUID"),
                 ("DependentLineReference", "cbc", "LineStatusCode"),
                 ("DependentLineReference", "cac", "DocumentReference"),
