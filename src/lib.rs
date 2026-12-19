@@ -5865,7 +5865,10 @@ fn validate_ubl_party_type_optional_singletons(root: Node, errors: &mut Vec<Stri
     }
 }
 
-fn validate_ubl_party_wrapper_and_signature_types_cardinality(root: Node, errors: &mut Vec<String>) {
+fn validate_ubl_party_wrapper_and_signature_types_cardinality(
+    root: Node,
+    errors: &mut Vec<String>,
+) {
     let count_direct = |parent: Node, name: &str, namespace: &str| {
         parent
             .children()
@@ -28799,15 +28802,33 @@ mod peppol_common_rule_tests {
             );
 
             let invalid_cases = [
-                ("<cac:AccountingCustomerParty><cbc:CustomerAssignedAccountID>a</cbc:CustomerAssignedAccountID><cbc:CustomerAssignedAccountID>b</cbc:CustomerAssignedAccountID></cac:AccountingCustomerParty>", "CustomerAssignedAccountID"),
-                ("<cac:AccountingSupplierParty><cbc:DataSendingCapability>a</cbc:DataSendingCapability><cbc:DataSendingCapability>b</cbc:DataSendingCapability></cac:AccountingSupplierParty>", "DataSendingCapability"),
+                (
+                    "<cac:AccountingCustomerParty><cbc:CustomerAssignedAccountID>a</cbc:CustomerAssignedAccountID><cbc:CustomerAssignedAccountID>b</cbc:CustomerAssignedAccountID></cac:AccountingCustomerParty>",
+                    "CustomerAssignedAccountID",
+                ),
+                (
+                    "<cac:AccountingSupplierParty><cbc:DataSendingCapability>a</cbc:DataSendingCapability><cbc:DataSendingCapability>b</cbc:DataSendingCapability></cac:AccountingSupplierParty>",
+                    "DataSendingCapability",
+                ),
                 ("<cac:ServiceProviderParty/>", "ровно один cac:Party"),
-                ("<cac:ServiceProviderParty><cac:Party/><cac:Party/></cac:ServiceProviderParty>", "ровно один cac:Party"),
-                ("<cac:ShareholderParty><cac:Party/><cac:Party/></cac:ShareholderParty>", "ShareholderParty"),
+                (
+                    "<cac:ServiceProviderParty><cac:Party/><cac:Party/></cac:ServiceProviderParty>",
+                    "ровно один cac:Party",
+                ),
+                (
+                    "<cac:ShareholderParty><cac:Party/><cac:Party/></cac:ShareholderParty>",
+                    "ShareholderParty",
+                ),
                 ("<cac:PowerOfAttorney/>", "ровно один cac:AgentParty"),
-                ("<cac:PowerOfAttorney><cac:AgentParty/><cac:AgentParty/></cac:PowerOfAttorney>", "ровно один cac:AgentParty"),
+                (
+                    "<cac:PowerOfAttorney><cac:AgentParty/><cac:AgentParty/></cac:PowerOfAttorney>",
+                    "ровно один cac:AgentParty",
+                ),
                 ("<cac:Signature/>", "ровно один cbc:ID"),
-                ("<cac:Signature><cbc:ID>a</cbc:ID><cbc:ID>b</cbc:ID></cac:Signature>", "ровно один cbc:ID"),
+                (
+                    "<cac:Signature><cbc:ID>a</cbc:ID><cbc:ID>b</cbc:ID></cac:Signature>",
+                    "ровно один cbc:ID",
+                ),
             ];
             for (xml, expected) in invalid_cases {
                 let errors = validate_types(root_name, xml);
@@ -28819,7 +28840,8 @@ mod peppol_common_rule_tests {
         }
 
         let foreign_namespace = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension"><cac:Signature><ext:ID>a</ext:ID><ext:ID>b</ext:ID><cbc:ID>sig</cbc:ID></cac:Signature><cac:PowerOfAttorney><cac:AgentParty/><ext:AgentParty/><ext:AgentParty/></cac:PowerOfAttorney></Invoice>"#;
-        let document = parse_document(foreign_namespace).expect("foreign namespace test XML must parse");
+        let document =
+            parse_document(foreign_namespace).expect("foreign namespace test XML must parse");
         let mut errors = Vec::new();
         validate_ubl_party_wrapper_and_signature_types_cardinality(
             document.root_element(),
