@@ -240,7 +240,7 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `PricingReferenceType` | Reviewed |
 | `ProjectReferenceType` | Reviewed |
 | `RailTransportType` | Reviewed |
-| `ReceiptLineType` | Pending |
+| `ReceiptLineType` | Reviewed |
 | `ResponseType` | Pending |
 | `ResultOfVerificationType` | Pending |
 | `RoadTransportType` | Reviewed |
@@ -251,10 +251,10 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `ShipmentStageType` | Reviewed |
 | `ShipmentType` | Reviewed |
 | `SignatureType` | Reviewed |
-| `StatusType` | Pending |
+| `StatusType` | Reviewed |
 | `StowageType` | Reviewed |
 | `SupplierPartyType` | Reviewed |
-| `TemperatureType` | Pending |
+| `TemperatureType` | Reviewed |
 | `TradeFinancingType` | Reviewed |
 | `TradingTermsType` | Reviewed |
 | `TransactionConditionsType` | Reviewed |
