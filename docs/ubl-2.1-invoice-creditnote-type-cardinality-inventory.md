@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after completion of groups 1–7 at code commit `7cb3c6818314f50aa9a5c8cb2ab1e0bbe1aa70aa`: **73**
-- Pending detailed cardinality audit: **35**
+- Marked reviewed after completion of groups 1–8 at code commit `66af0d7e3ff8a21f3680c8ac5ff3684826b6d8c2`: **80**
+- Pending detailed cardinality audit: **28**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -101,6 +101,19 @@ The group contains six reachable CAC complex types. Structural cardinality check
 
 Regression coverage checks required-field omissions, duplicate singleton children, repeatable children, foreign namespaces, and Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
 
+## Completed group 8 — transport and shipment logistics
+
+The group contains seven reachable CAC complex types. Structural cardinality checks cover Invoice and CreditNote, count only direct children in the exact CBC/CAC namespaces, enforce the UBL 2.1 required fields, and reject duplicates of optional singleton fields:
+
+- `ConsignmentType` — `Consignment`, `ChildConsignment`, and `ReferencedConsignment`; required `cbc:ID`. Optional singleton CBC identifiers, amounts, measures, indicators, quantities, and handling codes; optional singleton CAC party, country, contract, transportation-service, delivery/payment-terms, and port-location associations. Descriptions, instructions, remarks, statuses, child consignments, transit countries, customs declarations, transport events, allowances/charges, shipment stages, and transport handling units remain repeatable.
+- `ShipmentType` — `Shipment`, `ConsolidatedShipment`, `ReferencedShipment`, and `ReportedShipment`; required `cbc:ID`. Optional singleton shipment codes, measures, quantities, amounts, delivery/address/location/country associations. Handling instructions, information, special/delivery instructions, consignments, goods items, shipment stages, transport handling units, and freight allowance charges remain repeatable.
+- `ShipmentStageType` — `ShipmentStage`, `MainCarriageShipmentStage`, `PreCarriageShipmentStage`, and `OnCarriageShipmentStage`; no required children. CBC stage identifiers/codes/dates/times/indicators/quantities and the applicable CAC period, means, port, event, party, and person fields are optional singletons. Instructions, demurrage instructions, carrier parties, freight charges, detention events, requested/planned waypoint events, general transport events, and passenger/driver/crew-member people remain repeatable.
+- `TransportEquipmentType` — `TransportEquipment`, `AttachedTransportEquipment`, `ContainedInTransportEquipment`, `ContainingTransportEquipment`, `ReferencedTransportEquipment`, `SupportedTransportEquipment`, and `UnsupportedTransportEquipment`; no required children. Optional singleton equipment identifiers/codes/indicators/measures, characteristics, temperatures, parties, locations, and applicable transport means are checked. Referenced consignment IDs, information, damage remarks, descriptions, special requirements, dimensions, seals, transport events, trading terms, hazardous-goods transit, handling units, charges, nested equipment, shipment references, packages, and goods items remain repeatable.
+- `TransportEquipmentSealType` — `TransportEquipmentSeal`; required `cbc:ID`; optional singleton `cbc:SealIssuerTypeCode`, `cbc:Condition`, `cbc:SealStatusCode`, and `cbc:SealingPartyType`.
+- `TransportHandlingUnitType` — `TransportHandlingUnit` and `PackagedTransportHandlingUnit`; no required children. Optional singleton identifiers/codes/indicators/quantities/trace ID, temperatures, floor-space dimension, and pallet-space dimension are checked. Handling instructions, damage remarks, shipping marks, despatch/receipt lines, transport equipment/means, hazardous-goods transit, dimensions, goods items, document references, statuses, customs declarations, referenced shipments, and packages remain repeatable.
+- `TransportEventType` — all reachable event aliases, including `TransportEvent`, acceptance, actual, availability, delivery, detention, discharge, dropoff, estimated, examination, exportation, handling, loading, optional-takeover, pickup, planned, positioning, quarantine, receipt, requested, storage, takeover, updated-delivery/pickup, and warehousing events. Optional singleton identification/date/time/type/completion fields and reported shipment/location/signature associations are checked. Descriptions, current statuses, contacts, and periods remain repeatable.
+
+Regression coverage checks required-field omissions, duplicate optional singletons, every reachable element alias, repeatable children, foreign namespaces, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
 ## Type register
 
 | UBL 2.1 CAC complex type | Stage 2 status |
@@ -135,7 +148,7 @@ Regression coverage checks required-field omissions, duplicate singleton childre
 | `CommodityClassificationType` | Reviewed |
 | `CommunicationType` | Reviewed |
 | `ConditionType` | Pending |
-| `ConsignmentType` | Pending |
+| `ConsignmentType` | Reviewed |
 | `ContractType` | Pending |
 | `CorporateRegistrationSchemeType` | Reviewed |
 | `CreditAccountType` | Reviewed |
@@ -196,8 +209,8 @@ Regression coverage checks required-field omissions, duplicate singleton childre
 | `ServiceFrequencyType` | Pending |
 | `ServiceProviderPartyType` | Pending |
 | `ShareholderPartyType` | Pending |
-| `ShipmentStageType` | Pending |
-| `ShipmentType` | Pending |
+| `ShipmentStageType` | Reviewed |
+| `ShipmentType` | Reviewed |
 | `SignatureType` | Pending |
 | `StatusType` | Pending |
 | `StowageType` | Reviewed |
@@ -206,10 +219,10 @@ Regression coverage checks required-field omissions, duplicate singleton childre
 | `TradeFinancingType` | Reviewed |
 | `TradingTermsType` | Pending |
 | `TransactionConditionsType` | Pending |
-| `TransportEquipmentSealType` | Pending |
-| `TransportEquipmentType` | Pending |
-| `TransportEventType` | Pending |
-| `TransportHandlingUnitType` | Pending |
+| `TransportEquipmentSealType` | Reviewed |
+| `TransportEquipmentType` | Reviewed |
+| `TransportEventType` | Reviewed |
+| `TransportHandlingUnitType` | Reviewed |
 | `TransportMeansType` | Reviewed |
 | `TransportationServiceType` | Pending |
 | `WorkPhaseReferenceType` | Reviewed |
