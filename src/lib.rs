@@ -6147,6 +6147,121 @@ fn validate_ubl_branch_type_cardinality(root: Node, errors: &mut Vec<String>) {
 type TransportFieldCardinalitySpec = (&'static str, &'static str, bool);
 type TransportAggregateCardinalitySpec = (&'static str, &'static [TransportFieldCardinalitySpec]);
 
+type CommercialTermsFieldCardinalitySpec = (&'static str, &'static str, bool);
+type CommercialTermsAggregateCardinalitySpec = (
+    &'static [&'static str],
+    &'static [CommercialTermsFieldCardinalitySpec],
+);
+
+fn validate_ubl_commercial_terms_types_cardinality(root: Node, errors: &mut Vec<String>) {
+    // UBL 2.1 commercial/contract aggregate types reachable from Invoice/CreditNote.
+    // Only 0..1 and 1..1 children are listed; 0..n children stay repeatable.
+    let specifications: &[CommercialTermsAggregateCardinalitySpec] = &[
+        (
+            &["Condition"],
+            &[
+                ("AttributeID", CBC_NS, true),
+                ("Measure", CBC_NS, false),
+                ("MinimumMeasure", CBC_NS, false),
+                ("MaximumMeasure", CBC_NS, false),
+            ],
+        ),
+        (
+            &["Contract", "ForeignExchangeContract", "ReferencedContract", "TransportContract"],
+            &[
+                ("ID", CBC_NS, false),
+                ("IssueDate", CBC_NS, false),
+                ("IssueTime", CBC_NS, false),
+                ("NominationDate", CBC_NS, false),
+                ("NominationTime", CBC_NS, false),
+                ("ContractTypeCode", CBC_NS, false),
+                ("ContractType", CBC_NS, false),
+                ("VersionID", CBC_NS, false),
+                ("ValidityPeriod", CAC_NS, false),
+                ("NominationPeriod", CAC_NS, false),
+                ("ContractualDelivery", CAC_NS, false),
+            ],
+        ),
+        (
+            &["DeliveryTerms"],
+            &[
+                ("ID", CBC_NS, false),
+                ("LossRiskResponsibilityCode", CBC_NS, false),
+                ("Amount", CBC_NS, false),
+                ("DeliveryLocation", CAC_NS, false),
+                ("AllowanceCharge", CAC_NS, false),
+            ],
+        ),
+        (
+            &["HaulageTradingTerms", "TradingTerms"],
+            &[
+                ("Reference", CBC_NS, false),
+                ("ApplicableAddress", CAC_NS, false),
+            ],
+        ),
+        (
+            &["TransactionConditions"],
+            &[
+                ("ID", CBC_NS, false),
+                ("ActionCode", CBC_NS, false),
+            ],
+        ),
+        (
+            &[
+                "AdditionalTransportationService",
+                "MainTransportationService",
+                "TransportationService",
+            ],
+            &[
+                ("TransportServiceCode", CBC_NS, true),
+                ("TariffClassCode", CBC_NS, false),
+                ("Priority", CBC_NS, false),
+                ("FreightRateClassCode", CBC_NS, false),
+                ("TransportationServiceDetailsURI", CBC_NS, false),
+                ("NominationDate", CBC_NS, false),
+                ("NominationTime", CBC_NS, false),
+                ("Name", CBC_NS, false),
+                ("SequenceNumeric", CBC_NS, false),
+                ("TotalCapacityDimension", CAC_NS, false),
+                ("ResponsibleTransportServiceProviderParty", CAC_NS, false),
+                ("EstimatedDurationPeriod", CAC_NS, false),
+            ],
+        ),
+    ];
+
+    for (aliases, fields) in specifications {
+        for parent in root.descendants().filter(|node| {
+            node.is_element()
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && aliases.contains(&node.tag_name().name())
+        }) {
+            for (field, namespace, required) in *fields {
+                let count = parent
+                    .children()
+                    .filter(|child| {
+                        child.is_element()
+                            && child.tag_name().name() == *field
+                            && child.tag_name().namespace() == Some(*namespace)
+                    })
+                    .count();
+                if (*required && count != 1) || (!*required && count > 1) {
+                    let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
+                    let expectation = if *required {
+                        "должен содержать ровно один"
+                    } else {
+                        "допускается не более одного"
+                    };
+                    errors.push(format!(
+                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} элемент; найдено {count}",
+                        parent.tag_name().name(),
+                        prefix
+                    ));
+                }
+            }
+        }
+    }
+}
+
 fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 transport-mode aggregates reachable from Invoice/CreditNote.
     // Repeated fields are intentionally excluded from singleton checks.
@@ -9237,6 +9352,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_branch_type_cardinality(root, &mut errors);
     validate_ubl_transport_mode_types_cardinality(root, &mut errors);
     validate_ubl_transport_logistics_types_cardinality(root, &mut errors);
+    validate_ubl_commercial_terms_types_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_ubl_contact_type_optional_singletons(root, &mut errors);
     validate_ubl_payment_terms_type_optional_singletons(root, &mut errors);
@@ -28034,6 +28150,100 @@ mod peppol_common_rule_tests {
                 .any(|e| e.contains("Person") && e.contains("FamilyName")),
             "CreditNote PersonType duplicates must be rejected: {errors:?}"
         );
+    }
+
+    #[test]
+    fn ubl_commercial_terms_type_cardinality_is_enforced_for_invoice_and_credit_note() {
+        let validate = |root_name: &str, body: &str| {
+            let namespace = if root_name == "Invoice" {
+                INVOICE_NS
+            } else {
+                CREDIT_NOTE_NS
+            };
+            let xml = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="{CAC_NS}" xmlns:cbc="{CBC_NS}" xmlns:ext="urn:example:extension">{body}</{root_name}>"#
+            );
+            let document = parse_document(&xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_commercial_terms_types_cardinality(document.root_element(), &mut errors);
+            errors
+        };
+
+        for root_name in ["Invoice", "CreditNote"] {
+            for (context, required_field) in [
+                ("Condition", "AttributeID"),
+                ("TransportationService", "TransportServiceCode"),
+                ("AdditionalTransportationService", "TransportServiceCode"),
+                ("MainTransportationService", "TransportServiceCode"),
+            ] {
+                let errors = validate(root_name, &format!("<cac:{context}/>"));
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{context}"))
+                            && error.contains(&format!("cbc:{required_field}"))
+                            && error.contains("найдено 0")
+                    }),
+                    "{context} must require cbc:{required_field} for {root_name}: {errors:?}"
+                );
+            }
+
+            let aliases = [
+                "Contract",
+                "ForeignExchangeContract",
+                "ReferencedContract",
+                "TransportContract",
+            ];
+            for alias in aliases {
+                let errors = validate(
+                    root_name,
+                    &format!("<cac:{alias}><cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID></cac:{alias}>"),
+                );
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(&format!("cac:{alias}"))
+                            && error.contains("cbc:ID")
+                            && error.contains("найдено 2")
+                    }),
+                    "duplicate contract ID must be rejected for {alias} in {root_name}: {errors:?}"
+                );
+            }
+
+            for alias in ["DeliveryTerms", "HaulageTradingTerms", "TradingTerms", "TransactionConditions"] {
+                let field = match alias {
+                    "DeliveryTerms" => ("cbc:ID", "<cbc:ID>one</cbc:ID><cbc:ID>two</cbc:ID>"),
+                    "HaulageTradingTerms" | "TradingTerms" => ("cbc:Reference", "<cbc:Reference>a</cbc:Reference><cbc:Reference>b</cbc:Reference>"),
+                    _ => ("cbc:ActionCode", "<cbc:ActionCode>a</cbc:ActionCode><cbc:ActionCode>b</cbc:ActionCode>"),
+                };
+                let errors = validate(root_name, &format!("<cac:{alias}>{}</cac:{alias}>", field.1));
+                assert!(
+                    errors.iter().any(|error| error.contains(&format!("cac:{alias}")) && error.contains(field.0) && error.contains("найдено 2")),
+                    "duplicate {} must be rejected for {alias} in {root_name}: {errors:?}", field.0
+                );
+            }
+
+            let repeatable = concat!(
+                "<cac:Condition><cbc:AttributeID>weight</cbc:AttributeID><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description></cac:Condition>",
+                "<cac:Contract><cbc:Note>a</cbc:Note><cbc:Note>b</cbc:Note><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cac:ContractDocumentReference/><cac:ContractDocumentReference/></cac:Contract>",
+                "<cac:DeliveryTerms><cbc:SpecialTerms>a</cbc:SpecialTerms><cbc:SpecialTerms>b</cbc:SpecialTerms><cbc:LossRisk>a</cbc:LossRisk><cbc:LossRisk>b</cbc:LossRisk></cac:DeliveryTerms>",
+                "<cac:TradingTerms><cbc:Information>a</cbc:Information><cbc:Information>b</cbc:Information></cac:TradingTerms>",
+                "<cac:TransactionConditions><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cac:DocumentReference/><cac:DocumentReference/></cac:TransactionConditions>",
+                "<cac:TransportationService><cbc:TransportServiceCode>door-to-door</cbc:TransportServiceCode><cbc:TransportationServiceDescription>a</cbc:TransportationServiceDescription><cbc:TransportationServiceDescription>b</cbc:TransportationServiceDescription><cac:TransportEquipment/><cac:TransportEquipment/></cac:TransportationService>"
+            );
+            assert!(
+                validate(root_name, repeatable).is_empty(),
+                "UBL repeatable commercial-term children must remain repeatable for {root_name}: {:?}",
+                validate(root_name, repeatable)
+            );
+
+            let foreign_and_nested = concat!(
+                "<cac:Condition><cbc:AttributeID>weight</cbc:AttributeID><ext:Measure>a</ext:Measure><ext:Measure>b</ext:Measure></cac:Condition>",
+                "<cac:DeliveryTerms><cac:DeliveryLocation><cbc:ID>nested</cbc:ID><cbc:ID>nested</cbc:ID></cac:DeliveryLocation></cac:DeliveryTerms>"
+            );
+            assert!(
+                validate(root_name, foreign_and_nested).is_empty(),
+                "foreign namespace and nested same-name elements must not count for {root_name}"
+            );
+        }
     }
 
     #[test]
