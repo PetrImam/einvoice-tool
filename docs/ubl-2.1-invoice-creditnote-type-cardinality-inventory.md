@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after completion of groups 1–6 at code commit `c65d6cc41713ecbea6fcb00ecc0e9935cab37e60`: **67**
-- Pending detailed cardinality audit: **41**
+- Marked reviewed after completion of groups 1–7 at code commit `7cb3c6818314f50aa9a5c8cb2ab1e0bbe1aa70aa`: **73**
+- Reviewed detailed cardinality audit: **35**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -88,6 +88,19 @@ The group contains seven reachable CAC complex types. Their structural cardinali
 
 Regression coverage includes missing required PartyIdentification/PartyName fields, duplicate optional singleton children, repeatable Location and CorporateRegistrationScheme children, foreign namespaces, nested same-name elements, and CreditNote cases. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
 
+## Completed group 7 — transport modes
+
+The group contains six reachable CAC complex types. Structural cardinality checks cover the Invoice and CreditNote contexts and inspect direct children in their exact CBC/CAC namespaces:
+
+- `AirTransportType` — `AirTransport`; required `cbc:AircraftID`.
+- `RoadTransportType` — `RoadTransport`; required `cbc:LicensePlateID`.
+- `RailTransportType` — `RailTransport`; required `cbc:TrainID`, optional singleton `cbc:RailCarID`.
+- `MaritimeTransportType` — `MaritimeTransport`; optional singleton vessel identifiers/names, radio call sign, tonnage measures, registry certificate reference, and registry port location.
+- `StowageType` — `Stowage`; optional singleton `cbc:LocationID`; repeatable `cac:Location` and `cac:MeasurementDimension` remain repeatable.
+- `TransportMeansType` — `TransportMeans` and reachable alias `ApplicableTransportMeans`; optional singleton journey, nationality, direction, type, trade service, stowage, transport-mode aggregates, and owner party fields. Repeatable nationality and measurement-dimension children remain repeatable.
+
+Regression coverage checks required-field omissions, duplicate singleton children, repeatable children, foreign namespaces, and Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
+
 ## Type register
 
 | UBL 2.1 CAC complex type | Stage 2 status |
@@ -112,15 +125,15 @@ Regression coverage includes missing required PartyIdentification/PartyName fiel
 | `TaxSchemeType` | Reviewed |
 | `TaxSubtotalType` | Reviewed |
 | `TaxTotalType` | Reviewed |
-| `AirTransportType` | Pending |
-| `AttachmentType` | Pending |
+| `AirTransportType` | Reviewed |
+| `AttachmentType` | Reviewed |
 | `BillingReferenceLineType` | Reviewed |
 | `BranchType` | Reviewed |
 | `CardAccountType` | Reviewed |
-| `CertificateType` | Pending |
-| `ClauseType` | Pending |
+| `CertificateType` | Reviewed |
+| `ClauseType` | Reviewed |
 | `CommodityClassificationType` | Reviewed |
-| `CommunicationType` | Pending |
+| `CommunicationType` | Reviewed |
 | `ConditionType` | Pending |
 | `ConsignmentType` | Pending |
 | `ContractType` | Pending |
