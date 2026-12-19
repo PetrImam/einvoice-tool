@@ -17,7 +17,7 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 
 - Unique reachable CAC complex types: **108**
 - Marked reviewed after completion of groups 1–9 at code commit `8e8e4e7e67ba0f5ffaf4ab2503f3dece54197a21`: **90**
-- Pending detailed cardinality audit: **18**
+- Reviewed detailed cardinality audit: **18**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -140,6 +140,19 @@ The group contains six reachable CAC complex types. Structural cardinality check
 
 Regression coverage checks required-field omissions, duplicate optional singleton children, repeatable children, foreign namespaces, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
 
+## Completed group 11 — despatch, receipt, status, and temperature
+
+The group contains six reachable CAC complex types. Structural cardinality checks cover Invoice and CreditNote, count only direct children in the exact CBC/CAC namespaces, enforce required UBL 2.1 children, and reject duplicates of optional singleton children:
+
+- `DespatchLineType` — `DespatchLine` and `HandlingUnitDespatchLine`; required ID, Item, and at least one OrderLineReference; UUID, line status, and quantity fields are optional singletons. Notes, reasons, document references, and shipment associations remain repeatable.
+- `DespatchType` — optional singleton identifiers, requested/estimated/actual/guaranteed dates and times, release ID, address/location, parties, contact, and periods. Instructions and NotifyParty remain repeatable.
+- `PickupType` — optional singleton ID, pickup dates/times, location, and party.
+- `ReceiptLineType` — `ReceiptLine` and `ReceivedHandlingUnitReceiptLine`; required ID; optional singleton UUID, received/rejected/shortage/oversupply quantities, reason/action codes, discrepancy/timing fields, and order-line reference. Notes, reasons, despatch-line references, items, and shipments remain repeatable.
+- `StatusType` — `CurrentStatus` and `Status`; optional singleton condition/status codes, reference date/time, sequence ID, indicators, and percentages. Descriptions, reasons, text, and conditions remain repeatable.
+- `TemperatureType` — `AdditionalTemperature`, `EmergencyTemperature`, `FlashpointTemperature`, `MaximumTemperature`, `MinimumTemperature`, and `Temperature`; required AttributeID and Measure. Descriptions remain repeatable.
+
+Regression coverage checks required-field omissions, duplicate optional singleton children, aliases, repeatable children, foreign namespaces, and both Invoice/CreditNote contexts. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
+
 ## Type register
 
 | UBL 2.1 CAC complex type | Stage 2 status |
@@ -183,12 +196,12 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `DeliveryTermsType` | Reviewed |
 | `DeliveryUnitType` | Reviewed |
 | `DependentPriceReferenceType` | Reviewed |
-| `DespatchLineType` | Pending |
-| `DespatchType` | Pending |
+| `DespatchLineType` | Reviewed |
+| `DespatchType` | Reviewed |
 | `DimensionType` | Reviewed |
 | `DocumentReferenceType` | Reviewed |
-| `EmissionCalculationMethodType` | Pending |
-| `EnvironmentalEmissionType` | Pending |
+| `EmissionCalculationMethodType` | Reviewed |
+| `EnvironmentalEmissionType` | Reviewed |
 | `ExchangeRateType` | Reviewed |
 | `FinancialAccountType` | Reviewed |
 | `FinancialInstitutionType` | Reviewed |
@@ -219,7 +232,7 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `PeriodType` | Reviewed |
 | `PersonType` | Reviewed |
 | `PhysicalAttributeType` | Reviewed |
-| `PickupType` | Pending |
+| `PickupType` | Reviewed |
 | `PowerOfAttorneyType` | Reviewed |
 | `PriceExtensionType` | Reviewed |
 | `PriceListType` | Reviewed |
