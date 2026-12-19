@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after completion of groups 1–5 at code commit `e0f04ea3fe337f5a611b3a96b9b9e8fbcaee9a3e`: **60**
-- Pending detailed cardinality audit: **48**
+- Marked reviewed after completion of groups 1–6 at code commit `c65d6cc41713ecbea6fcb00ecc0e9935cab37e60`: **67**
+- Pending detailed cardinality audit: **41**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -74,6 +74,20 @@ The group contains 13 reachable CAC complex types, audited with direct-child car
 
 The validator counts only direct CBC/CAC children in their exact UBL namespaces. Required fields are enforced where the UBL 2.1 XSD declares `minOccurs=1`; optional singleton fields reject duplicates, while repeatable children remain repeatable. Regression coverage exercises Invoice and CreditNote, the reachable aliases, missing required fields, duplicate singleton children, repeatable children, foreign namespaces, and nested same-name elements. This remains a structural-cardinality audit, not complete XSD sequence or semantic validation.
 
+## Completed group 6 — party identity, people, and locations
+
+The group contains seven reachable CAC complex types. Their structural cardinality checks are applied to Invoice and CreditNote and inspect direct children in the exact CBC/CAC namespaces:
+
+- `PartyIdentificationType` — `PartyIdentification`; required singleton `cbc:ID`.
+- `PartyNameType` — `PartyName`; required singleton `cbc:Name`.
+- `PersonType` — `Person`, `TechnicalCommitteePerson`; optional singleton person CBC fields and optional singleton `cac:Contact` and `cac:FinancialAccount`.
+- `LocationType` — reachable location aliases including `AtLocation`, `DeliveryLocation`, `AlternativeDeliveryLocation`, `PhysicalLocation`, `FirstArrivalPortLocation`, `FromLocation`, `LastExitPortLocation`, `LoadingLocation`, `LoadingPortLocation`, `Location`, `OccurenceLocation`, `RealizedLocation`, `StatusLocation`, and `ToLocation`; optional singleton CBC fields, `cac:Address`, and `cac:SubsidiaryLocation`; repeatable `cac:ValidityPeriod` and `cac:LocationCoordinate` remain repeatable.
+- `LanguageType` — `Language`, `DefaultLanguage`, `RequestedLanguage`; optional singleton `cbc:ID`, `cbc:Name`, and `cbc:LocaleCode`.
+- `CorporateRegistrationSchemeType` — `CorporateRegistrationScheme`; optional singleton `cbc:ID`, `cbc:Name`, and `cbc:CorporateRegistrationTypeCode`; repeatable `cac:JurisdictionRegionAddress` remains repeatable.
+- `BranchType` — `Branch`, `FinancialInstitutionBranch`; optional singleton `cbc:ID`, `cbc:Name`, `cac:FinancialInstitution`, and `cac:Address`.
+
+Regression coverage includes missing required PartyIdentification/PartyName fields, duplicate optional singleton children, repeatable Location and CorporateRegistrationScheme children, foreign namespaces, nested same-name elements, and CreditNote cases. This is a structural-cardinality audit, not complete XSD sequence or semantic validation.
+
 ## Type register
 
 | UBL 2.1 CAC complex type | Stage 2 status |
@@ -101,7 +115,7 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `AirTransportType` | Pending |
 | `AttachmentType` | Pending |
 | `BillingReferenceLineType` | Reviewed |
-| `BranchType` | Pending |
+| `BranchType` | Reviewed |
 | `CardAccountType` | Reviewed |
 | `CertificateType` | Pending |
 | `ClauseType` | Pending |
@@ -110,7 +124,7 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `ConditionType` | Pending |
 | `ConsignmentType` | Pending |
 | `ContractType` | Pending |
-| `CorporateRegistrationSchemeType` | Pending |
+| `CorporateRegistrationSchemeType` | Reviewed |
 | `CreditAccountType` | Reviewed |
 | `CustomerPartyType` | Pending |
 | `CustomsDeclarationType` | Reviewed |
@@ -137,21 +151,21 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `ItemPropertyRangeType` | Reviewed |
 | `ItemPropertyType` | Reviewed |
 | `ItemType` | Reviewed |
-| `LanguageType` | Pending |
+| `LanguageType` | Reviewed |
 | `LineReferenceType` | Reviewed |
-| `LocationType` | Pending |
+| `LocationType` | Reviewed |
 | `LotIdentificationType` | Reviewed |
 | `MaritimeTransportType` | Pending |
 | `MonetaryTotalType` | Reviewed |
 | `OrderLineReferenceType` | Reviewed |
 | `OrderReferenceType` | Reviewed |
 | `PackageType` | Reviewed |
-| `PartyIdentificationType` | Pending |
-| `PartyNameType` | Pending |
+| `PartyIdentificationType` | Reviewed |
+| `PartyNameType` | Reviewed |
 | `PaymentMandateType` | Reviewed |
 | `PaymentType` | Reviewed |
 | `PeriodType` | Reviewed |
-| `PersonType` | Pending |
+| `PersonType` | Reviewed |
 | `PhysicalAttributeType` | Reviewed |
 | `PickupType` | Pending |
 | `PowerOfAttorneyType` | Pending |
