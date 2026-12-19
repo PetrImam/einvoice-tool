@@ -6230,8 +6230,10 @@ fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<St
 }
 
 
-type TransportAggregateAliasCardinalitySpec =
-    (&'static [&'static str], &'static [TransportFieldCardinalitySpec]);
+type TransportAggregateAliasCardinalitySpec = (
+    &'static [&'static str],
+    &'static [TransportFieldCardinalitySpec],
+);
 
 fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 transport/logistics aggregates reachable from Invoice/CreditNote.
@@ -6320,7 +6322,12 @@ fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut V
             ],
         ),
         (
-            &["Shipment", "ConsolidatedShipment", "ReferencedShipment", "ReportedShipment"],
+            &[
+                "Shipment",
+                "ConsolidatedShipment",
+                "ReferencedShipment",
+                "ReportedShipment",
+            ],
             &[
                 ("ID", CBC_NS, true),
                 ("ShippingPriorityLevelCode", CBC_NS, false),
@@ -28156,7 +28163,10 @@ mod peppol_common_rule_tests {
         let validate = |xml: &str| {
             let document = parse_document(xml).expect("test XML must parse");
             let mut errors = Vec::new();
-            validate_ubl_transport_logistics_types_cardinality(document.root_element(), &mut errors);
+            validate_ubl_transport_logistics_types_cardinality(
+                document.root_element(),
+                &mut errors,
+            );
             errors
         };
 
@@ -28164,7 +28174,9 @@ mod peppol_common_rule_tests {
         let errors = validate(missing_required);
         for expected in ["Consignment", "Shipment", "TransportEquipmentSeal"] {
             assert!(
-                errors.iter().any(|error| error.contains(expected) && error.contains("найдено 0")),
+                errors
+                    .iter()
+                    .any(|error| error.contains(expected) && error.contains("найдено 0")),
                 "missing required identifier for {expected}: {errors:?}"
             );
         }
@@ -28180,18 +28192,25 @@ mod peppol_common_rule_tests {
         </CreditNote>"#;
         let errors = validate(duplicate_singletons);
         for expected in [
-            "Consignment", "Shipment", "ShipmentStage", "TransportEquipment",
-            "TransportEquipmentSeal", "TransportHandlingUnit", "TransportEvent",
+            "Consignment",
+            "Shipment",
+            "ShipmentStage",
+            "TransportEquipment",
+            "TransportEquipmentSeal",
+            "TransportHandlingUnit",
+            "TransportEvent",
         ] {
             assert!(
-                errors.iter().any(|error| error.contains(expected) && error.contains("найдено 2")),
+                errors
+                    .iter()
+                    .any(|error| error.contains(expected) && error.contains("найдено 2")),
                 "duplicate singleton must be rejected for {expected}: {errors:?}"
             );
         }
 
         let repeatable_and_foreign = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension">
             <cac:Consignment><cbc:ID>C1</cbc:ID><cbc:SummaryDescription>a</cbc:SummaryDescription><cbc:SummaryDescription>b</cbc:SummaryDescription><cac:TransportEvent/><cac:TransportEvent/></cac:Consignment>
-            <cac:Shipment><cbc:ID>S1</cbc:ID><cbc:HandlingInstructions>a</cbc:HandlingInstructions><cbc:HandlingInstructions>b</cbc:HandlingInstructions><cac:Consignment/><cac:Consignment/><cac:ShipmentStage/><cac:ShipmentStage/></cac:Shipment>
+            <cac:Shipment><cbc:ID>S1</cbc:ID><cbc:HandlingInstructions>a</cbc:HandlingInstructions><cbc:HandlingInstructions>b</cbc:HandlingInstructions><cac:Consignment><cbc:ID>C2</cbc:ID></cac:Consignment><cac:Consignment><cbc:ID>C3</cbc:ID></cac:Consignment><cac:ShipmentStage/><cac:ShipmentStage/></cac:Shipment>
             <cac:TransportEquipment><cbc:ReferencedConsignmentID>a</cbc:ReferencedConsignmentID><cbc:ReferencedConsignmentID>b</cbc:ReferencedConsignmentID><cac:TransportEquipmentSeal><cbc:ID>seal-1</cbc:ID></cac:TransportEquipmentSeal><cac:TransportEquipmentSeal><cbc:ID>seal-2</cbc:ID></cac:TransportEquipmentSeal></cac:TransportEquipment>
             <cac:TransportHandlingUnit><cbc:HandlingInstructions>a</cbc:HandlingInstructions><cbc:HandlingInstructions>b</cbc:HandlingInstructions><cac:Package/><cac:Package/></cac:TransportHandlingUnit>
             <cac:TransportEvent><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cac:CurrentStatus/><cac:CurrentStatus/><cac:Contact/><cac:Contact/><cac:Period/><cac:Period/></cac:TransportEvent>
