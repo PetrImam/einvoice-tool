@@ -27750,8 +27750,8 @@ mod peppol_common_rule_tests {
 
             let foreign_and_nested = concat!(
                 "<cac:ItemProperty><cbc:Name>valid</cbc:Name><ext:Value>a</ext:Value><ext:Value>b</ext:Value>",
-                "<cac:ItemPropertyRange><cbc:MinimumValue>nested</cbc:MinimumValue>",
-                "<cbc:MinimumValue>nested</cbc:MinimumValue></cac:ItemPropertyRange></cac:ItemProperty>"
+                "<cac:UsabilityPeriod><cbc:Name>nested</cbc:Name>",
+                "<cbc:Name>nested</cbc:Name></cac:UsabilityPeriod></cac:ItemProperty>"
             );
             assert!(
                 validate(root_name, foreign_and_nested).is_empty(),
