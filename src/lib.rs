@@ -6150,7 +6150,10 @@ fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<St
     let specifications: &[(&str, &[(&str, &str, bool)])] = &[
         ("AirTransport", &[("AircraftID", CBC_NS, true)]),
         ("RoadTransport", &[("LicensePlateID", CBC_NS, true)]),
-        ("RailTransport", &[("TrainID", CBC_NS, true), ("RailCarID", CBC_NS, false)]),
+        (
+            "RailTransport",
+            &[("TrainID", CBC_NS, true), ("RailCarID", CBC_NS, false)],
+        ),
         (
             "MaritimeTransport",
             &[
@@ -6163,10 +6166,7 @@ fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<St
                 ("RegistryPortLocation", CAC_NS, false),
             ],
         ),
-        (
-            "Stowage",
-            &[("LocationID", CBC_NS, false)],
-        ),
+        ("Stowage", &[("LocationID", CBC_NS, false)]),
         (
             "TransportMeans",
             &[
@@ -27692,16 +27692,27 @@ mod peppol_common_rule_tests {
         let errors = validate(missing_required);
         for expected in ["AirTransport", "RoadTransport", "RailTransport"] {
             assert!(
-                errors.iter().any(|error| error.contains(expected) && error.contains("найдено 0")),
+                errors
+                    .iter()
+                    .any(|error| error.contains(expected) && error.contains("найдено 0")),
                 "missing required transport identifier for {expected}: {errors:?}"
             );
         }
 
         let duplicates = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:AirTransport><cbc:AircraftID>A</cbc:AircraftID><cbc:AircraftID>B</cbc:AircraftID></cac:AirTransport><cac:RoadTransport><cbc:LicensePlateID>A</cbc:LicensePlateID><cbc:LicensePlateID>B</cbc:LicensePlateID></cac:RoadTransport><cac:RailTransport><cbc:TrainID>A</cbc:TrainID><cbc:TrainID>B</cbc:TrainID></cac:RailTransport><cac:MaritimeTransport><cbc:VesselID>A</cbc:VesselID><cbc:VesselID>B</cbc:VesselID></cac:MaritimeTransport><cac:Stowage><cbc:LocationID>A</cbc:LocationID><cbc:LocationID>B</cbc:LocationID></cac:Stowage><cac:TransportMeans><cbc:JourneyID>A</cbc:JourneyID><cbc:JourneyID>B</cbc:JourneyID><cac:AirTransport/><cac:AirTransport/></cac:TransportMeans></Invoice>"#;
         let errors = validate(duplicates);
-        for expected in ["AirTransport", "RoadTransport", "RailTransport", "MaritimeTransport", "Stowage", "TransportMeans"] {
+        for expected in [
+            "AirTransport",
+            "RoadTransport",
+            "RailTransport",
+            "MaritimeTransport",
+            "Stowage",
+            "TransportMeans",
+        ] {
             assert!(
-                errors.iter().any(|error| error.contains(expected) && error.contains("найдено 2")),
+                errors
+                    .iter()
+                    .any(|error| error.contains(expected) && error.contains("найдено 2")),
                 "missing duplicate singleton diagnostic for {expected}: {errors:?}"
             );
         }
