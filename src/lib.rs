@@ -5904,10 +5904,7 @@ fn validate_ubl_contact_type_optional_singletons(root: Node, errors: &mut Vec<St
     }
 }
 
-fn validate_ubl_party_identity_related_types_cardinality(
-    root: Node,
-    errors: &mut Vec<String>,
-) {
+fn validate_ubl_party_identity_related_types_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 PartyIdentificationType and PartyNameType each have one
     // required CBC child. Validate every reachable context, not only Peppol.
     for (group_name, child_name) in [("PartyIdentification", "ID"), ("PartyName", "Name")] {
