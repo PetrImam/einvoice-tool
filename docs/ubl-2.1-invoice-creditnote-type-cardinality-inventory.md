@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after the completed payment-related type group, MonetaryTotalType audit, ExchangeRateType audit, Item-related audit, and full goods-and-identification group at commit `84127433d20f2f7621497fbf4a888abac203f658`: **41**
-- Pending detailed cardinality audit: **67**
+- Marked reviewed after the completed payment-related type group, MonetaryTotalType audit, ExchangeRateType audit, Item-related audit, and full goods-and-identification group at commit `84127433d20f2f7621497fbf4a888abac203f658`: **47**
+- Pending detailed cardinality audit: **61**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -39,6 +39,19 @@ The group contains 12 reachable CAC types. Four Item-related types were already 
 - `PackageType` — `ActualPackage`, `ContainedPackage`, `ContainingPackage`, `Package`, `ReferencedPackage`.
 
 The validator counts only direct CBC/CAC children in their exact UBL namespaces. Required fields are enforced only where the XSD declares `minOccurs=1`; optional singleton fields reject duplicates, while `0..n` children remain repeatable. Tests cover Invoice and CreditNote, every element alias above, missing required fields, duplicate singleton children, repeatable children, foreign namespaces, and nested same-name elements. This is a structural-cardinality audit, not full XSD sequence validation or semantic/business-rule validation.
+
+## Completed group 4 — product characteristics
+
+The group contains six reachable CAC types, all audited and covered by Invoice and CreditNote regression tests:
+
+- `DimensionType` — `Dimension`, `FloorSpaceMeasurementDimension`, `MeasurementDimension`, `PalletSpaceMeasurementDimension`, `RangeDimension`, `TotalCapacityDimension`; required `cbc:AttributeID`.
+- `ItemLocationQuantityType` — `ItemLocationQuantity`, `OfferedItemLocationQuantity`, `OriginalItemLocationQuantity`, `RequiredItemLocationQuantity`.
+- `ItemPropertyGroupType` — `ItemPropertyGroup`; required `cbc:ID`.
+- `ItemPropertyRangeType` — `ItemPropertyRange`.
+- `ItemPropertyType` — `AdditionalItemProperty`, `ItemProperty`, `KeywordItemProperty`; required `cbc:Name`.
+- `PhysicalAttributeType` — `PhysicalAttribute`; required `cbc:AttributeID`.
+
+The validator checks direct children in the exact CBC/CAC namespaces, rejects duplicate singleton children, enforces XSD-required fields, and leaves repeatable children repeatable. Regression coverage includes all listed aliases, Invoice and CreditNote, foreign namespaces, and nested same-name elements.
 
 ## Type register
 
@@ -85,7 +98,7 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `DependentPriceReferenceType` | Pending |
 | `DespatchLineType` | Pending |
 | `DespatchType` | Pending |
-| `DimensionType` | Pending |
+| `DimensionType` | Reviewed |
 | `DocumentReferenceType` | Pending |
 | `EmissionCalculationMethodType` | Pending |
 | `EnvironmentalEmissionType` | Pending |
@@ -98,10 +111,10 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `HazardousItemType` | Reviewed |
 | `ItemIdentificationType` | Reviewed |
 | `ItemInstanceType` | Reviewed |
-| `ItemLocationQuantityType` | Pending |
-| `ItemPropertyGroupType` | Pending |
-| `ItemPropertyRangeType` | Pending |
-| `ItemPropertyType` | Pending |
+| `ItemLocationQuantityType` | Reviewed |
+| `ItemPropertyGroupType` | Reviewed |
+| `ItemPropertyRangeType` | Reviewed |
+| `ItemPropertyType` | Reviewed |
 | `ItemType` | Reviewed |
 | `LanguageType` | Pending |
 | `LineReferenceType` | Pending |
@@ -118,7 +131,7 @@ The validator counts only direct CBC/CAC children in their exact UBL namespaces.
 | `PaymentType` | Reviewed |
 | `PeriodType` | Pending |
 | `PersonType` | Pending |
-| `PhysicalAttributeType` | Pending |
+| `PhysicalAttributeType` | Reviewed |
 | `PickupType` | Pending |
 | `PowerOfAttorneyType` | Pending |
 | `PriceExtensionType` | Pending |
