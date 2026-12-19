@@ -28900,7 +28900,9 @@ mod peppol_common_rule_tests {
             ] {
                 assert!(
                     errors.iter().any(|error| {
-                        error.contains(element) && error.contains(field) && error.contains("найдено 0")
+                        error.contains(element)
+                            && error.contains(field)
+                            && error.contains("найдено 0")
                     }),
                     "missing required {field} for {element} in {root_name}: {errors:?}"
                 );
@@ -28925,9 +28927,9 @@ mod peppol_common_rule_tests {
             "Temperature",
         ] {
             assert!(
-                errors.iter().any(|error| {
-                    error.contains(expected) && error.contains("найдено 2")
-                }),
+                errors
+                    .iter()
+                    .any(|error| error.contains(expected) && error.contains("найдено 2")),
                 "duplicate singleton must be rejected for {expected}: {errors:?}"
             );
         }
@@ -28943,16 +28945,24 @@ mod peppol_common_rule_tests {
             ("AdditionalTemperature", "Measure", "cbc"),
         ];
         for (alias, field, prefix) in aliases {
-            let children = if field == "Measure" || field == "AttributeID" {
-                format!("<{prefix}:{field}>one</{prefix}:{field}><{prefix}:{field}>two</{prefix}:{field}>")
-            } else {
-                format!("<{prefix}:{field}>one</{prefix}:{field}><{prefix}:{field}>two</{prefix}:{field}>")
-            };
+            let children = format!(
+                "<{prefix}:{field}>one</{prefix}:{field}><{prefix}:{field}>two</{prefix}:{field}>"
+            );
             let required = match alias {
-                "HandlingUnitDespatchLine" => "<cbc:ID>1</cbc:ID><cac:OrderLineReference/><cac:Item/>",
+                "HandlingUnitDespatchLine" => {
+                    "<cbc:ID>1</cbc:ID><cac:OrderLineReference/><cac:Item/>"
+                }
                 "ReceivedHandlingUnitReceiptLine" => "<cbc:ID>1</cbc:ID>",
-                "EmergencyTemperature" | "FlashpointTemperature" | "MaximumTemperature" | "MinimumTemperature" | "AdditionalTemperature" => {
-                    if field == "Measure" { "<cbc:AttributeID>x</cbc:AttributeID>" } else { "<cbc:Measure>1</cbc:Measure>" }
+                "EmergencyTemperature"
+                | "FlashpointTemperature"
+                | "MaximumTemperature"
+                | "MinimumTemperature"
+                | "AdditionalTemperature" => {
+                    if field == "Measure" {
+                        "<cbc:AttributeID>x</cbc:AttributeID>"
+                    } else {
+                        "<cbc:Measure>1</cbc:Measure>"
+                    }
                 }
                 _ => "",
             };
@@ -28961,7 +28971,9 @@ mod peppol_common_rule_tests {
             );
             let errors = validate(&xml);
             assert!(
-                errors.iter().any(|error| error.contains(alias) && error.contains("найдено 2")),
+                errors
+                    .iter()
+                    .any(|error| error.contains(alias) && error.contains("найдено 2")),
                 "duplicate singleton must be rejected for alias {alias}: {errors:?}"
             );
         }
