@@ -6593,7 +6593,12 @@ fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mu
 fn validate_ubl_price_reference_period_types_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 pricing, document-reference, line-reference, project, and period aggregates.
     // Only direct children in their exact CBC/CAC namespaces are counted.
-    type UblCardinalityContext = (&'static str, &'static [&'static str], &'static [&'static str], &'static [&'static str]);
+    type UblCardinalityContext = (
+        &'static str,
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+    );
 
     const CONTEXTS: &[UblCardinalityContext] = &[
         (
