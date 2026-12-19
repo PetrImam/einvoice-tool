@@ -16,8 +16,8 @@ It does **not** count CBC leaf/simple types, UBL extension types, unrelated UBL 
 ## Baseline counts
 
 - Unique reachable CAC complex types: **108**
-- Marked reviewed after completion of groups 1–9 at code commit `8e8e4e7e67ba0f5ffaf4ab2503f3dece54197a21`: **90**
-- Reviewed detailed cardinality audit: **18**
+- Reviewed after completion of groups 1–11: **102**
+- Pending detailed cardinality audit: **6**
 
 “Reviewed” means the type was covered by the documented Stage 2 cardinality work. It does not imply full Peppol, EN 16931, XRechnung, semantic, code-list, or complete UBL validation. Context-specific constraints remain scoped to their applicable profiles.
 
@@ -200,8 +200,8 @@ Regression coverage checks required-field omissions, duplicate optional singleto
 | `DespatchType` | Reviewed |
 | `DimensionType` | Reviewed |
 | `DocumentReferenceType` | Reviewed |
-| `EmissionCalculationMethodType` | Reviewed |
-| `EnvironmentalEmissionType` | Reviewed |
+| `EmissionCalculationMethodType` | Pending |
+| `EnvironmentalEmissionType` | Pending |
 | `ExchangeRateType` | Reviewed |
 | `FinancialAccountType` | Reviewed |
 | `FinancialInstitutionType` | Reviewed |
