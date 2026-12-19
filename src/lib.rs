@@ -6144,10 +6144,13 @@ fn validate_ubl_branch_type_cardinality(root: Node, errors: &mut Vec<String>) {
     }
 }
 
+type TransportFieldCardinalitySpec = (&'static str, &'static str, bool);
+type TransportAggregateCardinalitySpec = (&'static str, &'static [TransportFieldCardinalitySpec]);
+
 fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 transport-mode aggregates reachable from Invoice/CreditNote.
     // Repeated fields are intentionally excluded from singleton checks.
-    let specifications: &[(&str, &[(&str, &str, bool)])] = &[
+    let specifications: &[TransportAggregateCardinalitySpec] = &[
         ("AirTransport", &[("AircraftID", CBC_NS, true)]),
         ("RoadTransport", &[("LicensePlateID", CBC_NS, true)]),
         (
