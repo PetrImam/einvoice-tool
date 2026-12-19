@@ -7087,6 +7087,144 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
     }
 }
 
+fn validate_ubl_emissions_responses_hazards_and_frequency_types_cardinality(
+    root: Node,
+    errors: &mut Vec<String>,
+) {
+    let count_direct = |parent: Node, field: &str, namespace: &str| {
+        parent
+            .children()
+            .filter(|child| {
+                child.is_element()
+                    && child.tag_name().name() == field
+                    && child.tag_name().namespace() == Some(namespace)
+            })
+            .count()
+    };
+
+    let check_singletons = |parent: Node, fields: &[(&str, &str)], errors: &mut Vec<String>| {
+        for (field, namespace) in fields {
+            let count = count_direct(parent, field, namespace);
+            if count > 1 {
+                let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} допускается не более одного элемента; найдено {count}",
+                    parent.tag_name().name(),
+                    prefix
+                ));
+            }
+        }
+    };
+
+    // EmissionCalculationMethodType: all four children are optional singletons.
+    for method in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "EmissionCalculationMethod"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        check_singletons(
+            method,
+            &[
+                ("CalculationMethodCode", CBC_NS),
+                ("FullnessIndicationCode", CBC_NS),
+                ("MeasurementFromLocation", CAC_NS),
+                ("MeasurementToLocation", CAC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // EnvironmentalEmissionType requires exactly one type code and value measure.
+    // Description and EmissionCalculationMethod are repeatable (0..*).
+    for emission in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "EnvironmentalEmission"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        for field in ["EnvironmentalEmissionTypeCode", "ValueMeasure"] {
+            let count = count_direct(emission, field, CBC_NS);
+            if count != 1 {
+                errors.push(format!(
+                    "UBL-STRUCTURE-CARDINALITY: cac:EnvironmentalEmission/cbc:{field} должен содержать ровно один элемент; найдено {count}"
+                ));
+            }
+        }
+    }
+
+    // ResponseType is reused by Response and DiscrepancyResponse.
+    // Description and Status are repeatable; the other children are optional singletons.
+    for response in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().namespace() == Some(CAC_NS)
+            && ["Response", "DiscrepancyResponse"].contains(&node.tag_name().name())
+    }) {
+        check_singletons(
+            response,
+            &[
+                ("ReferenceID", CBC_NS),
+                ("ResponseCode", CBC_NS),
+                ("EffectiveDate", CBC_NS),
+                ("EffectiveTime", CBC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // ResultOfVerificationType contains optional singleton metadata and SignatoryParty.
+    for result in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "ResultOfVerification"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        check_singletons(
+            result,
+            &[
+                ("ValidatorID", CBC_NS),
+                ("ValidationResultCode", CBC_NS),
+                ("ValidationDate", CBC_NS),
+                ("ValidationTime", CBC_NS),
+                ("ValidateProcess", CBC_NS),
+                ("ValidateTool", CBC_NS),
+                ("ValidateToolVersion", CBC_NS),
+                ("SignatoryParty", CAC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // SecondaryHazardType fields are optional singletons except Extension (0..*).
+    for hazard in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "SecondaryHazard"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        check_singletons(
+            hazard,
+            &[
+                ("ID", CBC_NS),
+                ("PlacardNotation", CBC_NS),
+                ("PlacardEndorsement", CBC_NS),
+                ("EmergencyProceduresCode", CBC_NS),
+            ],
+            errors,
+        );
+    }
+
+    // ServiceFrequencyType requires exactly one WeekDayCode.
+    for frequency in root.descendants().filter(|node| {
+        node.is_element()
+            && node.tag_name().name() == "ServiceFrequency"
+            && node.tag_name().namespace() == Some(CAC_NS)
+    }) {
+        let count = count_direct(frequency, "WeekDayCode", CBC_NS);
+        if count != 1 {
+            errors.push(format!(
+                "UBL-STRUCTURE-CARDINALITY: cac:ServiceFrequency/cbc:WeekDayCode должен содержать ровно один элемент; найдено {count}"
+            ));
+        }
+    }
+}
+
 fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut Vec<String>) {
     // UBL 2.1 PaymentTermsType is reused by these eight CAC elements.
     // PaymentMeansID and Note are repeatable (0..*); all other children
@@ -9743,6 +9881,7 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_ubl_transport_mode_types_cardinality(root, &mut errors);
     validate_ubl_transport_logistics_types_cardinality(root, &mut errors);
     validate_ubl_despatch_receipt_status_temperature_types_cardinality(root, &mut errors);
+    validate_ubl_emissions_responses_hazards_and_frequency_types_cardinality(root, &mut errors);
     validate_ubl_commercial_terms_types_cardinality(root, &mut errors);
     validate_ubl_party_type_optional_singletons(root, &mut errors);
     validate_ubl_party_wrapper_and_signature_types_cardinality(root, &mut errors);
@@ -28990,6 +29129,91 @@ mod peppol_common_rule_tests {
             validate(repeatable_and_foreign).is_empty(),
             "repeatable children and foreign namespace elements must not be rejected: {:?}",
             validate(repeatable_and_foreign)
+        );
+    }
+
+    #[test]
+    fn ubl_emissions_responses_hazards_and_frequency_types_enforce_cardinality() {
+        let validate = |xml: &str| {
+            let document = parse_document(xml).expect("test XML must parse");
+            let mut errors = Vec::new();
+            validate_ubl_emissions_responses_hazards_and_frequency_types_cardinality(
+                document.root_element(),
+                &mut errors,
+            );
+            errors
+        };
+
+        for root_name in ["Invoice", "CreditNote"] {
+            let namespace = if root_name == "Invoice" {
+                "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+            } else {
+                "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+            };
+            let missing_required = format!(
+                r#"<{root_name} xmlns="{namespace}" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"><cac:EnvironmentalEmission/><cac:ServiceFrequency/></{root_name}>"#
+            );
+            let errors = validate(&missing_required);
+            for (element, field) in [
+                ("EnvironmentalEmission", "EnvironmentalEmissionTypeCode"),
+                ("EnvironmentalEmission", "ValueMeasure"),
+                ("ServiceFrequency", "WeekDayCode"),
+            ] {
+                assert!(
+                    errors.iter().any(|error| {
+                        error.contains(element)
+                            && error.contains(field)
+                            && error.contains("найдено 0")
+                    }),
+                    "missing required {field} for {element} in {root_name}: {errors:?}"
+                );
+            }
+        }
+
+        let duplicate_singletons = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+            <cac:EmissionCalculationMethod><cbc:CalculationMethodCode>a</cbc:CalculationMethodCode><cbc:CalculationMethodCode>b</cbc:CalculationMethodCode><cac:MeasurementFromLocation/><cac:MeasurementFromLocation/></cac:EmissionCalculationMethod>
+            <cac:EnvironmentalEmission><cbc:EnvironmentalEmissionTypeCode>a</cbc:EnvironmentalEmissionTypeCode><cbc:ValueMeasure>1</cbc:ValueMeasure><cbc:ValueMeasure>2</cbc:ValueMeasure></cac:EnvironmentalEmission>
+            <cac:Response><cbc:ReferenceID>a</cbc:ReferenceID><cbc:ReferenceID>b</cbc:ReferenceID><cbc:EffectiveDate>a</cbc:EffectiveDate><cbc:EffectiveDate>b</cbc:EffectiveDate></cac:Response>
+            <cac:DiscrepancyResponse><cbc:ResponseCode>a</cbc:ResponseCode><cbc:ResponseCode>b</cbc:ResponseCode></cac:DiscrepancyResponse>
+            <cac:ResultOfVerification><cbc:ValidatorID>a</cbc:ValidatorID><cbc:ValidatorID>b</cbc:ValidatorID><cac:SignatoryParty/><cac:SignatoryParty/></cac:ResultOfVerification>
+            <cac:SecondaryHazard><cbc:ID>a</cbc:ID><cbc:ID>b</cbc:ID><cbc:EmergencyProceduresCode>a</cbc:EmergencyProceduresCode><cbc:EmergencyProceduresCode>b</cbc:EmergencyProceduresCode></cac:SecondaryHazard>
+            <cac:ServiceFrequency><cbc:WeekDayCode>Monday</cbc:WeekDayCode><cbc:WeekDayCode>Tuesday</cbc:WeekDayCode></cac:ServiceFrequency>
+        </Invoice>"#;
+        let errors = validate(duplicate_singletons);
+        for expected in [
+            "EmissionCalculationMethod",
+            "EnvironmentalEmission",
+            "Response",
+            "DiscrepancyResponse",
+            "ResultOfVerification",
+            "SecondaryHazard",
+            "ServiceFrequency",
+        ] {
+            assert!(
+                errors.iter().any(|error| {
+                    error.contains(expected) && error.contains("найдено 2")
+                }),
+                "duplicate singleton must be rejected for {expected}: {errors:?}"
+            );
+        }
+
+        let repeatable_and_foreign = r#"<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:example:extension">
+            <cac:EnvironmentalEmission><cbc:EnvironmentalEmissionTypeCode>CO2</cbc:EnvironmentalEmissionTypeCode><cbc:ValueMeasure>1</cbc:ValueMeasure><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cac:EmissionCalculationMethod/><cac:EmissionCalculationMethod/></cac:EnvironmentalEmission>
+            <cac:Response><cbc:Description>a</cbc:Description><cbc:Description>b</cbc:Description><cac:Status/><cac:Status/></cac:Response>
+            <cac:SecondaryHazard><cbc:Extension>a</cbc:Extension><cbc:Extension>b</cbc:Extension></cac:SecondaryHazard>
+            <cac:EmissionCalculationMethod><ext:CalculationMethodCode>a</ext:CalculationMethodCode><ext:CalculationMethodCode>b</ext:CalculationMethodCode><cac:MeasurementFromLocation><cbc:ID>nested</cbc:ID></cac:MeasurementFromLocation></cac:EmissionCalculationMethod>
+            <cac:ServiceFrequency><cbc:WeekDayCode>Monday</cbc:WeekDayCode><ext:WeekDayCode>Tuesday</ext:WeekDayCode></cac:ServiceFrequency>
+        </CreditNote>"#;
+        assert!(
+            validate(repeatable_and_foreign).is_empty(),
+            "repeatable children, nested fields, and foreign namespace elements must not be rejected: {:?}",
+            validate(repeatable_and_foreign)
+        );
+
+        let nested_only = r#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cac:EmissionCalculationMethod><cac:MeasurementFromLocation><cbc:CalculationMethodCode>nested</cbc:CalculationMethodCode></cac:MeasurementFromLocation></cac:EmissionCalculationMethod></Invoice>"#;
+        assert!(
+            validate(nested_only).is_empty(),
+            "nested same-name fields must not be counted as direct children"
         );
     }
 
