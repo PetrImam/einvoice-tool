@@ -7105,12 +7105,7 @@ fn validate_ubl_price_reference_period_types_cardinality(root: Node, errors: &mu
             ],
             &["ID"],
         ),
-        (
-            "BillingReferenceLine",
-            &["Amount"],
-            &[],
-            &["ID"],
-        ),
+        ("BillingReferenceLine", &["Amount"], &[], &["ID"]),
         (
             "DependentLineReference",
             &["UUID", "LineStatusCode"],
