@@ -3878,11 +3878,7 @@ fn validate_peppol_vat_identifiers(
                     if !value.trim().is_empty() {
                         has_vat_identifier = true;
                     }
-                    validate_peppol_vat_country_prefix(
-                        &value,
-                        "налогового представителя",
-                        errors,
-                    );
+                    validate_peppol_vat_country_prefix(&value, "налогового представителя", errors);
                 }
             }
         }
@@ -5837,7 +5833,9 @@ fn validate_party_postal_address_cardinality(
                     "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain exactly one cbc:IdentificationCode; found {}",
                     identification_codes.len()
                 ));
-            } else if xml_node_string_value(identification_codes[0]).trim().is_empty()
+            } else if xml_node_string_value(identification_codes[0])
+                .trim()
+                .is_empty()
             {
                 errors.push(format!(
                     "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain one non-empty cbc:IdentificationCode"
@@ -10456,7 +10454,7 @@ fn validate_document(root: Node) -> Vec<String> {
     let tax_currency = tax_currency_node
         .map(xml_node_string_value)
         .map(|value| value.trim().to_owned());
-    if tax_currency_node.is_some() && tax_currency.is_none_or(str::is_empty) {
+    if tax_currency_node.is_some() && tax_currency.as_deref().is_none_or(str::is_empty) {
         errors.push("TaxCurrencyCode присутствует, но пуст".to_string());
     }
     let tax_currency = tax_currency.filter(|value| !value.is_empty());
@@ -23788,18 +23786,19 @@ mod peppol_danish_rules_tests {
 
     #[test]
     fn dk_payment_rules_use_xml_string_value_across_comments() {
-        let xml = with_payment_code_id_and_account(
-            danish_peppol_invoice(),
-            "50",
-            "01#",
-            "1234567",
-        )
-        .replace(
-            "<cbc:PaymentMeansCode>50</cbc:PaymentMeansCode>",
-            "<cbc:PaymentMeansCode>5<!-- split -->0</cbc:PaymentMeansCode>",
-        )
-        .replace("<cbc:PaymentID>01#</cbc:PaymentID>", "<cbc:PaymentID>01<!-- split -->#</cbc:PaymentID>")
-        .replace("<cbc:ID>1234567</cbc:ID>", "<cbc:ID>1234<!-- split -->567</cbc:ID>");
+        let xml = with_payment_code_id_and_account(danish_peppol_invoice(), "50", "01#", "1234567")
+            .replace(
+                "<cbc:PaymentMeansCode>50</cbc:PaymentMeansCode>",
+                "<cbc:PaymentMeansCode>5<!-- split -->0</cbc:PaymentMeansCode>",
+            )
+            .replace(
+                "<cbc:PaymentID>01#</cbc:PaymentID>",
+                "<cbc:PaymentID>01<!-- split -->#</cbc:PaymentID>",
+            )
+            .replace(
+                "<cbc:ID>1234567</cbc:ID>",
+                "<cbc:ID>1234<!-- split -->567</cbc:ID>",
+            );
 
         assert!(xml.contains("<cbc:PaymentMeansCode>5<!-- split -->0</cbc:PaymentMeansCode>"));
         assert!(xml.contains("<cbc:PaymentID>01<!-- split -->#</cbc:PaymentID>"));
@@ -25626,7 +25625,9 @@ mod peppol_netherlands_rule_tests {
             "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
             "<cbc:PayableAmount currencyID=\"EUR\">0<!-- split -->5</cbc:PayableAmount>",
         );
-        assert!(xml.contains("<cbc:PayableAmount currencyID=\"EUR\">0<!-- split -->5</cbc:PayableAmount>"));
+        assert!(xml.contains(
+            "<cbc:PayableAmount currencyID=\"EUR\">0<!-- split -->5</cbc:PayableAmount>"
+        ));
         assert!(!xml.contains("<cac:PaymentMeans>"));
 
         let report = validate_detailed(&xml).unwrap();
