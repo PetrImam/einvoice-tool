@@ -10473,16 +10473,22 @@ fn validate_document(root: Node) -> Vec<String> {
     validate_peppol_tax_currency_rules(
         root,
         &profile,
-        tax_currency,
+        tax_currency.as_deref(),
         tax_currency_node.is_some(),
-        document_currency,
+        document_currency.as_deref(),
         &mut errors,
     );
-    validate_vat_breakdowns(root, &lines, &tax_totals, document_currency, &mut errors);
+    validate_vat_breakdowns(
+        root,
+        &lines,
+        &tax_totals,
+        document_currency.as_deref(),
+        &mut errors,
+    );
     validate_peppol_vat_breakdown_rate_presence(root, &profile, &mut errors);
     validate_peppol_vat_exemption_reasons(root, &profile, &mut errors);
     validate_peppol_not_subject_vat_breakdown_exclusivity(root, &profile, &mut errors);
-    let tax = match document_tax_amount(&tax_totals, document_currency) {
+    let tax = match document_tax_amount(&tax_totals, document_currency.as_deref()) {
         Ok(amount) => amount,
         Err(message) => {
             errors.push(message.to_string());
