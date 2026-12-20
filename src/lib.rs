@@ -2058,7 +2058,8 @@ fn validate_peppol_allowance_charge_rules(
         let indicator = child(allowance, "ChargeIndicator")
             .map(xml_node_string_value)
             .map(|value| {
-                value.trim_matches(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
+                value
+                    .trim_matches(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
                     .to_owned()
             });
         if !matches!(indicator.as_deref(), Some("true" | "false")) {
@@ -2498,9 +2499,7 @@ fn validate_billing_references(
             })
             .collect();
 
-        if identifiers.len() != 1
-            || xml_node_string_value(identifiers[0]).trim().is_empty()
-        {
+        if identifiers.len() != 1 || xml_node_string_value(identifiers[0]).trim().is_empty() {
             errors.push(format!(
                 "BR-55: BillingReference #{} должен содержать ровно один непустой номер исходного документа (BT-25)",
                 index + 1
@@ -2765,7 +2764,7 @@ fn validate_line_net_amounts(
             Some(node) => {
                 let value = xml_node_string_value(node);
                 parse_decimal_scaled(value.trim())
-            },
+            }
             None => Some((1_i128, 1_i128)),
         };
         let line_amount = cents(*line, &["LineExtensionAmount"]);
