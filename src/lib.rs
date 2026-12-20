@@ -877,29 +877,55 @@ fn is_valid_icelandic_xs_date(value: &str) -> bool {
 }
 
 fn xpath_decimal_sign(value: &str) -> Option<std::cmp::Ordering> {
+    // The Peppol Schematron uses XPath 2.0 number(), whose numeric lexical
+    // space includes an optional sign and scientific notation.
     let normalized = normalize_xml_space(value);
-    let (negative, raw) = match normalized.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, normalized.strip_prefix('+').unwrap_or(&normalized)),
+    match normalized.as_str() {
+        "INF" => return Some(std::cmp::Ordering::Greater),
+        "-INF" => return Some(std::cmp::Ordering::Less),
+        "NaN" => return None,
+        _ => {}
+    }
+
+    let (mantissa, exponent) = match normalized.find(|character| matches!(character, 'e' | 'E')) {
+        Some(index) => (&normalized[..index], Some(&normalized[index + 1..])),
+        None => (normalized.as_str(), None),
     };
-    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    if let Some(exponent) = exponent {
+        let exponent_digits = exponent
+            .strip_prefix('+')
+            .or_else(|| exponent.strip_prefix('-'))
+            .unwrap_or(exponent);
+        if exponent_digits.is_empty() || !exponent_digits.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return None;
+        }
+    }
+
+    let unsigned_mantissa = mantissa
+        .strip_prefix('-')
+        .or_else(|| mantissa.strip_prefix('+'))
+        .unwrap_or(mantissa);
+    let (whole, fraction) = unsigned_mantissa
+        .split_once('.')
+        .unwrap_or((unsigned_mantissa, ""));
     if (whole.is_empty() && fraction.is_empty())
         || !whole.bytes().all(|byte| byte.is_ascii_digit())
         || !fraction.bytes().all(|byte| byte.is_ascii_digit())
     {
         return None;
     }
-    let is_zero = whole
-        .bytes()
-        .chain(fraction.bytes())
-        .all(|byte| byte == b'0');
-    Some(if is_zero {
-        std::cmp::Ordering::Equal
-    } else if negative {
-        std::cmp::Ordering::Less
+
+    let number = normalized.parse::<f64>().ok()?;
+    if number.is_nan() {
+        None
+    } else if number == 0.0 {
+        Some(std::cmp::Ordering::Equal)
+    } else if number < 0.0 {
+        Some(std::cmp::Ordering::Less)
     } else {
-        std::cmp::Ordering::Greater
-    })
+        Some(std::cmp::Ordering::Greater)
+    }
 }
 
 fn has_nl_company_identifier_scheme(company_id: Node) -> bool {
@@ -23406,11 +23432,10 @@ mod peppol_danish_rules_tests {
         let report = validate_detailed(&positive).unwrap();
         assert!(!has_error(&report, "DK-R-016"));
 
-        // XPath number() does not accept exponent notation; NaN does not
-        // satisfy the negative-number condition in the published assertion.
+        // XPath 2.0 number() accepts scientific notation.
         let exponent = with_payable_amount(danish_peppol_credit_note(), "-1e3");
         let report = validate_detailed(&exponent).unwrap();
-        assert!(!has_error(&report, "DK-R-016"));
+        assert!(has_error(&report, "DK-R-016"));
 
         let cross_border = with_payable_amount(danish_peppol_credit_note_with_buyer_nl(), "-1.00");
         let report = validate_detailed(&cross_border).unwrap();
