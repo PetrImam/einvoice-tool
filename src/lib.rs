@@ -4509,7 +4509,9 @@ fn validate_peppol_german_domestic_rules(
         let payment_code = child(payment_means, "PaymentMeansCode")
             .map(xml_node_string_value)
             .map(|value| {
-                value.trim_matches(|character| matches!(character as u32, 9 | 10 | 13 | 32))
+                value
+                    .trim_matches(|character| matches!(character as u32, 9 | 10 | 13 | 32))
+                    .to_owned()
             })
             .unwrap_or_default();
 
