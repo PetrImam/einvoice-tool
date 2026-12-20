@@ -587,7 +587,13 @@ fn greek_vat_company_ids(container: Node) -> Vec<String> {
                 .as_deref()
                 == Some("VAT")
         })
-        .filter_map(|tax_scheme| child(tax_scheme, "CompanyID"))
+        .flat_map(|tax_scheme| {
+            tax_scheme.children().filter(|node| {
+                node.is_element()
+                    && node.tag_name().name() == "CompanyID"
+                    && node.tag_name().namespace() == Some(CBC_NS)
+            })
+        })
         .map(xml_node_string_value)
         .collect()
 }
@@ -12063,7 +12069,13 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                         .as_deref()
                         == Some("VAT")
             })
-            .filter_map(|tax_scheme| child(tax_scheme, "CompanyID"))
+            .flat_map(|tax_scheme| {
+                tax_scheme.children().filter(|node| {
+                    node.is_element()
+                        && node.tag_name().name() == "CompanyID"
+                        && node.tag_name().namespace() == Some(CBC_NS)
+                })
+            })
             .map(xml_node_string_value)
             .collect();
         let seller_vat_is_valid = seller_vat_company_ids.len() == 1
@@ -24193,6 +24205,20 @@ mod peppol_greek_supplier_rule_tests {
     }
 
     #[test]
+    fn gr_s_011_counts_every_company_id_within_each_vat_party_tax_scheme() {
+        let duplicate_in_one_scheme = greek_peppol_invoice().replace(
+            "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            "<cbc:CompanyID>EL123456783</cbc:CompanyID><cbc:CompanyID>EL123456783</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&duplicate_in_one_scheme).unwrap();
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("GR-S-011"))
+        );
+    }
+
+    #[test]
     fn gr_s_011_warns_on_credit_notes_and_preserves_raw_company_id_xpath_semantics() {
         let valid = validate_detailed(&greek_peppol_credit_note()).unwrap();
         assert!(
@@ -24652,6 +24678,17 @@ mod peppol_greek_invoice_id_rule_tests {
         ] {
             assert!(!has_error(&report, code), "{code}");
         }
+    }
+
+    #[test]
+    fn greek_invoice_id_first_segment_matches_any_company_id_in_a_vat_scheme() {
+        let xml = greek_peppol_invoice().replace(
+            "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            "<cbc:CompanyID>EL000000000</cbc:CompanyID><cbc:CompanyID>EL123456783</cbc:CompanyID>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!has_error(&report, "GR-R-001-2"));
+        assert!(has_error(&report, "GR-R-003"));
     }
 
     #[test]
