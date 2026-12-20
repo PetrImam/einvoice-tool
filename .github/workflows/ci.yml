@@ -19,6 +19,24 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo test --locked
       - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - name: Build release CLI
+        run: cargo build --release --locked --bin einvoice-tool
+      - name: Smoke-test release CLI
+        shell: bash
+        run: |
+          ./target/release/einvoice-tool --help
+          ./target/release/einvoice-tool tests/fixtures/kosit/01.01a-INVOICE_ubl.xml
+
+          if ./target/release/einvoice-tool tests/fixtures/kosit/negative/negative-01-missing-buyer-reference.xml; then
+            echo "Expected the negative fixture to return exit code 1"
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then
+              echo "Expected exit code 1, got $status"
+              exit 1
+            fi
+          fi
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
       - run: cargo package --locked
       - name: Verify published package contents and license boundary
