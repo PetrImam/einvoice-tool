@@ -5069,10 +5069,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 .map(xml_node_string_value)
                 .map(|value| normalize_xml_space(&value))
                 .unwrap_or_default();
-            if payable_amount
-                .parse::<f64>()
-                .is_ok_and(|amount| amount < 0.0)
-            {
+            if xpath_decimal_sign(&payable_amount) == Some(std::cmp::Ordering::Less) {
                 errors.push(
                     "DK-R-016: датская внутренняя CreditNote не может иметь отрицательный PayableAmount"
                         .to_string(),
@@ -23407,6 +23404,12 @@ mod peppol_danish_rules_tests {
 
         let positive = with_payable_amount(danish_peppol_credit_note(), "1.00");
         let report = validate_detailed(&positive).unwrap();
+        assert!(!has_error(&report, "DK-R-016"));
+
+        // XPath number() does not accept exponent notation; NaN does not
+        // satisfy the negative-number condition in the published assertion.
+        let exponent = with_payable_amount(danish_peppol_credit_note(), "-1e3");
+        let report = validate_detailed(&exponent).unwrap();
         assert!(!has_error(&report, "DK-R-016"));
 
         let cross_border = with_payable_amount(danish_peppol_credit_note_with_buyer_nl(), "-1.00");
