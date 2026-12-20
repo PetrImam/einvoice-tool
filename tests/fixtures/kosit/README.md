@@ -195,9 +195,10 @@ BG-3 is optional (0..n): a commercial CreditNote with BT-3 code 381 does not
 have to reference a preceding invoice under XRechnung 3.0.2. A corrected
 invoice uses the Invoice syntax with InvoiceTypeCode 384; the XRechnung
 implementation guidance recommends referencing the original invoice or credit
-note. The corresponding BR-DE-26 is warning-level, not fatal. Because this
-validator currently exposes errors but no warning/severity API, BR-DE-26 is
-not enforced as a fatal error. Code 384 is not a valid CreditNoteTypeCode.
+note. The corresponding BR-DE-26 is warning-level, not fatal. The detailed API
+reports it as a non-blocking warning; the legacy `validate()` API omits
+warnings and returns blocking findings only. Code 384 is not a valid
+CreditNoteTypeCode.
 
 When a BillingReference group is supplied, it must contain exactly one
 InvoiceDocumentReference and that reference must contain exactly one
