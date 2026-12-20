@@ -12268,7 +12268,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             let telephone = child(contact, "Telephone")
                 .map(xml_node_string_value)
                 .unwrap_or_default();
-            if !is_valid_german_telephone(telephone) {
+            if !is_valid_german_telephone(&telephone) {
                 warnings.push(ValidationIssue {
                     severity: ValidationSeverity::Warning,
                     code: Some("DE-R-027".to_string()),
@@ -12279,7 +12279,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             let email = child(contact, "ElectronicMail")
                 .map(xml_node_string_value)
                 .unwrap_or_default();
-            if !is_valid_german_email(email) {
+            if !is_valid_german_email(&email) {
                 warnings.push(ValidationIssue {
                     severity: ValidationSeverity::Warning,
                     code: Some("DE-R-028".to_string()),
