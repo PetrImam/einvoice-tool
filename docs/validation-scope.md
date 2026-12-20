@@ -171,8 +171,11 @@ groups on Invoice and CreditNote:
   These last checks implement PEPPOL-EN16931-R187–R192 for CreditNote and
   R255–R260 for Invoice.
 
-These are selected structural controls, not implementation of every active
-2026-Q4 mandatory-cardinality assertion in the official Schematron.
+The validator also implements all **120 active inferred-cardinality assertions
+(PEPPOL-EN16931-R141–R276)** in the November 2026 / 2026-Q4 UBL Schematron for
+both Invoice and CreditNote. Inactive, retired, or non-applicable identifiers
+in that numeric range are not treated as active requirements. This
+cardinality coverage does not imply complete coverage of other Peppol rules.
 
 - BR-O-11: a VAT breakdown using category O (not subject to VAT) cannot be combined with another VAT-category breakdown. Applied to Peppol UBL Invoice and CreditNote, and only to VAT TaxScheme breakdowns.
 - BR-48: each VAT TaxSubtotal using TaxScheme VAT must contain a VAT rate (Percent), except category O. Applied to Peppol UBL Invoice and CreditNote.
