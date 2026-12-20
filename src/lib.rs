@@ -5172,7 +5172,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
             let reason = child(allowance, "AllowanceChargeReason")
                 .map(xml_node_string_value)
                 .unwrap_or_default();
-            let normalized_reason = normalize_xml_space(reason);
+            let normalized_reason = normalize_xml_space(&reason);
             let four_digit_tax_category = normalized_reason.len() == 4
                 && normalized_reason
                     .parse::<f64>()
@@ -23734,6 +23734,10 @@ mod peppol_danish_rules_tests {
         )
         .replace("<cbc:PaymentID>01#</cbc:PaymentID>", "<cbc:PaymentID>01<!-- split -->#</cbc:PaymentID>")
         .replace("<cbc:ID>1234567</cbc:ID>", "<cbc:ID>1234<!-- split -->567</cbc:ID>");
+
+        assert!(xml.contains("<cbc:PaymentMeansCode>5<!-- split -->0</cbc:PaymentMeansCode>"));
+        assert!(xml.contains("<cbc:PaymentID>01<!-- split -->#</cbc:PaymentID>"));
+        assert!(xml.contains("<cbc:ID>1234<!-- split -->567</cbc:ID>"));
 
         let report = validate_detailed(&xml).unwrap();
         assert!(!has_error(&report, "DK-R-005"));
