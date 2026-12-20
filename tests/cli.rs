@@ -23,6 +23,37 @@ fn run_cli(args: &[&str]) -> Output {
 }
 
 #[test]
+fn cli_shows_help_for_long_option() {
+    let output = run_cli(&["--help"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout.contains("Использование:"));
+    assert!(stdout.contains("--help"));
+    assert!(stdout.contains("<файл.xml>"));
+}
+
+#[test]
+fn cli_shows_help_for_short_option() {
+    let output = run_cli(&["-h"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout.contains("Использование:"));
+    assert!(stdout.contains("-h, --help"));
+}
+
+#[test]
+fn cli_returns_two_for_unknown_options() {
+    let output = run_cli(&["--unknown"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stdout.contains("Неизвестная опция: --unknown"));
+    assert!(stdout.contains("Использование:"));
+}
+
+#[test]
 fn cli_returns_zero_for_valid_invoice() {
     let xml = VALID_INVOICE;
     let path = write_temp_xml(xml);
