@@ -876,7 +876,7 @@ fn is_valid_icelandic_xs_date(value: &str) -> bool {
     (1..=days_in_month).contains(&day)
 }
 
-fn xpath_decimal_sign(value: &str) -> Option<std::cmp::Ordering> {
+fn xpath_number_sign(value: &str) -> Option<std::cmp::Ordering> {
     // The Peppol Schematron uses XPath 2.0 number(), whose numeric lexical
     // space includes an optional sign and scientific notation.
     let normalized = normalize_xml_space(value);
@@ -1190,7 +1190,7 @@ fn validate_peppol_netherlands_rules(
     }) {
         let payable_sign = child(monetary_total, "PayableAmount")
             .map(xml_node_string_value)
-            .and_then(|amount| xpath_decimal_sign(&amount));
+            .and_then(|amount| xpath_number_sign(&amount));
         let no_customer_payment = match (is_invoice, is_credit_note, payable_sign) {
             (true, false, Some(sign)) => sign != std::cmp::Ordering::Greater,
             (false, true, Some(sign)) => sign != std::cmp::Ordering::Less,
@@ -5095,7 +5095,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 .map(xml_node_string_value)
                 .map(|value| normalize_xml_space(&value))
                 .unwrap_or_default();
-            if xpath_decimal_sign(&payable_amount) == Some(std::cmp::Ordering::Less) {
+            if xpath_number_sign(&payable_amount) == Some(std::cmp::Ordering::Less) {
                 errors.push(
                     "DK-R-016: датская внутренняя CreditNote не может иметь отрицательный PayableAmount"
                         .to_string(),
