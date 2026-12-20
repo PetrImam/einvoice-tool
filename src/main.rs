@@ -4,17 +4,51 @@ use std::fs::File;
 use std::io::Read;
 use std::process;
 
+fn print_usage() {
+    println!("Использование: einvoice-tool [--help | -h] <файл.xml>");
+}
+
+fn print_help() {
+    print_usage();
+    println!();
+    println!("Проверяет XML электронного счёта в формате UBL.");
+    println!();
+    println!("Аргументы:");
+    println!("  <файл.xml>  путь к XML-файлу для проверки");
+    println!();
+    println!("Опции:");
+    println!("  -h, --help  показать эту справку");
+    println!();
+    println!("Коды завершения:");
+    println!("  0  документ прошёл проверку (предупреждения допускаются)");
+    println!("  1  обнаружены ошибки валидации");
+    println!("  2  ошибка аргументов, чтения файла или разбора XML");
+}
+
 fn main() {
     let mut args = env::args().skip(1);
     let path = match args.next() {
+        Some(arg) if arg == "--help" || arg == "-h" => {
+            if args.next().is_some() {
+                print_usage();
+                process::exit(2);
+            }
+            print_help();
+            return;
+        }
+        Some(arg) if arg.starts_with('-') => {
+            println!("Неизвестная опция: {arg}");
+            print_usage();
+            process::exit(2);
+        }
         Some(path) => path,
         None => {
-            println!("Использование: einvoice-tool <файл.xml>");
+            print_usage();
             process::exit(2);
         }
     };
     if args.next().is_some() {
-        println!("Использование: einvoice-tool <файл.xml>");
+        print_usage();
         process::exit(2);
     }
 
