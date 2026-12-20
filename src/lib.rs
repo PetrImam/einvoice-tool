@@ -4515,7 +4515,7 @@ fn validate_peppol_german_domestic_rules(
             })
             .unwrap_or_default();
 
-        match payment_code {
+        match payment_code.as_str() {
             "30" | "58" => {
                 if child(payment_means, "PayeeFinancialAccount").is_none() {
                     errors.push(
