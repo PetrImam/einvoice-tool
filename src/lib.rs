@@ -4347,9 +4347,11 @@ fn has_peppol_sepa_party_identifier(party: Node) -> bool {
 }
 
 fn is_valid_peppol_iban(value: &str) -> bool {
+    // The official XPath whitespace class covers XML whitespace only
+    // (space, tab, CR, LF); preserve unrelated Unicode whitespace.
     let compact: String = value
         .chars()
-        .filter(|character| !character.is_whitespace())
+        .filter(|character| !matches!(*character as u32, 9 | 10 | 13 | 32))
         .collect();
     let bytes = compact.as_bytes();
     if bytes.len() < 4
@@ -13839,6 +13841,23 @@ mod tests {
             !report
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("DE-R-019"))
+        );
+    }
+
+    #[test]
+    fn peppol_de_r_019_does_not_strip_non_xml_whitespace_from_iban() {
+        let base = peppol_invoice_with_endpoint_ids(true, true);
+        let iban = "DE89\\u{00A0}370400440532013000";
+        let payment = format!(
+            "<cac:PaymentMeans><cbc:PaymentMeansCode>58</cbc:PaymentMeansCode><cac:PayeeFinancialAccount><cbc:ID>{iban}</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>"
+        );
+        let xml = base.replace("</Invoice>", &format!("{payment}</Invoice>"));
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            report
+                .warnings()
+                .any(|issue| issue.code.as_deref() == Some("DE-R-019")),
+            "non-XML whitespace must not be silently removed from the IBAN"
         );
     }
 
