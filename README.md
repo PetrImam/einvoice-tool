@@ -112,26 +112,30 @@ findings but does not return warnings.
 For structured errors and warnings, use `validate_detailed(&str)`:
 
 ```rust
-use einvoice_tool::{validate, validate_detailed};
+use einvoice_tool::validate_detailed;
 
-let legacy_errors = validate(xml)?;
-let report = validate_detailed(xml)?;
+fn main() -> Result<(), String> {
+    let xml = std::fs::read_to_string("invoice.xml")
+        .map_err(|error| error.to_string())?;
+    let report = validate_detailed(&xml)?;
 
-if report.is_valid() {
-    println!(
-        "Accepted with {} warning(s)",
-        report.warning_count()
-    );
-} else {
-    for issue in report.errors() {
-        eprintln!(
-            "{}: {}",
-            issue.code.as_deref().unwrap_or("validation"),
-            issue.message
+    if report.is_valid() {
+        println!(
+            "Accepted with {} warning(s)",
+            report.warning_count()
         );
+    } else {
+        for issue in report.errors() {
+            eprintln!(
+                "{}: {}",
+                issue.code.as_deref().unwrap_or("validation"),
+                issue.message
+            );
+        }
     }
+
+    Ok(())
 }
-# Ok::<(), String>(())
 ```
 
 `ValidationReport` exposes the full `issues` list, `is_valid()`,
