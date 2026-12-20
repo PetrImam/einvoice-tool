@@ -890,7 +890,7 @@ fn xpath_number_sign(value: &str) -> Option<std::cmp::Ordering> {
         _ => {}
     }
 
-    let (mantissa, exponent) = match normalized.find(|character| matches!(character, 'e' | 'E')) {
+    let (mantissa, exponent) = match normalized.find(['e', 'E']) {
         Some(index) => (&normalized[..index], Some(&normalized[index + 1..])),
         None => (normalized.as_str(), None),
     };
@@ -5072,7 +5072,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         {
             let scheme_id = company_id
                 .attribute("schemeID")
-                .map(|value| normalize_xml_space(&value))
+                .map(normalize_xml_space)
                 .unwrap_or_default();
             if scheme_id != "0184" {
                 errors.push(
@@ -5117,7 +5117,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         if let Some(company_id) = party_legal_entity_company_ids(customer).into_iter().next() {
             let scheme_id = company_id
                 .attribute("schemeID")
-                .map(|value| normalize_xml_space(&value))
+                .map(normalize_xml_space)
                 .unwrap_or_default();
             if scheme_id != "0184" {
                 errors.push(
@@ -5138,7 +5138,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 if let Some(identifier) = child(identification, "ID") {
                     let scheme_id = identifier
                         .attribute("schemeID")
-                        .map(|value| normalize_xml_space(&value))
+                        .map(normalize_xml_space)
                         .unwrap_or_default();
                     if scheme_id.is_empty() {
                         errors.push(
