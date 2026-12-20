@@ -10,7 +10,7 @@ Review the exact source revision identified below. If the branch changes, record
 
 - Repository: https://github.com/PetrImam/einvoice-tool
 - Branch: `feature/peppol-country-type-rules`
-- Baseline commit: `8063a87f171179a8992428529d5d851140bd0860`
+- Baseline commit: `f51eb3613555cefdad0a1389a2b40925e8e9042f`
 - Crate: `einvoice-tool 0.1.0`
 - Edition / MSRV: Rust 2024 edition / Rust 1.85
 - License metadata: MIT for the crate source
