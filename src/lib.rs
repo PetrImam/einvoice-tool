@@ -13847,7 +13847,7 @@ mod tests {
     #[test]
     fn peppol_de_r_019_does_not_strip_non_xml_whitespace_from_iban() {
         let base = peppol_invoice_with_endpoint_ids(true, true);
-        let iban = "DE89\\u{00A0}370400440532013000";
+        let iban = "DE89 370400440532013000";
         let payment = format!(
             "<cac:PaymentMeans><cbc:PaymentMeansCode>58</cbc:PaymentMeansCode><cac:PayeeFinancialAccount><cbc:ID>{iban}</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>"
         );
