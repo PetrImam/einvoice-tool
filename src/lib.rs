@@ -3702,7 +3702,8 @@ fn validate_peppol_vat_identifiers(
                         })
                         .collect();
                     if ids.len() == 1 {
-                        Some(xml_node_string_value(ids[0]))
+                        let value = xml_node_string_value(ids[0]);
+                        (!value.trim().is_empty()).then_some(value)
                     } else {
                         None
                     }
