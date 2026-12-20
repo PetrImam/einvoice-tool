@@ -78,6 +78,7 @@ jobs:
           einvoice-tool = { path = "../package-unpacked/einvoice-tool-0.1.0" }
           EOF
           cat > target/package-smoke/src/lib.rs <<'EOF'
+          #[cfg(test)]
           use einvoice_tool::{
               ProfileDetection, ProfileKind, ValidationIssue, ValidationReport,
               ValidationSeverity, detect_profile, validate, validate_detailed,
