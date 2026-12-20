@@ -1163,8 +1163,8 @@ fn validate_peppol_netherlands_rules(
             && node.tag_name().namespace() == Some(CAC_NS)
     }) {
         let payable_sign = child(monetary_total, "PayableAmount")
-            .and_then(|amount| amount.text())
-            .and_then(xpath_decimal_sign);
+            .map(xml_node_string_value)
+            .and_then(|amount| xpath_decimal_sign(&amount));
         let no_customer_payment = match (is_invoice, is_credit_note, payable_sign) {
             (true, false, Some(sign)) => sign != std::cmp::Ordering::Greater,
             (false, true, Some(sign)) => sign != std::cmp::Ordering::Less,
@@ -25548,6 +25548,23 @@ mod peppol_netherlands_rule_tests {
         );
         let report = validate_detailed(&negative_credit_note).unwrap();
         assert!(has_error(&report, "NL-R-007"));
+    }
+
+    #[test]
+    fn nl_r_007_uses_full_xml_string_value_for_payable_amount() {
+        let invoice_without_payment = dutch_peppol_invoice().replace(
+            "<cac:PaymentMeans>\n    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>\n    <cac:PayeeFinancialAccount>\n      <cbc:ID>DE02120300000000202051</cbc:ID>\n    </cac:PayeeFinancialAccount>\n  </cac:PaymentMeans>",
+            "",
+        );
+        let xml = invoice_without_payment.replace(
+            "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
+            "<cbc:PayableAmount currencyID=\"EUR\">0<!-- split -->5</cbc:PayableAmount>",
+        );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            has_error(&report, "NL-R-007"),
+            "XPath string-value of PayableAmount is 05, which is positive"
+        );
     }
 
     #[test]
