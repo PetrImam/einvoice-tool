@@ -25560,6 +25560,9 @@ mod peppol_netherlands_rule_tests {
             "<cbc:PayableAmount currencyID=\"EUR\">119.00</cbc:PayableAmount>",
             "<cbc:PayableAmount currencyID=\"EUR\">0<!-- split -->5</cbc:PayableAmount>",
         );
+        assert!(xml.contains("<cbc:PayableAmount currencyID=\"EUR\">0<!-- split -->5</cbc:PayableAmount>"));
+        assert!(!xml.contains("<cac:PaymentMeans>"));
+
         let report = validate_detailed(&xml).unwrap();
         assert!(
             has_error(&report, "NL-R-007"),
