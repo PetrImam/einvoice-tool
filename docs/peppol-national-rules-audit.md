@@ -1,39 +1,4 @@
 # Peppol national-rules audit — November 2026
-
-## Audit baseline
-
-- Repository: `PetrImam/einvoice-tool`
-- Branch: `feature/peppol-country-type-rules`
-- Implementation source audit baseline: `8f6abcc745a383d8feae8241e3e2f11d65c7a9b0` (95 commits advanced beyond the previous baseline; `src/lib.rs` changed by 3,664 additions and 1,337 deletions, so this is a fresh source audit rather than a documentation-only refresh).
-- Reference release: Peppol BIS Billing 3.1.0 / 2026-Q4, published 2026-11-23.
-- Syntax covered by this audit: Peppol UBL Invoice and UBL CreditNote. Rules explicitly limited to Invoice remain Invoice-only.
-- This is an implementation inventory, not a claim of national CIUS completeness or legal/tax compliance.
-
-Primary references:
-- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/rules/ubl-peppol/
-- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/bis/
-- https://docs.peppol.eu/poacc/billing/3.0/national-rules/
-- https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/release-notes/
-
-## Current implementation found in `src/lib.rs`
-
-The table summarizes the selected national-rule families present in the implementation at the audit baseline. Detailed country sections below preserve each rule's published scope and severity.
-
-| Rule | Current status | Scope / notes |
-|---|---|---|
-| DK-R-002–DK-R-006 | Implemented | Fatal; Peppol UBL. DK-R-002 requires seller CompanyID when the seller postal country is exactly DK (Invoice/CreditNote); DK-R-003 checks TST classification version, DK-R-004 validates ZZZ non-VAT reason syntax, and DK-R-005/006 check allowed payment codes and bank/registration identifiers in DK/DK Invoice context. |
-| DE-R-001–DE-R-009 | Implemented | Fatal; Peppol UBL Invoice and CreditNote; both seller and buyer postal-address countries DE. Checks PaymentMeans, seller Contact, seller city/postal code/contact fields, and buyer city/postal code. |
-| DE-R-026 | Implemented | Warning; UBL Invoice and CreditNote; both postal countries DE; type code 384 without preceding invoice reference. |
-| SK-R-001 | Implemented | Warning; UBL Invoice only; type code 384; seller/buyer country variables resolve SK using the official VAT-prefix-first fallback. |
-| SK-R-002–SK-R-007 | Implemented | Warnings; UBL Invoice and CreditNote; both postal countries SK; seller/buyer street, city, and postal code. |
-| SE-R-001–SE-R-004 | Implemented | Fatal; UBL Invoice and CreditNote. Swedish supplier postal country; VAT number shape and seller legal registration number numeric/length checks. |
-| SE-R-005 | Implemented | Fatal; UBL Invoice and CreditNote. Non-VAT Seller tax registration identifier must normalize to `GODKÄND FÖR F-SKATT` when the seller has a legal CompanyID. |
-| SE-R-006 | Implemented | Fatal; UBL Invoice and CreditNote; domestic Swedish seller/buyer only, seller VAT prefix SE, category S only, rates 6/12/25. |
-| SE-R-007–SE-R-010 | Implemented | Warnings; UBL Invoice and CreditNote; PaymentMeansCode 30 with the matching Plusgiro/Bankgiro branch ID; numeric and length recommendations. |
-| SE-R-011–SE-R-012 | Intentionally inactive | Official November 2026 UBL Schematron assertions are `false()`; no findings are emitted and no local heuristic is substituted. |
-| SE-R-013 | Implemented | Fatal; UBL Invoice and CreditNote. For each existing seller PartyLegalEntity/CompanyID in Swedish supplier context, the 10-character organization number must pass the published Swedish Luhn check; SE-R-003 numeric and SE-R-004 length checks remain separate assertions. |
-| IT-R-001–IT-R-004 | Implemented | Fatal; Peppol UBL Invoice and CreditNote for an Italian supplier country variable. IT-R-001 validates every non-VAT seller PartyTaxScheme CompanyID against the normalized `^[A-Z0-9]{11,16}# Peppol national-rules audit — November 2026
-
 ## Audit baseline
 
 - Repository: `PetrImam/einvoice-tool`
