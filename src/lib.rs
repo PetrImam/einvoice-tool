@@ -24684,7 +24684,7 @@ mod peppol_greek_invoice_id_rule_tests {
     fn greek_invoice_id_first_segment_matches_any_company_id_in_a_vat_scheme() {
         let xml = greek_peppol_invoice().replace(
             "<cbc:CompanyID>EL123456783</cbc:CompanyID>",
-            "<cbc:CompanyID>EL000000000</cbc:CompanyID><cbc:CompanyID>EL123456783</cbc:CompanyID>",
+            "<cbc:CompanyID>EL123456784</cbc:CompanyID><cbc:CompanyID>EL123456783</cbc:CompanyID>",
         );
         let report = validate_detailed(&xml).unwrap();
         assert!(!has_error(&report, "GR-R-001-2"));
