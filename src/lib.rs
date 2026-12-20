@@ -2412,8 +2412,8 @@ fn validate_peppol_reference_and_period_rules(
             document_start,
             line_period
                 .and_then(|period| child(period, "StartDate"))
-                .and_then(|date| date.text())
-                .and_then(parse_peppol_calendar_date),
+                .map(xml_node_string_value)
+                .and_then(|value| parse_peppol_calendar_date(&value)),
         ) {
             if line_start < document_start {
                 errors.push(format!(
@@ -2426,8 +2426,8 @@ fn validate_peppol_reference_and_period_rules(
             document_end,
             line_period
                 .and_then(|period| child(period, "EndDate"))
-                .and_then(|date| date.text())
-                .and_then(parse_peppol_calendar_date),
+                .map(xml_node_string_value)
+                .and_then(|value| parse_peppol_calendar_date(&value)),
         ) {
             if line_end > document_end {
                 errors.push(format!(
