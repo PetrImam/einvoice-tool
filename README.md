@@ -209,9 +209,11 @@ cargo test --locked
 ```
 
 The CI pipeline additionally runs Clippy, rustdoc with warnings denied,
-package verification (archive-content and license-boundary checks, unpacked-crate tests, and a downstream public-API smoke test), the WebAssembly
-target check, the minimum supported Rust version check, KoSIT differential
-validation, and the RustSec dependency audit.
+an optimized release-CLI build and positive/negative smoke tests, package
+verification (archive-content and license-boundary checks, unpacked-crate
+tests, and a downstream public-API smoke test), the WebAssembly target check,
+the minimum supported Rust version check, KoSIT differential validation, and
+the RustSec dependency audit.
 
 ## License
 
