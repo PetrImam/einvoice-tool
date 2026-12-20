@@ -4657,9 +4657,20 @@ fn validate_peppol_german_domestic_rules(
             return false;
         }
         match node.tag_name().name() {
+            // BT-95: document-level VAT breakdown category.
+            "TaxTotal" => node.children().any(|subtotal| {
+                subtotal.is_element()
+                    && subtotal.tag_name().name() == "TaxSubtotal"
+                    && subtotal.tag_name().namespace() == Some(CAC_NS)
+                    && child(subtotal, "TaxCategory")
+                        .and_then(|category| optional_text(category, &["ID"]))
+                        .is_some_and(|code| DE_R_016_VAT_CODES.contains(&code.as_str()))
+            }),
+            // BT-102: document-level allowance/charge category.
             "AllowanceCharge" => child(node, "TaxCategory")
                 .and_then(|category| optional_text(category, &["ID"]))
                 .is_some_and(|code| DE_R_016_VAT_CODES.contains(&code.as_str())),
+            // BT-151: invoice/credit note line category.
             "InvoiceLine" | "CreditNoteLine" => child(node, "Item")
                 .and_then(|item| child(item, "ClassifiedTaxCategory"))
                 .and_then(|category| optional_text(category, &["ID"]))
@@ -13011,6 +13022,20 @@ mod tests {
         assert!(
             errors.iter().any(|error| error.starts_with("DE-R-016:")),
             "category L must trigger DE-R-016 when seller BT-31/BT-32 and BG-11 are absent: {errors:?}"
+        );
+
+        // Isolate BT-95: the document-level TaxSubtotal category must trigger
+        // DE-R-016 even when the line-level BT-151 category is unsupported.
+        let document_category_only = peppol_invoice_with_endpoint_ids(true, true)
+            .replace(
+                "<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID>",
+                "<cac:ClassifiedTaxCategory><cbc:ID>O</cbc:ID>",
+            )
+            .replace(seller_tax_scheme, "");
+        let errors = validate(&document_category_only).unwrap();
+        assert!(
+            errors.iter().any(|error| error.starts_with("DE-R-016:")),
+            "document-level BT-95 category must trigger DE-R-016 without seller identifiers: {errors:?}"
         );
 
         let with_seller_identifier = peppol_invoice_with_endpoint_ids(true, true)
