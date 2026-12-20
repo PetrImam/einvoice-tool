@@ -2758,13 +2758,14 @@ fn validate_line_net_amounts(
         }
 
         let quantity = quantity_node
-            .and_then(|node| node.text())
+            .map(xml_node_string_value)
             .and_then(|value| parse_decimal_scaled(value.trim()));
         let price = cents(*line, &["Price", "PriceAmount"]);
         let base_quantity = match find_path(*line, &["Price", "BaseQuantity"]) {
-            Some(node) => node
-                .text()
-                .and_then(|value| parse_decimal_scaled(value.trim())),
+            Some(node) => {
+                let value = xml_node_string_value(node);
+                parse_decimal_scaled(value.trim())
+            },
             None => Some((1_i128, 1_i128)),
         };
         let line_amount = cents(*line, &["LineExtensionAmount"]);
@@ -3075,9 +3076,8 @@ fn validate_peppol_vat_exemption_reasons(
         }
 
         if let Some(code_node) = reason_code {
-            let code = code_node
-                .text()
-                .unwrap_or_default()
+            let code_value = xml_node_string_value(code_node);
+            let code = code_value
                 .trim_matches(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
                 .to_ascii_uppercase();
 
@@ -3703,7 +3703,7 @@ fn validate_peppol_vat_identifiers(
                         })
                         .collect();
                     if ids.len() == 1 {
-                        ids[0].text().map(str::to_owned)
+                        Some(xml_node_string_value(ids[0]))
                     } else {
                         None
                     }
@@ -3732,9 +3732,8 @@ fn validate_peppol_vat_identifiers(
 
                 if is_vat_scheme {
                     for company_id in company_ids {
-                        if let Some(value) = company_id.text() {
-                            validate_peppol_vat_country_prefix(value, label, errors);
-                        }
+                        let value = xml_node_string_value(company_id);
+                        validate_peppol_vat_country_prefix(&value, label, errors);
                     }
                 }
             }
@@ -3871,20 +3870,19 @@ fn validate_peppol_vat_identifiers(
                 }
 
                 let is_vat = ids.len() == 1
-                    && ids[0]
-                        .text()
-                        .is_some_and(|value| value.trim().eq_ignore_ascii_case("VAT"));
+                    && xml_node_string_value(ids[0])
+                        .trim()
+                        .eq_ignore_ascii_case("VAT");
                 if is_vat && company_ids.len() == 1 {
-                    if let Some(value) = company_ids[0].text() {
-                        if !value.trim().is_empty() {
-                            has_vat_identifier = true;
-                        }
-                        validate_peppol_vat_country_prefix(
-                            value,
-                            "налогового представителя",
-                            errors,
-                        );
+                    let value = xml_node_string_value(company_ids[0]);
+                    if !value.trim().is_empty() {
+                        has_vat_identifier = true;
                     }
+                    validate_peppol_vat_country_prefix(
+                        &value,
+                        "налогового представителя",
+                        errors,
+                    );
                 }
             }
         }
@@ -4177,18 +4175,16 @@ fn validate_xrechnung_mandatory_fields(
     const TAX_ID_REQUIRED_CATEGORIES: &[&str] = &["S", "Z", "E", "AE", "K", "G", "L", "M"];
     let line_uses_category = lines.iter().any(|line| {
         find_path(*line, &["Item", "ClassifiedTaxCategory", "ID"])
-            .and_then(|node| node.text())
-            .map(str::trim)
-            .is_some_and(|code| TAX_ID_REQUIRED_CATEGORIES.contains(&code))
+            .map(xml_node_string_value)
+            .is_some_and(|value| TAX_ID_REQUIRED_CATEGORIES.contains(&value.trim()))
     });
     let document_allowance_uses_category = root.children().any(|node| {
         node.is_element()
             && node.tag_name().name() == "AllowanceCharge"
             && node.tag_name().namespace() == Some(CAC_NS)
             && find_path(node, &["TaxCategory", "ID"])
-                .and_then(|id| id.text())
-                .map(str::trim)
-                .is_some_and(|code| TAX_ID_REQUIRED_CATEGORIES.contains(&code))
+                .map(xml_node_string_value)
+                .is_some_and(|value| TAX_ID_REQUIRED_CATEGORIES.contains(&value.trim()))
     });
     if line_uses_category || document_allowance_uses_category {
         let seller_has_tax_id = find_path(
@@ -4200,7 +4196,7 @@ fn validate_xrechnung_mandatory_fields(
                 "CompanyID",
             ],
         )
-        .and_then(|node| node.text())
+        .map(xml_node_string_value)
         .is_some_and(|value| !value.trim().is_empty());
         let has_tax_representative = child(root, "TaxRepresentativeParty").is_some();
         if !seller_has_tax_id && !has_tax_representative {
@@ -5841,9 +5837,7 @@ fn validate_party_postal_address_cardinality(
                     "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain exactly one cbc:IdentificationCode; found {}",
                     identification_codes.len()
                 ));
-            } else if identification_codes[0]
-                .text()
-                .is_none_or(|value| value.trim().is_empty())
+            } else if xml_node_string_value(identification_codes[0]).trim().is_empty()
             {
                 errors.push(format!(
                     "PEPPOL-EN16931-{country_code_rule}: {party_label}/cac:PostalAddress/cac:Country MUST contain one non-empty cbc:IdentificationCode"
@@ -10455,21 +10449,21 @@ fn validate_document(root: Node) -> Vec<String> {
     // Line-level allowances/charges inherit the VAT category of their invoice line.
 
     let document_currency = find_path(root, &["DocumentCurrencyCode"])
-        .and_then(|n| n.text())
-        .map(str::trim);
+        .map(xml_node_string_value)
+        .map(|value| value.trim().to_owned());
     validate_duplicate_monetary_elements(root, &mut errors);
     let tax_currency_node = find_path(root, &["TaxCurrencyCode"]);
     let tax_currency = tax_currency_node
-        .and_then(|node| node.text())
-        .map(str::trim);
+        .map(xml_node_string_value)
+        .map(|value| value.trim().to_owned());
     if tax_currency_node.is_some() && tax_currency.is_none_or(str::is_empty) {
         errors.push("TaxCurrencyCode присутствует, но пуст".to_string());
     }
     let tax_currency = tax_currency.filter(|value| !value.is_empty());
     validate_currency_attributes(
         root,
-        document_currency,
-        tax_currency,
+        document_currency.as_deref(),
+        tax_currency.as_deref(),
         matches!(
             profile,
             ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
@@ -12470,7 +12464,7 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
             }
 
             let Some(parent_amount) = child(parent_line, "LineExtensionAmount")
-                .and_then(|node| node.text())
+                .map(xml_node_string_value)
                 .and_then(|value| parse_cents(value.trim()))
             else {
                 continue;
@@ -12480,7 +12474,7 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
             let mut amounts_valid = true;
             for child_line in children {
                 let Some(amount) = child(child_line, "LineExtensionAmount")
-                    .and_then(|node| node.text())
+                    .map(xml_node_string_value)
                     .and_then(|value| parse_cents(value.trim()))
                 else {
                     amounts_valid = false;
