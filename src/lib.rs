@@ -798,16 +798,23 @@ fn validate_peppol_greek_supplier_rules(
             );
         }
     }
-    // GR-R-009: a Greek sender's existing EndpointID must use scheme 9933
-    // and contain a valid Greek TIN. The value is not whitespace-normalized.
-    if let Some(endpoint_id) = child(supplier, "EndpointID") {
-        let scheme_id = endpoint_id.attribute("schemeID").unwrap_or_default();
-        let value = xml_node_string_value(endpoint_id);
-        if scheme_id != "9933" || !is_valid_greek_tin(&value) {
-            errors.push(
-                "GR-R-009: EndpointID греческого поставщика должен иметь schemeID=9933 и содержать действительный TIN"
-                    .to_string(),
-            );
+    // GR-R-009 uses accountingSupplierCountry (seller VAT prefix, then
+    // seller postal country), not the general supplierCountry variable.
+    if matches!(
+        accounting_supplier_country(supplier).as_deref(),
+        Some("GR" | "EL")
+    ) {
+        // The assertion context is an existing EndpointID; absence is
+        // handled by the general Peppol electronic-address rule.
+        if let Some(endpoint_id) = child(supplier, "EndpointID") {
+            let scheme_id = endpoint_id.attribute("schemeID").unwrap_or_default();
+            let value = xml_node_string_value(endpoint_id);
+            if scheme_id != "9933" || !is_valid_greek_tin(&value) {
+                errors.push(
+                    "GR-R-009: EndpointID греческого поставщика должен иметь schemeID=9933 и содержать действительный TIN"
+                        .to_string(),
+                );
+            }
         }
     }
 
@@ -1764,6 +1771,38 @@ fn supplier_country(root: Node, supplier: Node) -> Option<String> {
                 .and_then(|representative| party_vat_country_prefix(representative))
         })
         .or_else(|| party_postal_country(supplier))
+}
+
+// The Greek GR-R-009 assertion uses accountingSupplierCountry, which is
+// intentionally narrower than the general supplier-country variable:
+// it does not fall back to the tax representative's VAT identifier.
+fn accounting_supplier_country(supplier: Node) -> Option<String> {
+    let vat_prefix = supplier
+        .children()
+        .filter(|node| {
+            node.is_element()
+                && node.tag_name().name() == "PartyTaxScheme"
+                && node.tag_name().namespace() == Some(CAC_NS)
+                && child(*node, "TaxScheme")
+                    .and_then(|scheme| child(scheme, "ID"))
+                    .map(xml_node_string_value)
+                    .as_deref()
+                    == Some("VAT")
+        })
+        .find_map(|party_tax_scheme| {
+            child(party_tax_scheme, "CompanyID").map(xml_node_string_value)
+        })
+        .map(|company_id| {
+            company_id
+                .chars()
+                .take(2)
+                .collect::<String>()
+                .trim()
+                .to_ascii_uppercase()
+        })
+        .filter(|prefix| !prefix.is_empty());
+
+    vat_prefix.or_else(|| party_postal_country(supplier))
 }
 
 fn customer_country(customer: Node) -> Option<String> {
@@ -24056,6 +24095,23 @@ mod peppol_greek_supplier_rule_tests {
             with_seller_endpoint_id(greek_peppol_invoice(), "9933", " 123456783");
         let report = validate_detailed(&unnormalized_value).unwrap();
         assert!(has_error(&report, "GR-R-009"));
+    }
+
+    #[test]
+    fn gr_r_009_does_not_use_tax_representative_country_as_accounting_supplier_country() {
+        let xml = remove_seller_vat_id(greek_peppol_invoice());
+        let xml = with_seller_postal_country(xml, "DE");
+        let xml = xml.replacen(
+            "</Invoice>",
+            "<cac:TaxRepresentativeParty><cac:PartyTaxScheme><cbc:CompanyID>EL123456783</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:TaxRepresentativeParty></Invoice>",
+            1,
+        );
+
+        // The tax representative makes the general supplier-country variable
+        // Greek, but accountingSupplierCountry falls back to the seller's DE
+        // postal country. GR-R-009 must therefore not be evaluated.
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!has_error(&report, "GR-R-009"));
     }
 
     #[test]
