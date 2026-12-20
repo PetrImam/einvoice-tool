@@ -4323,7 +4323,10 @@ fn is_valid_german_email(value: &str) -> bool {
     }
 
     let labels: Vec<&str> = domain.split('.').collect();
-    labels.len() >= 2 && labels.iter().all(|label| !label.is_empty() && !label.contains(' '))
+    labels.len() >= 2
+        && labels
+            .iter()
+            .all(|label| !label.is_empty() && !label.contains(' '))
 }
 fn has_peppol_sepa_party_identifier(party: Node) -> bool {
     party
