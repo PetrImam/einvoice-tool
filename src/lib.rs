@@ -1579,17 +1579,22 @@ fn profile_identifier_counts(root: Node) -> (usize, usize) {
 }
 
 fn has_peppol_profile_evidence(root: Node) -> bool {
-    let customization_ids: Vec<&str> = root
+    let customization_ids: Vec<String> = root
         .children()
         .filter(|node| {
             node.is_element()
                 && node.tag_name().name() == "CustomizationID"
                 && node.tag_name().namespace() == Some(CBC_NS)
         })
-        .filter_map(|node| node.text().map(str::trim).filter(|value| !value.is_empty()))
+        .map(xml_node_string_value)
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
         .collect();
 
-    if customization_ids.contains(&PEPPOL_CUSTOMIZATION_ID) {
+    if customization_ids
+        .iter()
+        .any(|value| value == PEPPOL_CUSTOMIZATION_ID)
+    {
         return true;
     }
     if !customization_ids.is_empty() {
@@ -1600,7 +1605,10 @@ fn has_peppol_profile_evidence(root: Node) -> bool {
         node.is_element()
             && node.tag_name().name() == "ProfileID"
             && node.tag_name().namespace() == Some(CBC_NS)
-            && node.text().map(str::trim).is_some_and(is_peppol_profile_id)
+            && {
+                let value = xml_node_string_value(node);
+                is_peppol_profile_id(value.trim())
+            }
     })
 }
 
@@ -1689,7 +1697,8 @@ fn validate_credit_note_type_code(
     }
 
     if let Some(node) = type_codes.first() {
-        let code = node.text().unwrap_or_default().trim();
+        let code_value = xml_node_string_value(*node);
+        let code = code_value.trim();
         if code.chars().any(char::is_whitespace) || !ALLOWED_CREDIT_NOTE_CODES.contains(&code) {
             errors.push(format!(
                 "BR-CL-01: CreditNoteTypeCode (BT-3) не входит в допустимый список UNTDID 1001 для UBL CreditNote: {code}"
@@ -1744,7 +1753,8 @@ fn validate_invoice_type_code(
     let Some(node) = type_codes.first() else {
         return;
     };
-    let code = node.text().unwrap_or_default().trim();
+    let code_value = xml_node_string_value(*node);
+    let code = code_value.trim();
 
     // Peppol BIS Billing 3.0 profiles 01 and 02 apply P0100.
     const PEPPOL_INVOICE_CODES: &[&str] = &[
@@ -2005,14 +2015,15 @@ fn validate_peppol_allowance_charge_rules(
         }
 
         if let (Some(base_node), Some(multiplier_node)) = (base_amount, multiplier) {
-            let base = base_node
-                .text()
-                .and_then(|value| parse_decimal_scaled(value.trim()));
-            let percentage = multiplier_node
-                .text()
-                .and_then(|value| parse_decimal_scaled(value.trim()));
+            let base_value = xml_node_string_value(base_node);
+            let base = parse_decimal_scaled(base_value.trim());
+            let percentage_value = xml_node_string_value(multiplier_node);
+            let percentage = parse_decimal_scaled(percentage_value.trim());
             let actual_cents = match amount {
-                Some(node) => node.text().and_then(|value| parse_cents(value.trim())),
+                Some(node) => {
+                    let value = xml_node_string_value(node);
+                    parse_cents(value.trim())
+                }
                 None => Some(0),
             };
 
@@ -2045,11 +2056,12 @@ fn validate_peppol_allowance_charge_rules(
         }
 
         let indicator = child(allowance, "ChargeIndicator")
-            .and_then(|node| node.text())
+            .map(xml_node_string_value)
             .map(|value| {
                 value.trim_matches(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
+                    .to_owned()
             });
-        if !matches!(indicator, Some("true" | "false")) {
+        if !matches!(indicator.as_deref(), Some("true" | "false")) {
             errors.push(format!(
                 "PEPPOL-EN16931-R043: {context}: ChargeIndicator должен быть true или false"
             ));
@@ -2066,9 +2078,9 @@ fn validate_peppol_allowance_charge_rules(
             continue;
         };
         let indicator = child(allowance, "ChargeIndicator")
-            .and_then(|node| node.text())
-            .map(|value| value.trim_matches([' ', '\t', '\n', '\r']));
-        if indicator != Some("false") {
+            .map(xml_node_string_value)
+            .map(|value| value.trim_matches([' ', '\t', '\n', '\r']).to_owned());
+        if indicator.as_deref() != Some("false") {
             errors.push(
                 "PEPPOL-EN16931-R044: Price/AllowanceCharge ChargeIndicator должен быть false"
                     .to_string(),
@@ -2076,15 +2088,18 @@ fn validate_peppol_allowance_charge_rules(
         }
 
         if child(allowance, "BaseAmount").is_some() {
-            let price_amount = child(price, "PriceAmount")
-                .and_then(|node| node.text())
-                .and_then(|value| parse_cents(value.trim()));
-            let gross_amount = child(allowance, "BaseAmount")
-                .and_then(|node| node.text())
-                .and_then(|value| parse_cents(value.trim()));
-            let discount_amount = child(allowance, "Amount")
-                .and_then(|node| node.text())
-                .and_then(|value| parse_cents(value.trim()));
+            let price_amount = child(price, "PriceAmount").and_then(|node| {
+                let value = xml_node_string_value(node);
+                parse_cents(value.trim())
+            });
+            let gross_amount = child(allowance, "BaseAmount").and_then(|node| {
+                let value = xml_node_string_value(node);
+                parse_cents(value.trim())
+            });
+            let discount_amount = child(allowance, "Amount").and_then(|node| {
+                let value = xml_node_string_value(node);
+                parse_cents(value.trim())
+            });
             let expected = gross_amount
                 .zip(discount_amount)
                 .and_then(|(gross, discount)| gross.checked_sub(discount));
@@ -2297,10 +2312,12 @@ fn validate_peppol_reference_and_period_rules(
         .enumerate()
     {
         let code = child(payment_means, "PaymentMeansCode")
-            .and_then(|node| node.text())
-            .map(str::trim)
+            .map(xml_node_string_value)
+            .map(|value| value.trim().to_owned())
             .unwrap_or_default();
-        if matches!(code, "49" | "59") && !has_text(payment_means, &["PaymentMandate", "ID"]) {
+        if matches!(code.as_str(), "49" | "59")
+            && !has_text(payment_means, &["PaymentMandate", "ID"])
+        {
             errors.push(format!(
                 "PEPPOL-EN16931-R061: PaymentMeans {} с кодом {} требует PaymentMandate/ID",
                 index + 1,
@@ -2320,7 +2337,7 @@ fn validate_peppol_reference_and_period_rules(
                     code.is_element()
                         && code.tag_name().name() == "DocumentTypeCode"
                         && code.tag_name().namespace() == Some(CBC_NS)
-                        && code.text().is_some_and(|value| value.trim() == "50")
+                        && xml_node_string_value(code).trim() == "50"
                 })
         })
         .count();
@@ -2333,12 +2350,12 @@ fn validate_peppol_reference_and_period_rules(
     let document_period = child(root, "InvoicePeriod");
     let document_start = document_period
         .and_then(|period| child(period, "StartDate"))
-        .and_then(|date| date.text())
-        .and_then(parse_peppol_calendar_date);
+        .map(xml_node_string_value)
+        .and_then(|value| parse_peppol_calendar_date(&value));
     let document_end = document_period
         .and_then(|period| child(period, "EndDate"))
-        .and_then(|date| date.text())
-        .and_then(parse_peppol_calendar_date);
+        .map(xml_node_string_value)
+        .and_then(|value| parse_peppol_calendar_date(&value));
 
     for (index, line) in root
         .children()
@@ -2380,7 +2397,7 @@ fn validate_peppol_reference_and_period_rules(
                     index + 1
                 ));
             } else if !child(*reference, "DocumentTypeCode")
-                .and_then(|code| code.text())
+                .map(xml_node_string_value)
                 .is_some_and(|value| value.trim() == "130")
             {
                 errors.push(format!(
@@ -2482,9 +2499,7 @@ fn validate_billing_references(
             .collect();
 
         if identifiers.len() != 1
-            || identifiers[0]
-                .text()
-                .is_none_or(|value| value.trim().is_empty())
+            || xml_node_string_value(identifiers[0]).trim().is_empty()
         {
             errors.push(format!(
                 "BR-55: BillingReference #{} должен содержать ровно один непустой номер исходного документа (BT-25)",
