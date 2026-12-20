@@ -12266,8 +12266,8 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
     if german_domestic {
         if let Some(contact) = child(supplier, "Contact") {
             let telephone = child(contact, "Telephone")
-                .and_then(|node| node.text())
-                .unwrap_or("");
+                .map(xml_node_string_value)
+                .unwrap_or_default();
             if !is_valid_german_telephone(telephone) {
                 warnings.push(ValidationIssue {
                     severity: ValidationSeverity::Warning,
@@ -12277,8 +12277,8 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             }
 
             let email = child(contact, "ElectronicMail")
-                .and_then(|node| node.text())
-                .unwrap_or("");
+                .map(xml_node_string_value)
+                .unwrap_or_default();
             if !is_valid_german_email(email) {
                 warnings.push(ValidationIssue {
                     severity: ValidationSeverity::Warning,
@@ -22722,6 +22722,25 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
             !report
                 .warnings()
                 .any(|issue| issue.code.as_deref() == Some("DE-R-028"))
+        );
+    }
+
+    #[test]
+    fn de_r_027_and_r_028_use_xml_string_value_across_comments() {
+        let xml = german_peppol_invoice()
+            .replace(
+                "<cbc:Telephone>+49 30 123456</cbc:Telephone>",
+                "<cbc:Telephone>+49 30<!-- split text --> 123456</cbc:Telephone>",
+            )
+            .replace(
+                "<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>",
+                "<cbc:ElectronicMail>accounts<!-- split text -->@example.de</cbc:ElectronicMail>",
+            );
+        let report = validate_detailed(&xml).unwrap();
+        assert!(
+            !report
+                .warnings()
+                .any(|issue| matches!(issue.code.as_deref(), Some("DE-R-027" | "DE-R-028")))
         );
     }
 
