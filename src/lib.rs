@@ -4277,10 +4277,32 @@ fn is_valid_german_email(value: &str) -> bool {
 
     let local_atom_char = |character: char| {
         character.is_ascii_alphanumeric()
+            || character == char::from(96)
             || matches!(
                 character,
-                '!' | '#' | '
+                '!' | '#' | '$' | '%' | '&' | '"' | '*' | '+' | '/' | '=' | '?' | '^' | '_'
+                    | '{' | '|' | '}' | '~' | '-'
+            )
+    };
+    if !local
+        .split('.')
+        .all(|atom| !atom.is_empty() && atom.chars().all(local_atom_char))
+    {
+        return false;
+    }
 
+    let labels: Vec<&str> = domain.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|label| {
+            let bytes = label.as_bytes();
+            !bytes.is_empty()
+                && bytes[0].is_ascii_alphanumeric()
+                && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+                && bytes
+                    .iter()
+                    .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
+        })
+}
 fn has_peppol_sepa_party_identifier(party: Node) -> bool {
     party
         .children()
