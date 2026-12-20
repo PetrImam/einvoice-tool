@@ -4306,8 +4306,10 @@ fn is_valid_german_telephone(value: &str) -> bool {
 }
 
 fn is_valid_german_email(value: &str) -> bool {
-    // Match the November 2026 XR-EMAIL-REGEX after XPath normalize-space():
-    // dot-separated ASCII local-part atoms, followed by DNS-style labels.
+    // Match the published XR-EMAIL-REGEX exactly after XPath normalize-space():
+    // ^[^@\\s]+@([^@.\\s]+\\.)+[^@.\\s]+$
+    // The expression intentionally does not impose RFC-style restrictions on
+    // punctuation, repeated dots, or the first/last character of a domain label.
     let normalized = normalize_peppol_xml_space(value);
     let mut parts = normalized.split('@');
     let Some(local) = parts.next() else {
@@ -4316,52 +4318,12 @@ fn is_valid_german_email(value: &str) -> bool {
     let Some(domain) = parts.next() else {
         return false;
     };
-    if parts.next().is_some() || local.is_empty() || domain.is_empty() {
-        return false;
-    }
-
-    let local_atom_char = |character: char| {
-        character.is_ascii_alphanumeric()
-            || character == char::from(96)
-            || matches!(
-                character,
-                '!' | '#'
-                    | '$'
-                    | '%'
-                    | '&'
-                    | '"'
-                    | '*'
-                    | '+'
-                    | '/'
-                    | '='
-                    | '?'
-                    | '^'
-                    | '_'
-                    | '{'
-                    | '|'
-                    | '}'
-                    | '~'
-                    | '-'
-            )
-    };
-    if !local
-        .split('.')
-        .all(|atom| !atom.is_empty() && atom.chars().all(local_atom_char))
-    {
+    if parts.next().is_some() || local.is_empty() || local.contains(' ') || domain.is_empty() {
         return false;
     }
 
     let labels: Vec<&str> = domain.split('.').collect();
-    labels.len() >= 2
-        && labels.iter().all(|label| {
-            let bytes = label.as_bytes();
-            !bytes.is_empty()
-                && bytes[0].is_ascii_alphanumeric()
-                && bytes[bytes.len() - 1].is_ascii_alphanumeric()
-                && bytes
-                    .iter()
-                    .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
-        })
+    labels.len() >= 2 && labels.iter().all(|label| !label.is_empty() && !label.contains(' '))
 }
 fn has_peppol_sepa_party_identifier(party: Node) -> bool {
     party
@@ -22786,6 +22748,8 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
             "accounts@@example.de",
             "accounts@.example.de",
             "accounts@example.",
+            "accounts team@example.de",
+            "accounts@example de",
         ] {
             let xml = german_peppol_invoice().replace(
                 "<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>",
@@ -22837,14 +22801,37 @@ mod peppol_german_contact_and_direct_debit_rule_tests {
     }
 
     #[test]
-    fn de_r_028_rejects_addresses_outside_the_published_expression() {
+    fn de_r_028_accepts_addresses_allowed_by_the_published_expression() {
         for email in [
             "billing(team)@example.de",
             "billing@example-.de",
             "billing@-example.de",
             "billing..team@example.de",
-            "billing@example..de",
             "billing@example.de!",
+            "müller@example.de",
+        ] {
+            let xml = german_peppol_invoice().replace(
+                "<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>",
+                &format!("<cbc:ElectronicMail>{email}</cbc:ElectronicMail>"),
+            );
+            let report = validate_detailed(&xml).unwrap();
+            assert!(
+                !report
+                    .warnings()
+                    .any(|issue| issue.code.as_deref() == Some("DE-R-028")),
+                "official XR-EMAIL-REGEX must accept {email}"
+            );
+        }
+    }
+
+    #[test]
+    fn de_r_028_rejects_whitespace_and_invalid_domain_structure() {
+        for email in [
+            "billing team@example.de",
+            "billing@example de",
+            "billing@example..de",
+            "billing@.example.de",
+            "billing@example.",
         ] {
             let xml = german_peppol_invoice().replace(
                 "<cbc:ElectronicMail>accounts@example.de</cbc:ElectronicMail>",
