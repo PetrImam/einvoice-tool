@@ -5010,16 +5010,16 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         supplier,
         &["PostalAddress", "Country", "IdentificationCode"],
     )
-    .and_then(|node| node.text())
-    .unwrap_or("");
+    .map(xml_node_string_value)
+    .unwrap_or_default();
     let danish_supplier = supplier_postal_country == "DK";
 
     // DK-R-002: seller legal registration identifier is required whenever
     // the Danish supplier country variable is DK, even for cross-border buyers.
     let seller_cvr = find_path(root, &["AccountingSupplierParty", "Party"])
         .and_then(|party| party_legal_entity_company_ids(party).into_iter().next())
-        .and_then(|node| node.text())
-        .map(normalize_xml_space)
+        .map(xml_node_string_value)
+        .map(|value| normalize_xml_space(&value))
         .unwrap_or_default();
     if danish_supplier && seller_cvr.is_empty() {
         errors.push(
@@ -5037,7 +5037,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         {
             let scheme_id = company_id
                 .attribute("schemeID")
-                .map(normalize_xml_space)
+                .map(|value| normalize_xml_space(&value))
                 .unwrap_or_default();
             if scheme_id != "0184" {
                 errors.push(
@@ -5057,8 +5057,8 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         customer,
         &["PostalAddress", "Country", "IdentificationCode"],
     )
-    .and_then(|node| node.text())
-    .unwrap_or("");
+    .map(xml_node_string_value)
+    .unwrap_or_default();
     let danish_domestic = danish_supplier && customer_postal_country == "DK";
 
     if danish_domestic {
@@ -5066,8 +5066,8 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         // PayableAmount. The published assertion does not apply to Invoice.
         if is_credit_note {
             let payable_amount = find_path(root, &["LegalMonetaryTotal", "PayableAmount"])
-                .and_then(|node| node.text())
-                .map(normalize_xml_space)
+                .map(xml_node_string_value)
+                .map(|value| normalize_xml_space(&value))
                 .unwrap_or_default();
             if payable_amount
                 .parse::<f64>()
@@ -5085,7 +5085,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         if let Some(company_id) = party_legal_entity_company_ids(customer).into_iter().next() {
             let scheme_id = company_id
                 .attribute("schemeID")
-                .map(normalize_xml_space)
+                .map(|value| normalize_xml_space(&value))
                 .unwrap_or_default();
             if scheme_id != "0184" {
                 errors.push(
@@ -5106,7 +5106,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 if let Some(identifier) = child(identification, "ID") {
                     let scheme_id = identifier
                         .attribute("schemeID")
-                        .map(normalize_xml_space)
+                        .map(|value| normalize_xml_space(&value))
                         .unwrap_or_default();
                     if scheme_id.is_empty() {
                         errors.push(
@@ -5164,14 +5164,14 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 && node.tag_name().namespace() == Some(CAC_NS)
         }) {
             let reason_code =
-                child(allowance, "AllowanceChargeReasonCode").and_then(|node| node.text());
-            if reason_code != Some("ZZZ") {
+                child(allowance, "AllowanceChargeReasonCode").map(xml_node_string_value);
+            if reason_code.as_deref() != Some("ZZZ") {
                 continue;
             }
 
             let reason = child(allowance, "AllowanceChargeReason")
-                .and_then(|node| node.text())
-                .unwrap_or("");
+                .map(xml_node_string_value)
+                .unwrap_or_default();
             let normalized_reason = normalize_xml_space(reason);
             let four_digit_tax_category = normalized_reason.len() == 4
                 && normalized_reason
@@ -5200,26 +5200,26 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                     && node.tag_name().namespace() == Some(CAC_NS)
             }) {
                 let code = child(payment_means, "PaymentMeansCode")
-                    .and_then(|node| node.text())
-                    .unwrap_or("");
-                if !ALLOWED_PAYMENT_CODES.contains(&code) {
+                    .map(xml_node_string_value)
+                    .unwrap_or_default();
+                if !ALLOWED_PAYMENT_CODES.contains(&code.as_str()) {
                     errors.push(format!(
                         "DK-R-005: код PaymentMeansCode {code:?} не входит в допустимый датский список"
                     ));
                 }
 
                 let payee_account_id = find_path(payment_means, &["PayeeFinancialAccount", "ID"])
-                    .and_then(|node| node.text())
-                    .unwrap_or("");
-                let account_id = normalize_xml_space(payee_account_id);
+                    .map(xml_node_string_value)
+                    .unwrap_or_default();
+                let account_id = normalize_xml_space(&payee_account_id);
                 let registration_id = find_path(
                     payment_means,
                     &["PayeeFinancialAccount", "FinancialInstitutionBranch", "ID"],
                 )
-                .and_then(|node| node.text())
-                .map(normalize_xml_space)
+                .map(xml_node_string_value)
+                .map(|value| normalize_xml_space(&value))
                 .unwrap_or_default();
-                if matches!(code, "31" | "42")
+                if matches!(code.as_str(), "31" | "42")
                     && (account_id.is_empty() || registration_id.is_empty())
                 {
                     errors.push(
@@ -5232,15 +5232,15 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 // and the payer's financial-account identifier.
                 if code == "49" {
                     let mandate_id = find_path(payment_means, &["PaymentMandate", "ID"])
-                        .and_then(|node| node.text())
-                        .map(normalize_xml_space)
+                        .map(xml_node_string_value)
+                        .map(|value| normalize_xml_space(&value))
                         .unwrap_or_default();
                     let payer_account_id = find_path(
                         payment_means,
                         &["PaymentMandate", "PayerFinancialAccount", "ID"],
                     )
-                    .and_then(|node| node.text())
-                    .map(normalize_xml_space)
+                    .map(xml_node_string_value)
+                    .map(|value| normalize_xml_space(&value))
                     .unwrap_or_default();
                     if mandate_id.is_empty() || payer_account_id.is_empty() {
                         errors.push(
@@ -5251,8 +5251,8 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 }
 
                 let payment_id = child(payment_means, "PaymentID")
-                    .and_then(|node| node.text())
-                    .unwrap_or("");
+                    .map(xml_node_string_value)
+                    .unwrap_or_default();
 
                 // DK-R-008: Danish Giro (code 50) requires one of the
                 // specified card-type prefixes and a 7- or 8-digit account.
@@ -23718,6 +23718,26 @@ mod peppol_danish_rules_tests {
                 "{payment_id} / {account_id}"
             );
         }
+    }
+
+    #[test]
+    fn dk_payment_rules_use_xml_string_value_across_comments() {
+        let xml = with_payment_code_id_and_account(
+            danish_peppol_invoice(),
+            "50",
+            "01#",
+            "1234567",
+        )
+        .replace(
+            "<cbc:PaymentMeansCode>50</cbc:PaymentMeansCode>",
+            "<cbc:PaymentMeansCode>5<!-- split -->0</cbc:PaymentMeansCode>",
+        )
+        .replace("<cbc:PaymentID>01#</cbc:PaymentID>", "<cbc:PaymentID>01<!-- split -->#</cbc:PaymentID>")
+        .replace("<cbc:ID>1234567</cbc:ID>", "<cbc:ID>1234<!-- split -->567</cbc:ID>");
+
+        let report = validate_detailed(&xml).unwrap();
+        assert!(!has_error(&report, "DK-R-005"));
+        assert!(!has_error(&report, "DK-R-008"));
     }
 
     #[test]
