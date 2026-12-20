@@ -177,9 +177,8 @@ fn find_path<'a, 'i>(root: Node<'a, 'i>, path: &[&str]) -> Option<Node<'a, 'i>> 
 
 fn has_text(root: Node, path: &[&str]) -> bool {
     find_path(root, path)
-        .and_then(|n| n.text())
-        .map(|t| !t.trim().is_empty())
-        .unwrap_or(false)
+        .map(xml_node_string_value)
+        .is_some_and(|value| !value.trim().is_empty())
 }
 
 fn parse_cents(s: &str) -> Option<i64> {
@@ -242,8 +241,8 @@ fn fmt(cents: i64) -> String {
 }
 
 fn cents(root: Node, path: &[&str]) -> Option<i64> {
-    let text = find_path(root, path)?.text()?.trim();
-    parse_cents(text)
+    let text = xml_node_string_value(find_path(root, path)?);
+    parse_cents(text.trim())
 }
 
 fn optional_cents(
@@ -256,7 +255,8 @@ fn optional_cents(
         return Ok(None);
     };
 
-    let amount = node.text().and_then(|value| parse_cents(value.trim()));
+    let text = xml_node_string_value(node);
+    let amount = parse_cents(text.trim());
     match amount {
         Some(value) => Ok(Some(value)),
         None => {
@@ -290,7 +290,8 @@ struct TaxTotalData {
 }
 
 fn extract_money(node: Node) -> Option<Money> {
-    let amount_cents = parse_cents(node.text()?.trim())?;
+    let text = xml_node_string_value(node);
+    let amount_cents = parse_cents(text.trim())?;
     Some(Money {
         amount_cents,
         currency: node.attribute("currencyID").map(str::to_owned),
@@ -472,8 +473,10 @@ fn validate_peppol_tax_currency_rules(
         tax_totals.iter().find_map(|total| {
             child(*total, "TaxAmount")
                 .filter(|amount| amount.attribute("currencyID") == Some(currency))
-                .and_then(|amount| amount.text())
-                .and_then(|value| parse_cents(value.trim()))
+                .and_then(|amount| {
+                    let value = xml_node_string_value(amount);
+                    parse_cents(value.trim())
+                })
         })
     };
     let accounting_tax = amount_for_currency(tax_currency);
@@ -1643,10 +1646,9 @@ fn has_unambiguous_profile_identifiers(root: Node) -> bool {
 
 fn optional_text(node: Node, path: &[&str]) -> Option<String> {
     find_path(node, path)
-        .and_then(|value| value.text())
-        .map(str::trim)
+        .map(xml_node_string_value)
+        .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
-        .map(str::to_owned)
 }
 
 fn validate_credit_note_type_code(
@@ -20154,6 +20156,27 @@ fn parse_cents_accepts_xml_schema_decimal_sign_and_trailing_point() {
     assert_eq!(parse_cents("+1.00"), Some(100));
     assert_eq!(parse_cents("1."), Some(100));
     assert_eq!(parse_cents("-1."), Some(-100));
+}
+
+#[test]
+fn xml_string_value_helpers_include_text_split_by_comments() {
+    let document = Document::parse(
+        r#"<Invoice xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:Value>12<!-- split -->.34</cbc:Value></Invoice>"#,
+    )
+    .unwrap();
+    let root = document.root_element();
+
+    assert!(has_text(root, &["Value"]));
+    assert_eq!(optional_text(root, &["Value"]).as_deref(), Some("12.34"));
+    assert_eq!(cents(root, &["Value"]), Some(1234));
+    let amount = find_path(root, &["Value"]).unwrap();
+    assert_eq!(
+        extract_money(amount),
+        Some(Money {
+            amount_cents: 1234,
+            currency: None,
+        })
+    );
 }
 
 #[test]
