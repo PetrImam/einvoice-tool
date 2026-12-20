@@ -12,7 +12,9 @@ This inventory is extracted from the official OpenPeppol UBL Schematron for Pepp
 The release notes state that fatal inferred mandatory-cardinality assertions PEPPOL-EN16931-R140 through R276 were added for UBL. Seventeen IDs are deliberately not shipped because they merely repeat mandatory 1..1 constraints already enforced by the UBL 2.1 XSD:
 `R140`, `R147`, `R157`, `R163`, `R171`, `R180`, `R198`, `R201`, `R209`, `R216`, `R226`, `R232`, `R236`, `R243`, `R251`, `R266`, `R269`.
 
-**Extracted result:** 120 active assertions. Each assertion below has a `count(...)=1` test and fatal severity. The context determines whether it applies to Invoice or CreditNote. This is the normative inventory for the next implementation audit; it is not a claim that the project already implements them.
+**Extracted result:** 120 active assertions. Each assertion below has a `count(...)=1` test and fatal severity. The context determines whether it applies to Invoice or CreditNote.
+
+**Implementation audit completed:** all 120 active assertions are mapped to implementation code and referenced by regression tests for UBL Invoice/CreditNote. This is a rule-inventory and regression-coverage result, not a claim of complete Peppol conformance outside this cardinality subset.
 
 ## Active assertion inventory
 
