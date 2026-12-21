@@ -21,7 +21,7 @@ non-blocking warnings separately. Russian output is available with
 `--lang ru`:
 
 ```sh
-cargo run -- --lang ru -- path/to/invoice.xml
+cargo run -- --lang ru path/to/invoice.xml
 ```
 
 The default English invocation is:
