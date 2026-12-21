@@ -16,7 +16,19 @@ From the repository root:
 cargo run -- path/to/invoice.xml
 ```
 
-The CLI prints blocking errors and non-blocking warnings separately.
+The CLI uses English output by default and prints blocking errors and
+non-blocking warnings separately. Russian output is available with
+`--lang ru`:
+
+```sh
+cargo run -- --lang ru -- path/to/invoice.xml
+```
+
+The default English invocation is:
+
+```sh
+cargo run -- path/to/invoice.xml
+```
 
 ### Exit codes
 
