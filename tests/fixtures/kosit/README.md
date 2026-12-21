@@ -1,15 +1,19 @@
 # KoSIT XRechnung test fixtures
 
-The XML files in this directory are copied from the official KoSIT
-`itplr-kosit/xrechnung-testsuite` repository:
+The four positive UBL Invoice business cases listed below are copied verbatim
+from the official KoSIT `itplr-kosit/xrechnung-testsuite` repository. The
+CreditNote examples and files under `negative/` are project-derived
+modifications, not verbatim upstream files:
 
 https://github.com/itplr-kosit/xrechnung-testsuite
 
 Upstream revision: `1ce1dafffd035e5ce59a7ab0d3bf44ac14af16c9`
 Upstream license: Apache License 2.0. A copy of the license is included in
-the repository root as `LICENSE-APACHE`. The upstream license and copyright
-notices apply to the copied fixture files; the validator source code remains
-MIT-licensed.
+the repository root as `LICENSE-APACHE`. The upstream license and copyright notices apply to the copied fixture
+content and to the upstream portions retained in derived fixtures. Each
+derived XML file carries a comment identifying its upstream source and the
+project modification. Preserve `LICENSE-APACHE` when redistributing any of
+these fixture files. The validator source code remains MIT-licensed.
 
 Included positive UBL business cases:
 - `01.01a-INVOICE_ubl.xml`: XRechnung Standard, two lines, one VAT category,
