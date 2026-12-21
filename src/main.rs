@@ -152,7 +152,20 @@ fn main() {
     let report = match validate_detailed(&text) {
         Ok(report) => report,
         Err(error) => {
-            println!("{error}");
+            let message = if let Some(detail) = error.strip_prefix("Это не корректный XML: ") {
+                format!(
+                    "{}: {detail}",
+                    language.text("Invalid XML", "Некорректный XML")
+                )
+            } else if error.starts_with("Размер XML превышает допустимый предел:") {
+                language.text(
+                    "XML input exceeds the maximum allowed size (10 MiB).",
+                    "Размер XML превышает допустимый предел (10 МиБ).",
+                ).to_owned()
+            } else {
+                error
+            };
+            println!("{message}");
             process::exit(2);
         }
     };
