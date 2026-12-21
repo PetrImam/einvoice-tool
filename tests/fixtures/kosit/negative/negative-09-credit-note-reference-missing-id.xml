@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Apache-2.0 provenance / modification notice:
+  Derived from project fixture `derived-credit-note-03-with-preceding-reference.xml`, whose source chain begins with KoSIT positive Invoice fixture `src/test/business-cases/standard/01.01a-INVOICE_ubl.xml` at revision `1ce1dafffd035e5ce59a7ab0d3bf44ac14af16c9`. Project modification: emptied the preceding InvoiceDocumentReference BT-25 ID. Not an upstream KoSIT negative sample.
+  Source repository: https://github.com/itplr-kosit/xrechnung-testsuite
+  Upstream source material remains subject to Apache License 2.0; see
+  tests/fixtures/kosit/LICENSE-APACHE. Changes described above are maintained
+  by the einvoice-tool project.
+-->
+
 <ubl:CreditNote xmlns:ubl="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
              xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
              xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
