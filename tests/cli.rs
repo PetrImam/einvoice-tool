@@ -28,8 +28,18 @@ fn cli_shows_help_for_long_option() {
     let stdout = String::from_utf8_lossy(&output.stdout);
 
     assert_eq!(output.status.code(), Some(0));
-    assert!(stdout.contains("Использование:"));
+    assert!(stdout.contains("Usage:"));
     assert!(stdout.contains("--help"));
+    assert!(stdout.contains("<file.xml>"));
+}
+
+#[test]
+fn cli_supports_russian_output_when_requested() {
+    let output = run_cli(&["--lang", "ru", "--help"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout.contains("Использование:"));
     assert!(stdout.contains("<файл.xml>"));
 }
 
@@ -49,7 +59,7 @@ fn cli_returns_two_for_unknown_options() {
     let stdout = String::from_utf8_lossy(&output.stdout);
 
     assert_eq!(output.status.code(), Some(2));
-    assert!(stdout.contains("Неизвестная опция: --unknown"));
+    assert!(stdout.contains("Unknown option: --unknown"));
     assert!(stdout.contains("Использование:"));
 }
 
@@ -76,8 +86,8 @@ fn cli_returns_zero_for_warning_only_document() {
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(0), "{stdout}");
-    assert!(stdout.contains("ПРЕДУПРЕЖДЕНИЕ: [BR-DE-26]"));
-    assert!(stdout.contains("Ошибок: 0; предупреждений: 1"));
+    assert!(stdout.contains("WARNING: [BR-DE-26]"));
+    assert!(stdout.contains("Errors: 0; Warnings: 1"));
 }
 
 #[test]
@@ -91,7 +101,7 @@ fn cli_returns_one_for_blocking_validation_errors() {
     let _ = fs::remove_file(path);
 
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("ОШИБКА:"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("ERROR:"));
 }
 
 #[test]
@@ -101,7 +111,7 @@ fn cli_returns_two_for_malformed_xml() {
     let _ = fs::remove_file(path);
 
     assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("не корректный XML"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Invalid XML:"));
 }
 
 #[test]
@@ -114,7 +124,7 @@ fn cli_returns_two_for_missing_file() {
     let output = run_cli(&[path.to_str().unwrap()]);
 
     assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Не удалось прочитать файл"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Unable to read file"));
 }
 
 #[test]
@@ -134,7 +144,7 @@ fn cli_rejects_xml_file_over_the_configured_size_limit() {
     let _ = fs::remove_file(path);
 
     assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("допустимый предел"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("maximum allowed"));
 }
 
 #[test]
@@ -149,7 +159,7 @@ fn cli_returns_two_for_invalid_utf8_input() {
     let _ = fs::remove_file(path);
 
     assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Не удалось прочитать XML-файл"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Unable to read XML file"));
 }
 
 #[test]
@@ -160,7 +170,7 @@ fn cli_returns_two_for_extra_input_paths() {
     let _ = fs::remove_file(path);
 
     assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Использование:"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Usage:"));
 }
 
 #[test]
