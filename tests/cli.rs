@@ -39,7 +39,7 @@ fn cli_supports_russian_output_when_requested() {
     let stdout = String::from_utf8_lossy(&output.stdout);
 
     assert_eq!(output.status.code(), Some(0));
-    assert!(stdout.contains("Usage:"));
+    assert!(stdout.contains("Использование:"));
     assert!(stdout.contains("<файл.xml>"));
 }
 
@@ -60,7 +60,7 @@ fn cli_returns_two_for_unknown_options() {
 
     assert_eq!(output.status.code(), Some(2));
     assert!(stdout.contains("Unknown option: --unknown"));
-    assert!(stdout.contains("Использование:"));
+    assert!(stdout.contains("Usage:"));
 }
 
 #[test]
