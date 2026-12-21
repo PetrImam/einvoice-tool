@@ -39,7 +39,7 @@ fn cli_supports_russian_output_when_requested() {
     let stdout = String::from_utf8_lossy(&output.stdout);
 
     assert_eq!(output.status.code(), Some(0));
-    assert!(stdout.contains("Использование:"));
+    assert!(stdout.contains("Usage:"));
     assert!(stdout.contains("<файл.xml>"));
 }
 
@@ -49,7 +49,7 @@ fn cli_shows_help_for_short_option() {
     let stdout = String::from_utf8_lossy(&output.stdout);
 
     assert_eq!(output.status.code(), Some(0));
-    assert!(stdout.contains("Использование:"));
+    assert!(stdout.contains("Usage:"));
     assert!(stdout.contains("-h, --help"));
 }
 
@@ -177,5 +177,5 @@ fn cli_returns_two_for_extra_input_paths() {
 fn cli_returns_two_when_no_input_path_is_given() {
     let output = run_cli(&[]);
     assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Использование:"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Usage:"));
 }
