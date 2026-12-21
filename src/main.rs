@@ -43,13 +43,19 @@ fn print_help(language: Language) {
     println!("{}", language.text("Arguments:", "Аргументы:"));
     println!(
         "  {}",
-        language.text("<file.xml>  XML file to validate", "<файл.xml>  путь к XML-файлу для проверки")
+        language.text(
+            "<file.xml>  XML file to validate",
+            "<файл.xml>  путь к XML-файлу для проверки"
+        )
     );
     println!();
     println!("{}", language.text("Options:", "Опции:"));
     println!(
         "  --lang en|ru  {}",
-        language.text("output language (default: en)", "язык сообщений (по умолчанию: en)")
+        language.text(
+            "output language (default: en)",
+            "язык сообщений (по умолчанию: en)"
+        )
     );
     println!(
         "  -h, --help    {}",
@@ -66,7 +72,10 @@ fn print_help(language: Language) {
     );
     println!(
         "  1  {}",
-        language.text("blocking validation errors were found", "обнаружены ошибки валидации")
+        language.text(
+            "blocking validation errors were found",
+            "обнаружены ошибки валидации"
+        )
     );
     println!(
         "  2  {}",
@@ -152,16 +161,20 @@ fn main() {
     let report = match validate_detailed(&text) {
         Ok(report) => report,
         Err(error) => {
-            let message = if let Some(detail) = error.strip_prefix("Это не корректный XML: ") {
+            let message = if let Some(detail) = error.strip_prefix("Это не корректный XML: ")
+            {
                 format!(
                     "{}: {detail}",
                     language.text("Invalid XML", "Некорректный XML")
                 )
-            } else if error.starts_with("Размер XML превышает допустимый предел:") {
-                language.text(
-                    "XML input exceeds the maximum allowed size (10 MiB).",
-                    "Размер XML превышает допустимый предел (10 МиБ).",
-                ).to_owned()
+            } else if error.starts_with("Размер XML превышает допустимый предел:")
+            {
+                language
+                    .text(
+                        "XML input exceeds the maximum allowed size (10 MiB).",
+                        "Размер XML превышает допустимый предел (10 МиБ).",
+                    )
+                    .to_owned()
             } else {
                 error
             };
@@ -173,16 +186,17 @@ fn main() {
     if report.issues.is_empty() {
         println!(
             "{}",
-            language.text("OK: no validation issues found", "OK: поля и суммы в порядке")
+            language.text(
+                "OK: no validation issues found",
+                "OK: поля и суммы в порядке"
+            )
         );
         return;
     }
 
     for issue in &report.issues {
         let severity = match issue.severity {
-            einvoice_tool::ValidationSeverity::Error => {
-                language.text("ERROR", "ОШИБКА")
-            }
+            einvoice_tool::ValidationSeverity::Error => language.text("ERROR", "ОШИБКА"),
             einvoice_tool::ValidationSeverity::Warning => {
                 language.text("WARNING", "ПРЕДУПРЕЖДЕНИЕ")
             }
