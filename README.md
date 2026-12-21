@@ -196,6 +196,7 @@ XRechnung or Peppol conformance.
   documents and profiles, implemented rule groups, warnings, security limits,
   and known gaps.
 - [Usage guide](docs/usage.md) — CLI exit codes and Rust library examples.
+- [Partner demo](docs/partner-demo.md) — reproducible Invoice, CreditNote, and negative CLI scenarios.
 - [PEPPOL-COMMON rule audit](docs/peppol-common-rules-audit.md) — common-rule
   implementation inventory and severity notes.
 - [National rule audit](docs/peppol-national-rules-audit.md) — selected
