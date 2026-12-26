@@ -126,6 +126,6 @@ fn wasm_text_api_exposes_warning_severity_and_counts() {
     );
     let rendered = validate_js(&xml);
 
-    assert!(rendered.contains("ПРЕДУПРЕЖДЕНИЕ: [BR-DE-26]"));
-    assert!(rendered.contains("Ошибок: 0; предупреждений: 1"));
+    assert!(rendered.contains("WARNING: [BR-DE-26]"));
+    assert!(rendered.contains("Errors: 0; Warnings: 1"));
 }

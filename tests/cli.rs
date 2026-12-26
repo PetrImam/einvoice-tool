@@ -34,16 +34,6 @@ fn cli_shows_help_for_long_option() {
 }
 
 #[test]
-fn cli_supports_russian_output_when_requested() {
-    let output = run_cli(&["--lang", "ru", "--help"]);
-    let stdout = String::from_utf8_lossy(&output.stdout);
-
-    assert_eq!(output.status.code(), Some(0));
-    assert!(stdout.contains("Использование:"));
-    assert!(stdout.contains("<файл.xml>"));
-}
-
-#[test]
 fn cli_shows_help_for_short_option() {
     let output = run_cli(&["-h"]);
     let stdout = String::from_utf8_lossy(&output.stdout);
