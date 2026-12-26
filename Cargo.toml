@@ -4,10 +4,28 @@ version = "0.1.0"
 edition = "2024"
 description = "Offline validator for European e-invoices (UBL / XRechnung)"
 license = "MIT"
+repository = "https://github.com/PetrImam/einvoice-tool"
+readme = "README.md"
+rust-version = "1.85"
+keywords = ["e-invoice", "ubl", "xrechnung", "peppol", "validation"]
+categories = ["parser-implementations", "command-line-utilities", "wasm"]
+# Keep the published crate focused on the MIT-licensed library and CLI.
+# KoSIT regression fixtures are Apache-2.0 and remain in the source repository,
+# but are not needed by downstream users of the published package.
+include = [
+    "src/**",
+    "docs/**",
+    "Cargo.toml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "build.rs",
+    "!/tests/**",
+]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-roxmltree = "0.21.2"
+roxmltree = "0.21.3"
 wasm-bindgen = "0.2.130"
