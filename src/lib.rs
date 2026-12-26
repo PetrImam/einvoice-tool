@@ -3147,6 +3147,15 @@ fn validate_peppol_vat_breakdown_rate_presence(
     }
 }
 
+/// BR-CO-17 and BR-S-09 accept a difference of less than 1.00 for a non-zero
+/// rate. A zero or absent rate requires an exact zero amount.
+fn vat_amount_matches(actual_cents: i64, expected_cents: i64, rate: Option<&str>) -> bool {
+    match rate {
+        Some(rate) if rate != "0" => actual_cents.abs_diff(expected_cents) < 100,
+        _ => actual_cents == expected_cents,
+    }
+}
+
 fn validate_vat_breakdowns(
     root: Node,
     lines: &[Node],
@@ -3271,7 +3280,7 @@ fn validate_vat_breakdowns(
             };
             if let (Some(expected), Some(actual)) = (expected_tax, subtotal.tax_amount.as_ref()) {
                 if actual.currency.as_deref() == document_currency
-                    && actual.amount_cents != expected
+                    && !vat_amount_matches(actual.amount_cents, expected, key.rate.as_deref())
                 {
                     errors.push(format!(
                         "{context}: TaxAmount ({}) does not match the VAT calculation ({}) for base {}",
@@ -10303,9 +10312,15 @@ fn validate_document(root: Node) -> Vec<String> {
             let context = format!("TaxTotal {}, TaxSubtotal {}", i + 1, j + 1);
             let subtotal_rate_required =
                 matches!(subtotal.category_code.as_deref(), Some("S" | "L" | "M"));
+            // BR-O-05/06/07 forbid a rate on lines, allowances and charges, but
+            // not in the VAT breakdown, where official examples state 0.
+            let percent = subtotal.percent.as_deref().filter(|rate| {
+                subtotal.category_code.as_deref() != Some("O")
+                    || normalized_rate(rate).as_deref() != Some("0")
+            });
             validate_tax_category(
                 subtotal.category_code.as_deref(),
-                subtotal.percent.as_deref(),
+                percent,
                 subtotal.tax_scheme.as_deref(),
                 &context,
                 subtotal_rate_required,
@@ -18591,6 +18606,47 @@ mod tests {
                 |error| error.contains("for VAT category S the rate must be greater than zero")
             )
         );
+    }
+
+    #[test]
+    fn vat_amount_rounding_tolerance_is_below_one() {
+        for (amount, accepted) in [
+            ("19.01", true),
+            ("18.01", true),
+            ("19.99", true),
+            ("20.00", false),
+            ("18.00", false),
+        ] {
+            let xml = VALID.replace(
+                "<cbc:TaxAmount currencyID=\"EUR\">19.00</cbc:TaxAmount>",
+                &format!("<cbc:TaxAmount currencyID=\"EUR\">{amount}</cbc:TaxAmount>"),
+            );
+            let errors = validate(&xml).unwrap();
+            let mismatch = errors
+                .iter()
+                .any(|error| error.contains("does not match the VAT calculation"));
+            assert_eq!(mismatch, !accepted, "{amount}: {errors:?}");
+        }
+    }
+
+    #[test]
+    fn category_o_allows_only_a_zero_rate_in_the_vat_breakdown() {
+        for (rate, accepted) in [("0", true), ("0.00", true), ("7", false)] {
+            // The first Percent belongs to the breakdown, the rest to the lines.
+            let xml = VALID
+                .replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>O</cbc:ID>")
+                .replacen(
+                    "<cbc:Percent>19</cbc:Percent>",
+                    &format!("<cbc:Percent>{rate}</cbc:Percent>"),
+                    1,
+                )
+                .replace("<cbc:Percent>19</cbc:Percent>", "");
+            let errors = validate(&xml).unwrap();
+            let rejected = errors
+                .iter()
+                .any(|error| error.contains("for VAT category O a Percent rate is not allowed"));
+            assert_eq!(rejected, !accepted, "{rate}: {errors:?}");
+        }
     }
 
     #[test]
