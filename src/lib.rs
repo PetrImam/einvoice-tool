@@ -29,7 +29,7 @@ const MAX_XML_NODES: u32 = 100_000;
 fn parse_document(text: &str) -> Result<Document<'_>, String> {
     if text.len() > MAX_XML_SIZE_BYTES {
         return Err(format!(
-            "Размер XML превышает допустимый предел: максимум {MAX_XML_SIZE_BYTES} байт"
+            "XML input exceeds the maximum allowed size: at most {MAX_XML_SIZE_BYTES} bytes"
         ));
     }
 
@@ -39,8 +39,7 @@ fn parse_document(text: &str) -> Result<Document<'_>, String> {
         entity_resolver: None,
     };
 
-    Document::parse_with_options(text, options)
-        .map_err(|error| format!("Это не корректный XML: {error}"))
+    Document::parse_with_options(text, options).map_err(|error| format!("Invalid XML: {error}"))
 }
 
 /// Severity assigned to a validation finding.
@@ -261,7 +260,7 @@ fn optional_cents(
         Some(value) => Ok(Some(value)),
         None => {
             errors.push(format!(
-                "{label}: поле присутствует, но содержит некорректную денежную сумму"
+                "{label}: field is present but contains an invalid monetary amount"
             ));
             Err(())
         }
@@ -309,7 +308,7 @@ fn validate_duplicate_monetary_elements(root: Node, errors: &mut Vec<String>) {
             let name = child.tag_name().name();
             if !seen.insert(name) {
                 errors.push(format!(
-                    "{}: повторяется денежный элемент {name}",
+                    "{}: duplicate monetary element {name}",
                     parent.tag_name().name()
                 ));
             }
@@ -326,7 +325,7 @@ fn validate_duplicate_monetary_elements(root: Node, errors: &mut Vec<String>) {
             })
             .count();
         if count > 1 {
-            errors.push(format!("{name}: элемент не должен повторяться"));
+            errors.push(format!("{name}: element must not be repeated"));
         }
     }
 }
@@ -345,7 +344,7 @@ fn validate_currency_attributes(
     if let Some(currency) = document_currency {
         if !valid_currency_code(currency) {
             errors.push(format!(
-                "DocumentCurrencyCode содержит некорректный код валюты: {currency}"
+                "DocumentCurrencyCode contains an invalid currency code: {currency}"
             ));
         }
     }
@@ -353,10 +352,10 @@ fn validate_currency_attributes(
     if let Some(currency) = tax_currency {
         if !valid_currency_code(currency) {
             errors.push(format!(
-                "TaxCurrencyCode содержит некорректный код валюты: {currency}"
+                "TaxCurrencyCode contains an invalid currency code: {currency}"
             ));
         } else if document_currency == Some(currency) {
-            errors.push("TaxCurrencyCode должен отличаться от DocumentCurrencyCode".to_string());
+            errors.push("TaxCurrencyCode must differ from DocumentCurrencyCode".to_string());
         }
     }
 
@@ -368,14 +367,14 @@ fn validate_currency_attributes(
         let element_name = node.tag_name().name();
         let Some(currency) = node.attribute("currencyID") else {
             errors.push(format!(
-                "{element_name}: отсутствует обязательный атрибут currencyID"
+                "{element_name}: required currencyID attribute is missing"
             ));
             continue;
         };
 
         if !valid_currency_code(currency) {
             errors.push(format!(
-                "{element_name}: некорректный код currencyID: {currency}"
+                "{element_name}: invalid currencyID code: {currency}"
             ));
             continue;
         }
@@ -406,15 +405,15 @@ fn validate_currency_attributes(
         if !allowed {
             let expected = if is_document_tax_total {
                 match (document_currency, tax_currency) {
-                    (Some(document), Some(tax)) => format!("{document} или {tax}"),
+                    (Some(document), Some(tax)) => format!("{document} or {tax}"),
                     (Some(document), None) => document.to_string(),
-                    _ => "валюта документа".to_string(),
+                    _ => "document currency".to_string(),
                 }
             } else {
-                document_currency.unwrap_or("валюта документа").to_string()
+                document_currency.unwrap_or("document currency").to_string()
             };
             errors.push(format!(
-                "{element_name}: currencyID={currency} не соответствует ожидаемой валюте ({expected})"
+                "{element_name}: currencyID={currency} does not match the expected currency ({expected})"
             ));
         }
     }
@@ -452,7 +451,7 @@ fn validate_peppol_tax_currency_rules(
     // PEPPOL-EN16931-R053
     if with_subtotals != 1 {
         errors.push(format!(
-            "PEPPOL-EN16931-R053: требуется ровно один TaxTotal с TaxSubtotal; найдено {with_subtotals}"
+            "PEPPOL-EN16931-R053: exactly one TaxTotal with TaxSubtotal is required; found {with_subtotals}"
         ));
     }
 
@@ -460,7 +459,7 @@ fn validate_peppol_tax_currency_rules(
     let expected_without_subtotals = usize::from(tax_currency_present);
     if without_subtotals != expected_without_subtotals {
         errors.push(format!(
-            "PEPPOL-EN16931-R054: TaxTotal без TaxSubtotal должно быть {expected_without_subtotals}; найдено {without_subtotals}"
+            "PEPPOL-EN16931-R054: number of TaxTotal without TaxSubtotal must be {expected_without_subtotals}; found {without_subtotals}"
         ));
     }
 
@@ -485,7 +484,7 @@ fn validate_peppol_tax_currency_rules(
         (Some(accounting), Some(document))
             if (accounting <= 0 && document <= 0) || (accounting >= 0 && document >= 0) => {}
         _ => errors.push(
-            "PEPPOL-EN16931-R055: итоговые суммы НДС в валюте документа и учётной валюте должны иметь одинаковый знак"
+            "PEPPOL-EN16931-R055: VAT totals in document currency and accounting currency must have the same sign"
                 .to_string(),
         ),
     }
@@ -635,7 +634,7 @@ fn validate_peppol_greek_supplier_rules(
         .map(xml_node_string_value)
         .unwrap_or_default();
     if supplier_name.is_empty() {
-        errors.push("GR-R-002: греческий поставщик должен предоставить PartyName/Name".to_string());
+        errors.push("GR-R-002: a Greek supplier must provide PartyName/Name".to_string());
     }
 
     // GR-R-003 applies to each CompanyID in a VAT PartyTaxScheme. The
@@ -664,7 +663,7 @@ fn validate_peppol_greek_supplier_rules(
             let tin: String = value.chars().skip(2).collect();
             if prefix != "EL" || !is_valid_greek_tin(&tin) {
                 errors.push(
-                    "GR-R-003: VAT CompanyID греческого поставщика должен начинаться с EL и содержать действительный TIN"
+                    "GR-R-003: the VAT CompanyID of a Greek supplier must start with EL and contain a valid TIN"
                         .to_string(),
                 );
             }
@@ -689,7 +688,7 @@ fn validate_peppol_greek_supplier_rules(
 
         if mark_references.len() != 1 {
             errors.push(
-                "GR-R-004-1: для греческого поставщика требуется ровно одна ссылка MARK (##M.AR.K##)"
+                "GR-R-004-1: a Greek supplier requires exactly one MARK reference (##M.AR.K##)"
                     .to_string(),
             );
         }
@@ -705,7 +704,7 @@ fn validate_peppol_greek_supplier_rules(
                     .is_some_and(|byte| (b'1'..=b'9').contains(byte))
                 {
                     errors.push(
-                        "GR-R-004-2: MARK ID должен начинаться с положительной цифры".to_string(),
+                        "GR-R-004-2: the MARK ID must start with a positive digit".to_string(),
                     );
                 }
             }
@@ -718,10 +717,7 @@ fn validate_peppol_greek_supplier_rules(
             .map(xml_node_string_value)
             .unwrap_or_default();
         if buyer_name.is_empty() {
-            errors.push(
-                "GR-R-005: для греческого поставщика требуется PartyName/Name покупателя"
-                    .to_string(),
-            );
+            errors.push("GR-R-005: a Greek supplier requires the buyer PartyName/Name".to_string());
         }
 
         // GR-R-006 applies only when both country variables resolve to Greece.
@@ -755,7 +751,7 @@ fn validate_peppol_greek_supplier_rules(
             };
             if !valid_buyer_vat {
                 errors.push(
-                    "GR-R-006: для греческого покупателя требуется ровно один действительный VAT CompanyID с префиксом EL"
+                    "GR-R-006: a Greek buyer requires exactly one valid VAT CompanyID with the EL prefix"
                         .to_string(),
                 );
             }
@@ -779,7 +775,7 @@ fn validate_peppol_greek_supplier_rules(
             .count();
         if invoice_url_count > 1 {
             errors.push(
-                "GR-R-008-2: греческий документ не должен содержать более одной ссылки на URL счёта"
+                "GR-R-008-2: a Greek document must not contain more than one invoice URL reference"
                     .to_string(),
             );
         }
@@ -802,7 +798,7 @@ fn validate_peppol_greek_supplier_rules(
             .unwrap_or_default();
         if uri.is_empty() {
             errors.push(
-                "GR-R-008-3: для ссылки ##INVOICE|URL## требуется непустой ExternalReference/URI"
+                "GR-R-008-3: the ##INVOICE|URL## reference requires a non-empty ExternalReference/URI"
                     .to_string(),
             );
         }
@@ -820,7 +816,7 @@ fn validate_peppol_greek_supplier_rules(
             let value = xml_node_string_value(endpoint_id);
             if scheme_id != "9933" || !is_valid_greek_tin(&value) {
                 errors.push(
-                    "GR-R-009: EndpointID греческого поставщика должен иметь schemeID=9933 и содержать действительный TIN"
+                    "GR-R-009: the EndpointID of a Greek supplier must have schemeID=9933 and contain a valid TIN"
                         .to_string(),
                 );
             }
@@ -837,7 +833,7 @@ fn validate_peppol_greek_supplier_rules(
                 let value = xml_node_string_value(endpoint_id);
                 if scheme_id != "9933" || !is_valid_greek_tin(&value) {
                     errors.push(
-                        "GR-R-010: EndpointID греческого покупателя должен иметь schemeID=9933 и содержать действительный TIN"
+                        "GR-R-010: the EndpointID of a Greek buyer must have schemeID=9933 and contain a valid TIN"
                             .to_string(),
                     );
                 }
@@ -1506,8 +1502,7 @@ fn validate_peppol_greek_invoice_id_rules(
 
     if segments.len() != 6 {
         errors.push(
-            "GR-R-001-1: идентификатор греческого счёта должен состоять ровно из 6 сегментов"
-                .to_string(),
+            "GR-R-001-1: a Greek invoice identifier must consist of exactly 6 segments".to_string(),
         );
     }
 
@@ -1527,7 +1522,7 @@ fn validate_peppol_greek_invoice_id_rules(
         || !matches_supplier_or_tax_representative
     {
         errors.push(
-            "GR-R-001-2: первый сегмент должен быть действительным 9-значным греческим TIN поставщика или налогового представителя"
+            "GR-R-001-2: the first segment must be a valid 9-digit Greek TIN of the supplier or tax representative"
                 .to_string(),
         );
     }
@@ -1538,22 +1533,23 @@ fn validate_peppol_greek_invoice_id_rules(
         .unwrap_or_default();
     if !greek_invoice_id_date_matches(second_segment, &issue_date) {
         errors.push(
-            "GR-R-001-3: второй сегмент должен содержать дату, совпадающую с IssueDate в формате DD/MM/YYYY"
+            "GR-R-001-3: the second segment must contain the date matching IssueDate in DD/MM/YYYY format"
                 .to_string(),
         );
     }
 
     let third_segment = segments.get(2).copied().unwrap_or("");
     if !is_xpath_nonnegative_integer(third_segment) {
-        errors
-            .push("GR-R-001-4: третий сегмент должен быть целым числом не меньше нуля".to_string());
+        errors.push(
+            "GR-R-001-4: the third segment must be an integer not less than zero".to_string(),
+        );
     }
 
     if segments.get(4).is_none_or(|segment| segment.is_empty()) {
-        errors.push("GR-R-001-6: пятый сегмент не должен быть пустым".to_string());
+        errors.push("GR-R-001-6: the fifth segment must not be empty".to_string());
     }
     if segments.get(5).is_none_or(|segment| segment.is_empty()) {
-        errors.push("GR-R-001-7: шестой сегмент не должен быть пустым".to_string());
+        errors.push("GR-R-001-7: the sixth segment must not be empty".to_string());
     }
 }
 
@@ -1642,7 +1638,7 @@ fn validate_peppol_root_cardinality(root: Node, is_credit_note: bool, errors: &m
             count > 1 && matches!(*element_name, "InvoiceTypeCode" | "CreditNoteTypeCode");
         if count != 1 && !type_code_duplicate_is_reported_by_type_validator {
             errors.push(format!(
-                "PEPPOL-EN16931-{rule_id}: cbc:{element_name} должен присутствовать ровно один раз; найдено {count}"
+                "PEPPOL-EN16931-{rule_id}: cbc:{element_name} must be present exactly once; found {count}"
             ));
         }
     }
@@ -1691,7 +1687,7 @@ fn validate_credit_note_type_code(
             "R205"
         };
         errors.push(format!(
-            "{rule}: CreditNoteTypeCode (BT-3) должен присутствовать ровно один раз"
+            "{rule}: CreditNoteTypeCode (BT-3) must be present exactly once"
         ));
         return;
     }
@@ -1701,7 +1697,7 @@ fn validate_credit_note_type_code(
         let code = code_value.trim();
         if code.chars().any(char::is_whitespace) || !ALLOWED_CREDIT_NOTE_CODES.contains(&code) {
             errors.push(format!(
-                "BR-CL-01: CreditNoteTypeCode (BT-3) не входит в допустимый список UNTDID 1001 для UBL CreditNote: {code}"
+                "BR-CL-01: CreditNoteTypeCode (BT-3) is not in the allowed UNTDID 1001 list for UBL CreditNote: {code}"
             ));
         }
 
@@ -1713,7 +1709,7 @@ fn validate_credit_note_type_code(
         ) && !PEPPOL_CREDIT_NOTE_CODES.contains(&code)
         {
             errors.push(format!(
-                "PEPPOL-EN16931-P0101: CreditNoteTypeCode {code} не разрешён для профиля Peppol BIS Billing 3.0"
+                "PEPPOL-EN16931-P0101: CreditNoteTypeCode {code} is not allowed for the Peppol BIS Billing 3.0 profile"
             ));
         }
     }
@@ -1739,13 +1735,10 @@ fn validate_invoice_type_code(
     if type_codes.len() > 1 {
         if peppol_cardinality_checked {
             errors.push(
-                "PEPPOL-EN16931-R275: cbc:InvoiceTypeCode должен присутствовать ровно один раз"
-                    .to_string(),
+                "PEPPOL-EN16931-R275: cbc:InvoiceTypeCode must be present exactly once".to_string(),
             );
         } else {
-            errors.push(
-                "BR-04: InvoiceTypeCode (BT-3) должен присутствовать ровно один раз".to_string(),
-            );
+            errors.push("BR-04: InvoiceTypeCode (BT-3) must be present exactly once".to_string());
         }
         return;
     }
@@ -1768,7 +1761,7 @@ fn validate_invoice_type_code(
     ) {
         if code.chars().any(char::is_whitespace) || !PEPPOL_INVOICE_CODES.contains(&code) {
             errors.push(format!(
-                "PEPPOL-EN16931-P0100: InvoiceTypeCode {code} не разрешён для профиля Peppol BIS Billing 3.0"
+                "PEPPOL-EN16931-P0100: InvoiceTypeCode {code} is not allowed for the Peppol BIS Billing 3.0 profile"
             ));
         } else {
             validate_peppol_invoice_type_country_restrictions(root, code, errors);
@@ -1889,7 +1882,7 @@ fn validate_peppol_invoice_type_country_restrictions(
 
     if !allowed {
         errors.push(format!(
-            "PEPPOL-EN16931-P0112: InvoiceTypeCode {code} не разрешён; postal DE продавца/покупателя={supplier_is_de}/{customer_is_de}, страны продавца/покупателя={supplier_country:?}/{customer_country:?}"
+            "PEPPOL-EN16931-P0112: InvoiceTypeCode {code} is not allowed; postal DE seller/buyer={supplier_is_de}/{customer_is_de}, seller/buyer countries={supplier_country:?}/{customer_country:?}"
         ));
     }
 }
@@ -1904,7 +1897,7 @@ fn validate_profile_buyer_reference(
             ProfileKind::XRechnungStandard | ProfileKind::XRechnungExtension,
         ) => {
             if !has_text(root, &["BuyerReference"]) {
-                errors.push("BR-DE-15: отсутствует Buyer reference (BT-10)".to_string());
+                errors.push("BR-DE-15: Buyer reference (BT-10) is missing".to_string());
             }
         }
         ProfileDetection::Detected(ProfileKind::PeppolBisBilling3)
@@ -1912,7 +1905,7 @@ fn validate_profile_buyer_reference(
                 && !has_text(root, &["OrderReference", "ID"]) =>
         {
             errors.push(
-                "PEPPOL-EN16931-R003: требуется BuyerReference (BT-10) или OrderReference/ID (BT-13)"
+                "PEPPOL-EN16931-R003: BuyerReference (BT-10) or OrderReference/ID (BT-13) is required"
                     .to_string(),
             );
         }
@@ -1956,7 +1949,7 @@ fn validate_peppol_document_notes(
 
     if !(supplier_is_de && customer_is_de) {
         errors.push(
-            "PEPPOL-EN16931-R002: допускается не более одного примечания на уровне документа, кроме случая когда продавец и покупатель находятся в Германии"
+            "PEPPOL-EN16931-R002: at most one document-level note is allowed, unless both seller and buyer are in Germany"
                 .to_string(),
         );
     }
@@ -2005,12 +1998,12 @@ fn validate_peppol_allowance_charge_rules(
 
         if multiplier.is_some() && base_amount.is_none() {
             errors.push(format!(
-                "PEPPOL-EN16931-R041: {context}: при наличии MultiplierFactorNumeric требуется BaseAmount"
+                "PEPPOL-EN16931-R041: {context}: BaseAmount is required when MultiplierFactorNumeric is present"
             ));
         }
         if base_amount.is_some() && multiplier.is_none() {
             errors.push(format!(
-                "PEPPOL-EN16931-R042: {context}: при наличии BaseAmount требуется MultiplierFactorNumeric"
+                "PEPPOL-EN16931-R042: {context}: MultiplierFactorNumeric is required when BaseAmount is present"
             ));
         }
 
@@ -2042,15 +2035,15 @@ fn validate_peppol_allowance_charge_rules(
                     match (difference, tolerance) {
                         (Some(difference), Some(tolerance)) if difference <= tolerance => {}
                         (Some(_), Some(_)) => errors.push(format!(
-                            "PEPPOL-EN16931-R040: {context}: Amount должен соответствовать BaseAmount × MultiplierFactorNumeric / 100 с допуском 0.02"
+                            "PEPPOL-EN16931-R040: {context}: Amount must equal BaseAmount × MultiplierFactorNumeric / 100 within a tolerance of 0.02"
                         )),
                         _ => errors.push(format!(
-                            "PEPPOL-EN16931-R040: {context}: невозможно безопасно рассчитать сумму скидки/надбавки"
+                            "PEPPOL-EN16931-R040: {context}: the allowance/charge amount cannot be calculated safely"
                         )),
                     }
                 }
                 _ => errors.push(format!(
-                    "PEPPOL-EN16931-R040: {context}: BaseAmount, MultiplierFactorNumeric или Amount содержит некорректное значение"
+                    "PEPPOL-EN16931-R040: {context}: BaseAmount, MultiplierFactorNumeric or Amount contains an invalid value"
                 )),
             }
         }
@@ -2064,7 +2057,7 @@ fn validate_peppol_allowance_charge_rules(
             });
         if !matches!(indicator.as_deref(), Some("true" | "false")) {
             errors.push(format!(
-                "PEPPOL-EN16931-R043: {context}: ChargeIndicator должен быть true или false"
+                "PEPPOL-EN16931-R043: {context}: ChargeIndicator must be true or false"
             ));
         }
     }
@@ -2083,7 +2076,7 @@ fn validate_peppol_allowance_charge_rules(
             .map(|value| value.trim_matches([' ', '\t', '\n', '\r']).to_owned());
         if indicator.as_deref() != Some("false") {
             errors.push(
-                "PEPPOL-EN16931-R044: Price/AllowanceCharge ChargeIndicator должен быть false"
+                "PEPPOL-EN16931-R044: Price/AllowanceCharge ChargeIndicator must be false"
                     .to_string(),
             );
         }
@@ -2107,7 +2100,7 @@ fn validate_peppol_allowance_charge_rules(
 
             if price_amount.is_none() || expected.is_none() || price_amount != expected {
                 errors.push(
-                    "PEPPOL-EN16931-R046: PriceAmount должен равняться BaseAmount минус Amount на уровне цены"
+                    "PEPPOL-EN16931-R046: PriceAmount must equal BaseAmount minus Amount at price level"
                         .to_string(),
                 );
             }
@@ -2178,7 +2171,7 @@ fn validate_peppol_endpoint_addresses(
 
             if endpoint_count == 0 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{presence_rule}: отсутствует электронный адрес {party_label} (EndpointID) в Party #{}",
+                    "PEPPOL-EN16931-{presence_rule}: electronic address (EndpointID) of the {party_label} is missing in Party #{}",
                     index + 1
                 ));
             }
@@ -2221,7 +2214,7 @@ fn validate_peppol_no_empty_elements(
 
         if !has_non_whitespace_text {
             errors.push(format!(
-                "PEPPOL-EN16931-R008: элемент {} не должен быть пустым",
+                "PEPPOL-EN16931-R008: element {} must not be empty",
                 node.tag_name().name()
             ));
         }
@@ -2295,7 +2288,7 @@ fn validate_peppol_reference_and_period_rules(
                     .count();
                 if uri_count != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{external_uri_rule}: cac:ExternalReference должен содержать ровно один cbc:URI; найдено {uri_count}"
+                        "PEPPOL-EN16931-{external_uri_rule}: cac:ExternalReference must contain exactly one cbc:URI; found {uri_count}"
                     ));
                 }
             }
@@ -2320,7 +2313,7 @@ fn validate_peppol_reference_and_period_rules(
             && !has_text(payment_means, &["PaymentMandate", "ID"])
         {
             errors.push(format!(
-                "PEPPOL-EN16931-R061: PaymentMeans {} с кодом {} требует PaymentMandate/ID",
+                "PEPPOL-EN16931-R061: PaymentMeans {} with code {} requires PaymentMandate/ID",
                 index + 1,
                 code
             ));
@@ -2344,7 +2337,7 @@ fn validate_peppol_reference_and_period_rules(
         .count();
     if project_reference_count > 1 {
         errors.push(format!(
-            "PEPPOL-EN16931-R080: допускается не более одной ссылки на проект (DocumentTypeCode 50); найдено {project_reference_count}"
+            "PEPPOL-EN16931-R080: at most one project reference (DocumentTypeCode 50) is allowed; found {project_reference_count}"
         ));
     }
 
@@ -2378,7 +2371,7 @@ fn validate_peppol_reference_and_period_rules(
 
         if document_references.len() > 1 {
             errors.push(format!(
-                "PEPPOL-EN16931-R100: строка {} может содержать не более одного DocumentReference",
+                "PEPPOL-EN16931-R100: line {} may contain at most one DocumentReference",
                 index + 1
             ));
         }
@@ -2394,7 +2387,7 @@ fn validate_peppol_reference_and_period_rules(
                 .count();
             if document_type_codes != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{document_type_rule}: DocumentReference в строке {} должен содержать ровно один cbc:DocumentTypeCode; найдено {document_type_codes}",
+                    "PEPPOL-EN16931-{document_type_rule}: DocumentReference in line {} must contain exactly one cbc:DocumentTypeCode; found {document_type_codes}",
                     index + 1
                 ));
             } else if !child(*reference, "DocumentTypeCode")
@@ -2402,7 +2395,7 @@ fn validate_peppol_reference_and_period_rules(
                 .is_some_and(|value| value.trim() == "130")
             {
                 errors.push(format!(
-                    "PEPPOL-EN16931-R101: DocumentReference в строке {} допускается только для объекта типа 130 (Invoice line object)",
+                    "PEPPOL-EN16931-R101: DocumentReference in line {} is only allowed for object type 130 (Invoice line object)",
                     index + 1
                 ));
             }
@@ -2418,7 +2411,7 @@ fn validate_peppol_reference_and_period_rules(
         ) {
             if line_start < document_start {
                 errors.push(format!(
-                    "PEPPOL-EN16931-R110: дата начала периода строки {} должна быть не раньше начала периода документа",
+                    "PEPPOL-EN16931-R110: the start date of the line {} period must not be before the start of the document period",
                     index + 1
                 ));
             }
@@ -2432,7 +2425,7 @@ fn validate_peppol_reference_and_period_rules(
         ) {
             if line_end > document_end {
                 errors.push(format!(
-                    "PEPPOL-EN16931-R111: дата окончания периода строки {} должна быть не позже окончания периода документа",
+                    "PEPPOL-EN16931-R111: the end date of the line {} period must not be after the end of the document period",
                     index + 1
                 ));
             }
@@ -2476,13 +2469,13 @@ fn validate_billing_references(
         if invoice_references.len() != 1 {
             if is_peppol {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{peppol_rule}: BillingReference #{} должен содержать ровно один InvoiceDocumentReference; найдено {}",
+                    "PEPPOL-EN16931-{peppol_rule}: BillingReference #{} must contain exactly one InvoiceDocumentReference; found {}",
                     index + 1,
                     invoice_references.len()
                 ));
             } else {
                 errors.push(format!(
-                    "BG-3: BillingReference #{} должен содержать ровно один InvoiceDocumentReference",
+                    "BG-3: BillingReference #{} must contain exactly one InvoiceDocumentReference",
                     index + 1
                 ));
             }
@@ -2501,7 +2494,7 @@ fn validate_billing_references(
 
         if identifiers.len() != 1 || xml_node_string_value(identifiers[0]).trim().is_empty() {
             errors.push(format!(
-                "BR-55: BillingReference #{} должен содержать ровно один непустой номер исходного документа (BT-25)",
+                "BR-55: BillingReference #{} must contain exactly one non-empty preceding document number (BT-25)",
                 index + 1
             ));
         }
@@ -2516,7 +2509,7 @@ fn validate_billing_references(
             .count();
         if issue_dates > 1 {
             errors.push(format!(
-                "BT-26: IssueDate в BillingReference #{} не должен повторяться",
+                "BT-26: IssueDate in BillingReference #{} must not be repeated",
                 index + 1
             ));
         }
@@ -2581,27 +2574,25 @@ fn validate_tax_category(
     let code_supported = match category_code {
         Some("AE" | "E" | "S" | "Z" | "G" | "O" | "K" | "L" | "M") => true,
         Some(code) => {
-            errors.push(format!("{context}: неподдерживаемая VAT-категория: {code}"));
+            errors.push(format!("{context}: unsupported VAT category: {code}"));
             false
         }
         None => {
-            errors.push(format!("{context}: отсутствует код VAT TaxCategory/ID"));
+            errors.push(format!("{context}: missing VAT TaxCategory/ID code"));
             false
         }
     };
 
     match tax_scheme {
         Some("VAT") => {}
-        Some(value) => errors.push(format!(
-            "{context}: TaxScheme/ID должен быть VAT, получено: {value}"
-        )),
-        None => errors.push(format!("{context}: отсутствует TaxScheme/ID")),
+        Some(value) => errors.push(format!("{context}: TaxScheme/ID must be VAT, got: {value}")),
+        None => errors.push(format!("{context}: TaxScheme/ID is missing")),
     }
 
     let Some(rate) = percent else {
         if code_supported && category_code != Some("O") && require_rate {
             errors.push(format!(
-                "{context}: для VAT-категории {} отсутствует ставка Percent",
+                "{context}: for VAT category {} the Percent rate is missing",
                 category_code.unwrap_or_default()
             ));
         }
@@ -2610,15 +2601,13 @@ fn validate_tax_category(
 
     if category_code == Some("O") {
         errors.push(format!(
-            "{context}: для VAT-категории O ставка Percent не допускается"
+            "{context}: for VAT category O a Percent rate is not allowed"
         ));
         return;
     }
 
     if !valid_decimal(rate) {
-        errors.push(format!(
-            "{context}: некорректная ставка VAT Percent: {rate}"
-        ));
+        errors.push(format!("{context}: invalid rate in VAT Percent: {rate}"));
         return;
     }
 
@@ -2633,9 +2622,7 @@ fn validate_tax_category(
     let is_negative = rate.starts_with('-') && !is_zero;
 
     if is_negative {
-        errors.push(format!(
-            "{context}: ставка VAT не может быть отрицательной: {rate}"
-        ));
+        errors.push(format!("{context}: VAT rate cannot be negative: {rate}"));
         return;
     }
 
@@ -2645,10 +2632,10 @@ fn validate_tax_category(
 
     match category_code.unwrap_or_default() {
         "S" if is_zero => errors.push(format!(
-            "{context}: для VAT-категории S ставка должна быть больше нуля"
+            "{context}: for VAT category S the rate must be greater than zero"
         )),
         "Z" | "E" | "AE" | "G" | "K" if !is_zero => errors.push(format!(
-            "{context}: для VAT-категории {} ставка должна быть равна нулю",
+            "{context}: for VAT category {} the rate must be zero",
             category_code.unwrap_or_default()
         )),
         _ => {}
@@ -2750,7 +2737,7 @@ fn validate_line_net_amounts(
             if let Some(base_unit) = base_node.attribute("unitCode") {
                 if quantity_element.attribute("unitCode") != Some(base_unit) {
                     errors.push(format!(
-                        "PEPPOL-EN16931-R130: {context}: unitCode у Price/BaseQuantity должен совпадать с unitCode количества строки"
+                        "PEPPOL-EN16931-R130: {context}: the unitCode of Price/BaseQuantity must match the unitCode of the line quantity"
                     ));
                 }
             }
@@ -2777,14 +2764,14 @@ fn validate_line_net_amounts(
         ) = (quantity, price, base_quantity, line_amount)
         else {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: невозможно проверить BT-131 — требуется корректное количество, PriceAmount, BaseQuantity и LineExtensionAmount"
+                "PEPPOL-EN16931-R120: {context}: BT-131 cannot be checked — a valid quantity, PriceAmount, BaseQuantity and LineExtensionAmount are required"
             ));
             continue;
         };
 
         if base_value <= 0 {
             errors.push(format!(
-                "PEPPOL-EN16931-R121: {context}: Price/BaseQuantity должен быть больше нуля"
+                "PEPPOL-EN16931-R121: {context}: Price/BaseQuantity must be greater than zero"
             ));
             continue;
         }
@@ -2798,7 +2785,7 @@ fn validate_line_net_amounts(
         }) {
             let Some(amount) = child(allowance, "Amount").and_then(extract_money) else {
                 errors.push(format!(
-                    "PEPPOL-EN16931-R120: {context}: некорректная сумма line-level AllowanceCharge"
+                    "PEPPOL-EN16931-R120: {context}: invalid line-level AllowanceCharge amount"
                 ));
                 adjustments_valid = false;
                 continue;
@@ -2810,7 +2797,7 @@ fn validate_line_net_amounts(
                     None => {
                         adjustments_valid = false;
                         errors.push(format!(
-                            "PEPPOL-EN16931-R120: {context}: переполнение при учёте скидки"
+                            "PEPPOL-EN16931-R120: {context}: overflow while applying an allowance"
                         ));
                         continue;
                     }
@@ -2826,7 +2813,7 @@ fn validate_line_net_amounts(
                 None => {
                     adjustments_valid = false;
                     errors.push(format!(
-                        "PEPPOL-EN16931-R120: {context}: переполнение при суммировании скидок и начислений"
+                        "PEPPOL-EN16931-R120: {context}: overflow while summing allowances and charges"
                     ));
                 }
             }
@@ -2839,7 +2826,7 @@ fn validate_line_net_amounts(
         // premature rounding. Peppol R120 permits a slack of EUR 0.02.
         let Some(denominator) = quantity_scale.checked_mul(base_value) else {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: переполнение знаменателя"
+                "PEPPOL-EN16931-R120: {context}: denominator overflow"
             ));
             continue;
         };
@@ -2848,26 +2835,26 @@ fn validate_line_net_amounts(
             .and_then(|value| value.checked_mul(base_scale))
         else {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: переполнение расчёта цены"
+                "PEPPOL-EN16931-R120: {context}: price calculation overflow"
             ));
             continue;
         };
         let Some(adjustment_numerator) = i128::from(line_adjustments).checked_mul(denominator)
         else {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: переполнение скидок и начислений"
+                "PEPPOL-EN16931-R120: {context}: allowances and charges overflow"
             ));
             continue;
         };
         let Some(expected_numerator) = price_numerator.checked_add(adjustment_numerator) else {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: переполнение итоговой суммы строки"
+                "PEPPOL-EN16931-R120: {context}: line total overflow"
             ));
             continue;
         };
         let Some(actual_numerator) = i128::from(line_cents).checked_mul(denominator) else {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: переполнение фактической суммы строки"
+                "PEPPOL-EN16931-R120: {context}: actual line amount overflow"
             ));
             continue;
         };
@@ -2876,19 +2863,19 @@ fn validate_line_net_amounts(
             .and_then(i128::checked_abs)
         else {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: переполнение при сравнении сумм"
+                "PEPPOL-EN16931-R120: {context}: overflow while comparing amounts"
             ));
             continue;
         };
         let Some(tolerance) = denominator.checked_mul(2) else {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: переполнение допуска округления"
+                "PEPPOL-EN16931-R120: {context}: rounding tolerance overflow"
             ));
             continue;
         };
         if difference > tolerance {
             errors.push(format!(
-                "PEPPOL-EN16931-R120: {context}: LineExtensionAmount ({}) не соответствует количеству × цене / BaseQuantity с учётом скидок и начислений",
+                "PEPPOL-EN16931-R120: {context}: LineExtensionAmount ({}) does not match quantity × price / BaseQuantity including allowances and charges",
                 fmt(line_cents)
             ));
         }
@@ -2986,7 +2973,7 @@ fn validate_peppol_not_subject_vat_breakdown_exclusivity(
 
     if has_not_subject && has_other_vat_category {
         errors.push(
-            "BR-O-11: VAT breakdown с категорией O не может содержать другие VAT-категории"
+            "BR-O-11: a VAT breakdown with category O must not be combined with other VAT categories"
                 .to_string(),
         );
     }
@@ -3153,7 +3140,7 @@ fn validate_peppol_vat_breakdown_rate_presence(
             && child(category, "Percent").is_none()
         {
             errors.push(
-                "BR-48: VAT breakdown должен содержать ставку VAT Percent (BT-119), кроме категории O"
+                "BR-48: the VAT breakdown must contain a VAT Percent rate (BT-119), except for category O"
                     .to_string(),
             );
         }
@@ -3180,7 +3167,7 @@ fn validate_vat_breakdowns(
             if let Some(key) = key {
                 if !add_vat_group(&mut expected_groups, key, amount) {
                     errors.push(format!(
-                        "InvoiceLine {}: переполнение при группировке налоговой базы",
+                        "InvoiceLine {}: overflow while grouping the taxable base",
                         index + 1
                     ));
                 }
@@ -3223,7 +3210,7 @@ fn validate_vat_breakdowns(
                 Some(value) => value,
                 None => {
                     errors.push(format!(
-                        "Document AllowanceCharge {}: переполнение при учёте скидки",
+                        "Document AllowanceCharge {}: overflow while applying an allowance",
                         index + 1
                     ));
                     continue;
@@ -3232,7 +3219,7 @@ fn validate_vat_breakdowns(
         };
         if !add_vat_group(&mut expected_groups, key, signed_amount) {
             errors.push(format!(
-                "Document AllowanceCharge {}: переполнение при группировке налоговой базы",
+                "Document AllowanceCharge {}: overflow while grouping the taxable base",
                 index + 1
             ));
         }
@@ -3271,14 +3258,12 @@ fn validate_vat_breakdowns(
                 .any(|(actual_key, _)| actual_key == &key)
             {
                 errors.push(format!(
-                    "{context}: повторяется VAT breakdown для категории {} со ставкой {:?}",
+                    "{context}: duplicate VAT breakdown for category {} with rate {:?}",
                     key.category, key.rate
                 ));
             }
             if !add_vat_group(&mut actual_groups, key.clone(), taxable.amount_cents) {
-                errors.push(format!(
-                    "{context}: переполнение при суммировании TaxableAmount"
-                ));
+                errors.push(format!("{context}: overflow while summing TaxableAmount"));
             }
             let expected_tax = match key.rate.as_deref() {
                 Some(rate) => rounded_vat_cents(taxable.amount_cents, rate),
@@ -3289,14 +3274,14 @@ fn validate_vat_breakdowns(
                     && actual.amount_cents != expected
                 {
                     errors.push(format!(
-                        "{context}: TaxAmount ({}) не соответствует расчёту VAT ({}) для базы {}",
+                        "{context}: TaxAmount ({}) does not match the VAT calculation ({}) for base {}",
                         fmt(actual.amount_cents),
                         fmt(expected),
                         fmt(taxable.amount_cents)
                     ));
                 }
             } else if expected_tax.is_none() {
-                errors.push(format!("{context}: не удалось безопасно рассчитать VAT"));
+                errors.push(format!("{context}: VAT could not be calculated safely"));
             }
         }
     }
@@ -3305,14 +3290,14 @@ fn validate_vat_breakdowns(
         match actual_groups.iter().find(|(actual_key, _)| actual_key == key) {
             Some((_, actual_base)) if actual_base == expected_base => {}
             Some((_, actual_base)) => errors.push(format!(
-                "VAT breakdown {} {:?}: TaxableAmount ({}) не совпадает с рассчитанной налоговой базой ({})",
+                "VAT breakdown {} {:?}: TaxableAmount ({}) does not match the calculated taxable base ({})",
                 key.category,
                 key.rate,
                 fmt(*actual_base),
                 fmt(*expected_base)
             )),
             None => errors.push(format!(
-                "Отсутствует VAT breakdown для категории {} со ставкой {:?}",
+                "Missing VAT breakdown for category {} with rate {:?}",
                 key.category,
                 key.rate
             )),
@@ -3325,7 +3310,7 @@ fn validate_vat_breakdowns(
             .any(|(expected_key, _)| expected_key == key)
         {
             errors.push(format!(
-                "Лишний VAT breakdown для категории {} со ставкой {:?} и базой {}",
+                "Unexpected VAT breakdown for category {} with rate {:?} and base {}",
                 key.category,
                 key.rate,
                 fmt(*actual_base)
@@ -3355,15 +3340,15 @@ fn document_tax_amount(
 
     match matching.as_slice() {
         [amount] => Ok(Some(amount.amount_cents)),
-        [_, _, ..] => Err("Несколько TaxTotal содержат TaxAmount в валюте документа"),
+        [_, _, ..] => Err("Several TaxTotal elements contain TaxAmount in the document currency"),
         [] if totals.is_empty() => Ok(None),
-        [] => Err("Не найден однозначный TaxTotal в валюте документа"),
+        [] => Err("No unambiguous TaxTotal in the document currency was found"),
     }
 }
 
 fn require(v: Option<i64>, label: &str, errors: &mut Vec<String>) {
     if v.is_none() {
-        errors.push(format!("Не хватает или некорректно: {label}"));
+        errors.push(format!("Missing or invalid: {label}"));
     }
 }
 
@@ -3392,17 +3377,17 @@ fn validate_xrechnung_extension_fields(
         let context = format!("Third Party Payment {}", index + 1);
         if !has_text(payment, &["ID"]) {
             errors.push(format!(
-                "BR-DEX-10: {context} требует Third party payment type (BT-DEX-001 / cbc:ID)"
+                "BR-DEX-10: {context} requires Third party payment type (BT-DEX-001 / cbc:ID)"
             ));
         }
         if !has_text(payment, &["PaidAmount"]) {
             errors.push(format!(
-                "BR-DEX-11: {context} требует Third party payment amount (BT-DEX-002 / cbc:PaidAmount)"
+                "BR-DEX-11: {context} requires Third party payment amount (BT-DEX-002 / cbc:PaidAmount)"
             ));
         }
         if !has_text(payment, &["InstructionID"]) {
             errors.push(format!(
-                "BR-DEX-12: {context} требует Third party payment description (BT-DEX-003 / cbc:InstructionID)"
+                "BR-DEX-12: {context} requires Third party payment description (BT-DEX-003 / cbc:InstructionID)"
             ));
         }
         // BR-DEX-13 is also enforced by parse_cents: amounts with >2 decimal places are invalid.
@@ -3433,7 +3418,7 @@ fn validate_xrechnung_extension_fields(
 
         if categories.len() != 1 {
             errors.push(format!(
-                "BR-DEX-03: {context} должен содержать ровно один Item/ClassifiedTaxCategory (BG-DEX-06); найдено: {}",
+                "BR-DEX-03: {context} must contain exactly one Item/ClassifiedTaxCategory (BG-DEX-06); found: {}",
                 categories.len()
             ));
         } else {
@@ -3470,13 +3455,13 @@ fn validate_xrechnung_conditional_fields(
         if let Some(address) = address {
             if !has_text(address, &["CityName"]) {
                 errors.push(format!(
-                    "BR-DE-10: Delivery {} содержит адрес без Deliver to city (BT-77)",
+                    "BR-DE-10: Delivery {} contains an address without Deliver to city (BT-77)",
                     index + 1
                 ));
             }
             if !has_text(address, &["PostalZone"]) {
                 errors.push(format!(
-                    "BR-DE-11: Delivery {} содержит адрес без Deliver to post code (BT-78)",
+                    "BR-DE-11: Delivery {} contains an address without Deliver to post code (BT-78)",
                     index + 1
                 ));
             }
@@ -3504,13 +3489,13 @@ fn validate_xrechnung_conditional_fields(
             Some("30" | "58") => {
                 if !has_transfer {
                     errors.push(format!(
-                        "BR-DE-23-a: {context} с кодом {} требует CreditTransfer (BG-17 / PayeeFinancialAccount)",
+                        "BR-DE-23-a: {context} with code {} requires CreditTransfer (BG-17 / PayeeFinancialAccount)",
                         code.as_deref().unwrap_or_default()
                     ));
                 }
                 if has_card || has_direct_debit {
                     errors.push(format!(
-                        "BR-DE-23-b: {context} с кодом {} не должен содержать PaymentCard (BG-18) или DirectDebit (BG-19)",
+                        "BR-DE-23-b: {context} with code {} must not contain PaymentCard (BG-18) or DirectDebit (BG-19)",
                         code.as_deref().unwrap_or_default()
                     ));
                 }
@@ -3518,13 +3503,13 @@ fn validate_xrechnung_conditional_fields(
             Some("48" | "54" | "55") => {
                 if !has_card {
                     errors.push(format!(
-                        "BR-DE-24-a: {context} с кодом {} требует PaymentCardInformation (BG-18 / CardAccount)",
+                        "BR-DE-24-a: {context} with code {} requires PaymentCardInformation (BG-18 / CardAccount)",
                         code.as_deref().unwrap_or_default()
                     ));
                 }
                 if has_transfer || has_direct_debit {
                     errors.push(format!(
-                        "BR-DE-24-b: {context} с кодом {} не должен содержать CreditTransfer (BG-17) или DirectDebit (BG-19)",
+                        "BR-DE-24-b: {context} with code {} must not contain CreditTransfer (BG-17) or DirectDebit (BG-19)",
                         code.as_deref().unwrap_or_default()
                     ));
                 }
@@ -3532,12 +3517,12 @@ fn validate_xrechnung_conditional_fields(
             Some("59") => {
                 if !has_direct_debit {
                     errors.push(format!(
-                        "BR-DE-25-a: {context} с кодом 59 требует DirectDebit (BG-19 / PaymentMandate)"
+                        "BR-DE-25-a: {context} with code 59 requires DirectDebit (BG-19 / PaymentMandate)"
                     ));
                 }
                 if has_transfer || has_card {
                     errors.push(format!(
-                        "BR-DE-25-b: {context} с кодом 59 не должен содержать CreditTransfer (BG-17) или PaymentCard (BG-18)"
+                        "BR-DE-25-b: {context} with code 59 must not contain CreditTransfer (BG-17) or PaymentCard (BG-18)"
                     ));
                 }
                 if has_direct_debit {
@@ -3549,14 +3534,14 @@ fn validate_xrechnung_conditional_fields(
                         child(root, "PayeeParty").is_some_and(has_peppol_sepa_party_identifier);
                     if !seller_has_creditor_id && !payee_has_creditor_id {
                         errors.push(
-                            "BR-DE-30: при DirectDebit (BG-19) требуется Bank assigned creditor identifier (BT-90) с schemeID=SEPA у продавца или получателя платежа".to_string(),
+                            "BR-DE-30: DirectDebit (BG-19) requires a Bank assigned creditor identifier (BT-90) with schemeID=SEPA on the seller or payee".to_string(),
                         );
                     }
 
                     // BR-DE-31: debited account identifier (BT-91).
                     if !has_text(*means, &["PaymentMandate", "PayerFinancialAccount", "ID"]) {
                         errors.push(
-                            "BR-DE-31: при DirectDebit (BG-19) требуется Debited account identifier (BT-91)".to_string(),
+                            "BR-DE-31: DirectDebit (BG-19) requires a Debited account identifier (BT-91)".to_string(),
                         );
                     }
                 }
@@ -3585,13 +3570,13 @@ fn validate_peppol_vat_identifiers(
     let party_specs = [
         (
             "AccountingCustomerParty",
-            "покупателя",
+            "buyer",
             if is_credit_note { "R144" } else { "R213" },
             if is_credit_note { "R145" } else { "R214" },
         ),
         (
             "AccountingSupplierParty",
-            "продавца",
+            "seller",
             if is_credit_note { "R154" } else { "R223" },
             if is_credit_note { "R155" } else { "R224" },
         ),
@@ -3634,7 +3619,7 @@ fn validate_peppol_vat_identifiers(
             };
             if groups.len() > max_groups {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{account_name}/cac:Party/cac:PartyTaxScheme допускается не более {max_groups} групп; найдено {}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{account_name}/cac:Party/cac:PartyTaxScheme allows at most {max_groups} groups; found {}",
                     groups.len()
                 ));
             }
@@ -3653,7 +3638,7 @@ fn validate_peppol_vat_identifiers(
                     .collect();
                 if tax_schemes.len() != 1 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: у {label} PartyTaxScheme #{} должен содержать ровно один cac:TaxScheme; найдено {}",
+                        "UBL-STRUCTURE-CARDINALITY: {label} PartyTaxScheme #{} must contain exactly one cac:TaxScheme; found {}",
                         index + 1,
                         tax_schemes.len()
                     ));
@@ -3669,7 +3654,7 @@ fn validate_peppol_vat_identifiers(
                         .collect();
                     if ids.len() != 1 {
                         errors.push(format!(
-                            "PEPPOL-EN16931-{tax_scheme_rule}: у {label} PartyTaxScheme #{} TaxScheme должен содержать ровно один ID; найдено {}",
+                            "PEPPOL-EN16931-{tax_scheme_rule}: {label} PartyTaxScheme #{} TaxScheme must contain exactly one ID; found {}",
                             index + 1,
                             ids.len()
                         ));
@@ -3686,7 +3671,7 @@ fn validate_peppol_vat_identifiers(
                     .collect();
                 if company_ids.len() != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{company_id_rule}: у {label} PartyTaxScheme #{} должен содержать ровно один CompanyID; найдено {}",
+                        "PEPPOL-EN16931-{company_id_rule}: {label} PartyTaxScheme #{} must contain exactly one CompanyID; found {}",
                         index + 1,
                         company_ids.len()
                     ));
@@ -3725,7 +3710,7 @@ fn validate_peppol_vat_identifiers(
                     && !is_vat_scheme
                 {
                     errors.push(format!(
-                        "PEPPOL-STRUCTURE-SEMANTICS: у {label} PartyTaxScheme TaxScheme/ID должен быть VAT; найдено {}",
+                        "PEPPOL-STRUCTURE-SEMANTICS: {label} PartyTaxScheme TaxScheme/ID must be VAT; found {}",
                         scheme_id.as_deref().unwrap_or_default()
                     ));
                 }
@@ -3746,7 +3731,7 @@ fn validate_peppol_vat_identifiers(
                 && (seller_vat_groups != 1 || seller_tax_registration_groups != 1)
             {
                 errors.push(
-                    "PEPPOL-STRUCTURE-SEMANTICS: две группы Seller PartyTaxScheme должны представлять ровно один VAT identifier и один tax registration identifier".to_string()
+                    "PEPPOL-STRUCTURE-SEMANTICS: two Seller PartyTaxScheme groups must represent exactly one VAT identifier and one tax registration identifier".to_string()
                 );
             }
         }
@@ -3782,7 +3767,7 @@ fn validate_peppol_vat_identifiers(
             .count();
         if party_names != 1 {
             errors.push(format!(
-                "PEPPOL-EN16931-{name_rule}: {context} должен содержать ровно один PartyName; найдено {party_names}"
+                "PEPPOL-EN16931-{name_rule}: {context} must contain exactly one PartyName; found {party_names}"
             ));
         }
         for party_name in representative.children().filter(|node| {
@@ -3800,7 +3785,7 @@ fn validate_peppol_vat_identifiers(
                 .count();
             if names != 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: {context}/cac:PartyName должен содержать ровно один cbc:Name; найдено {names}"
+                    "UBL-STRUCTURE-CARDINALITY: {context}/cac:PartyName must contain exactly one cbc:Name; found {names}"
                 ));
             }
         }
@@ -3815,7 +3800,7 @@ fn validate_peppol_vat_identifiers(
             .collect();
         if schemes.len() != 1 {
             errors.push(format!(
-                "PEPPOL-EN16931-{scheme_rule}: {context} должен содержать ровно один PartyTaxScheme; найдено {}",
+                "PEPPOL-EN16931-{scheme_rule}: {context} must contain exactly one PartyTaxScheme; found {}",
                 schemes.len()
             ));
         }
@@ -3832,7 +3817,7 @@ fn validate_peppol_vat_identifiers(
                 .collect();
             if tax_schemes.len() != 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: {context}/PartyTaxScheme должен содержать ровно один cac:TaxScheme; найдено {}",
+                    "UBL-STRUCTURE-CARDINALITY: {context}/PartyTaxScheme must contain exactly one cac:TaxScheme; found {}",
                     tax_schemes.len()
                 ));
             }
@@ -3847,7 +3832,7 @@ fn validate_peppol_vat_identifiers(
                 .collect();
             if company_ids.len() != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{tax_id_rule}: {context}/PartyTaxScheme должен содержать ровно один CompanyID; найдено {}",
+                    "PEPPOL-EN16931-{tax_id_rule}: {context}/PartyTaxScheme must contain exactly one CompanyID; found {}",
                     company_ids.len()
                 ));
             }
@@ -3863,7 +3848,7 @@ fn validate_peppol_vat_identifiers(
                     .collect();
                 if ids.len() != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{}: {context}/TaxScheme должен содержать ровно один ID; найдено {}",
+                        "PEPPOL-EN16931-{}: {context}/TaxScheme must contain exactly one ID; found {}",
                         if is_credit_note { "R195" } else { "R263" },
                         ids.len()
                     ));
@@ -3878,14 +3863,14 @@ fn validate_peppol_vat_identifiers(
                     if !value.trim().is_empty() {
                         has_vat_identifier = true;
                     }
-                    validate_peppol_vat_country_prefix(&value, "налогового представителя", errors);
+                    validate_peppol_vat_country_prefix(&value, "tax representative", errors);
                 }
             }
         }
 
         if !has_vat_identifier {
             errors.push(format!(
-                "BR-56: {context} должен содержать VAT CompanyID в PartyTaxScheme/TaxScheme"
+                "BR-56: {context} must contain a VAT CompanyID in PartyTaxScheme/TaxScheme"
             ));
         }
 
@@ -4054,7 +4039,7 @@ fn validate_peppol_conditional_vat_identifiers(
 
             if !valid {
                 errors.push(format!(
-                    "{rule_prefix}-{suffix}: условие наличия VAT/налоговых идентификаторов для VAT-категории {category_code} не выполнено"
+                    "{rule_prefix}-{suffix}: the VAT/tax identifier requirement for VAT category {category_code} is not met"
                 ));
             }
         }
@@ -4075,7 +4060,7 @@ fn validate_peppol_vat_country_prefix(
             .any(|code| code == prefix)
     {
         errors.push(format!(
-            "BR-CO-09: VAT identifier {identifier:?} у {party_label} должен начинаться с допустимого ISO 3166-1 alpha-2 кода страны (для Греции также EL)"
+            "BR-CO-09: VAT identifier {identifier:?} of the {party_label} must start with a valid ISO 3166-1 alpha-2 country code (EL is also allowed for Greece)"
         ));
     }
 }
@@ -4197,7 +4182,7 @@ fn validate_xrechnung_mandatory_fields(
         let has_tax_representative = child(root, "TaxRepresentativeParty").is_some();
         if !seller_has_tax_id && !has_tax_representative {
             errors.push(
-                "BR-DE-16: требуется Seller VAT identifier (BT-31), Seller tax registration identifier (BT-32) или TaxRepresentativeParty (BG-11)".to_string(),
+                "BR-DE-16: Seller VAT identifier (BT-31), Seller tax registration identifier (BT-32) or TaxRepresentativeParty (BG-11) is required".to_string(),
             );
         }
     }
@@ -4307,7 +4292,7 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
             last_skonto_line_has_newline = raw_line.ends_with('\n');
             if !is_valid_german_skonto_line(normalized) {
                 errors.push(
-                    "DE-R-018: запись Skonto в PaymentTerms/Note (BT-20) не соответствует официальному формату Peppol"
+                    "DE-R-018: the Skonto entry in PaymentTerms/Note (BT-20) does not match the official Peppol format"
                         .to_string(),
                 );
                 return;
@@ -4316,8 +4301,7 @@ fn validate_peppol_german_skonto(root: Node, errors: &mut Vec<String>) {
 
         if has_skonto_line && !last_skonto_line_has_newline {
             errors.push(
-                "DE-R-018: полная запись Skonto должна завершаться XML-переносом строки"
-                    .to_string(),
+                "DE-R-018: a complete Skonto entry must end with an XML line break".to_string(),
             );
             return;
         }
@@ -4470,7 +4454,7 @@ fn validate_peppol_german_attachment_filenames(root: Node, errors: &mut Vec<Stri
 
     if has_duplicate {
         errors.push(
-            "DE-R-022: имена прикреплённых документов (BT-125) должны быть уникальными без учёта регистра"
+            "DE-R-022: attached document filenames (BT-125) must be unique, ignoring case"
                 .to_string(),
         );
     }
@@ -4538,7 +4522,7 @@ fn validate_peppol_german_domestic_rules(
             .unwrap_or_default();
         if !matches_peppol_absolute_url(&value) {
             errors.push(
-                "DE-R-T02: BT-124 (External document location) должен содержать абсолютный URL с допустимой схемой"
+                "DE-R-T02: BT-124 (External document location) must contain an absolute URL with an allowed scheme"
                     .to_string(),
             );
         }
@@ -4566,7 +4550,7 @@ fn validate_peppol_german_domestic_rules(
             "30" | "58" => {
                 if child(payment_means, "PayeeFinancialAccount").is_none() {
                     errors.push(
-                        "DE-R-023-1: при способе оплаты 30 или 58 требуется банковский счёт получателя (BG-17)"
+                        "DE-R-023-1: payment means 30 or 58 requires the payee bank account (BG-17)"
                             .to_string(),
                     );
                 }
@@ -4574,7 +4558,7 @@ fn validate_peppol_german_domestic_rules(
                     || child(payment_means, "PaymentMandate").is_some()
                 {
                     errors.push(
-                        "DE-R-023-2: при способе оплаты 30 или 58 запрещены данные карты (BG-18) и прямого списания (BG-19)"
+                        "DE-R-023-2: payment means 30 or 58 does not allow card data (BG-18) or direct debit (BG-19)"
                             .to_string(),
                     );
                 }
@@ -4582,7 +4566,7 @@ fn validate_peppol_german_domestic_rules(
             "48" | "54" | "55" => {
                 if child(payment_means, "CardAccount").is_none() {
                     errors.push(
-                        "DE-R-024-1: при способе оплаты 48, 54 или 55 требуются данные карты (BG-18)"
+                        "DE-R-024-1: payment means 48, 54 or 55 requires card data (BG-18)"
                             .to_string(),
                     );
                 }
@@ -4590,7 +4574,7 @@ fn validate_peppol_german_domestic_rules(
                     || child(payment_means, "PaymentMandate").is_some()
                 {
                     errors.push(
-                        "DE-R-024-2: при способе оплаты 48, 54 или 55 запрещены банковский счёт получателя (BG-17) и прямое списание (BG-19)"
+                        "DE-R-024-2: payment means 48, 54 or 55 does not allow a payee bank account (BG-17) or direct debit (BG-19)"
                             .to_string(),
                     );
                 }
@@ -4598,7 +4582,7 @@ fn validate_peppol_german_domestic_rules(
             "59" => {
                 if child(payment_means, "PaymentMandate").is_none() {
                     errors.push(
-                        "DE-R-025-1: при способе оплаты 59 требуется группа прямого списания (BG-19)"
+                        "DE-R-025-1: payment means 59 requires the direct debit group (BG-19)"
                             .to_string(),
                     );
                 }
@@ -4606,7 +4590,7 @@ fn validate_peppol_german_domestic_rules(
                     || child(payment_means, "CardAccount").is_some()
                 {
                     errors.push(
-                        "DE-R-025-2: при способе оплаты 59 запрещены банковский счёт получателя (BG-17) и данные карты (BG-18)"
+                        "DE-R-025-2: payment means 59 does not allow a payee bank account (BG-17) or card data (BG-18)"
                             .to_string(),
                     );
                 }
@@ -4621,10 +4605,8 @@ fn validate_peppol_german_domestic_rules(
             && node.tag_name().name() == "PaymentMeans"
             && node.tag_name().namespace() == Some(CAC_NS)
     }) {
-        errors.push(
-            "DE-R-001: для внутреннего немецкого документа требуется PaymentMeans (BG-16)"
-                .to_string(),
-        );
+        errors
+            .push("DE-R-001: a domestic German document requires PaymentMeans (BG-16)".to_string());
     }
 
     // DE-R-002: the seller contact group itself is mandatory.
@@ -4632,26 +4614,17 @@ fn validate_peppol_german_domestic_rules(
     if let Some(supplier_contact) = supplier_contact {
         // DE-R-005..DE-R-007 apply only when the Contact context exists.
         for (element, code, label) in [
-            ("Name", "DE-R-005", "имя контактного лица продавца (BT-41)"),
-            (
-                "Telephone",
-                "DE-R-006",
-                "телефон контактного лица продавца (BT-42)",
-            ),
-            (
-                "ElectronicMail",
-                "DE-R-007",
-                "электронная почта контактного лица продавца (BT-43)",
-            ),
+            ("Name", "DE-R-005", "seller contact name (BT-41)"),
+            ("Telephone", "DE-R-006", "seller contact telephone (BT-42)"),
+            ("ElectronicMail", "DE-R-007", "seller contact email (BT-43)"),
         ] {
             if !has_text(supplier_contact, &[element]) {
-                errors.push(format!("{code}: требуется {label}"));
+                errors.push(format!("{code}: {label} is required"));
             }
         }
     } else {
         errors.push(
-            "DE-R-002: для внутреннего немецкого документа требуется контакт продавца (BG-6)"
-                .to_string(),
+            "DE-R-002: a domestic German document requires the seller contact (BG-6)".to_string(),
         );
     }
 
@@ -4680,7 +4653,7 @@ fn validate_peppol_german_domestic_rules(
             child(subtotal, "TaxCategory").is_some_and(|category| has_text(category, &["Percent"]));
         if !has_rate {
             errors.push(
-                "DE-R-014: для немецкого внутреннего документа требуется ставка НДС в VAT breakdown (BT-119)"
+                "DE-R-014: a domestic German document requires the VAT rate in the VAT breakdown (BT-119)"
                     .to_string(),
             );
         }
@@ -4690,8 +4663,7 @@ fn validate_peppol_german_domestic_rules(
     // not satisfy this national rule even though generic Peppol R003 allows it.
     if !has_text(root, &["BuyerReference"]) {
         errors.push(
-            "DE-R-015: для немецкого внутреннего документа требуется BuyerReference (BT-10)"
-                .to_string(),
+            "DE-R-015: a domestic German document requires BuyerReference (BT-10)".to_string(),
         );
     }
 
@@ -4730,7 +4702,7 @@ fn validate_peppol_german_domestic_rules(
     let has_tax_representative = child(root, "TaxRepresentativeParty").is_some();
     if has_de_r_016_category && !seller_has_bt31_or_bt32 && !has_tax_representative {
         errors.push(
-            "DE-R-016: при указанных немецких VAT-категориях требуется Seller VAT ID, налоговый регистрационный номер или TaxRepresentativeParty"
+            "DE-R-016: the specified German VAT categories require Seller VAT ID, tax registration number or TaxRepresentativeParty"
                 .to_string(),
         );
     }
@@ -4748,7 +4720,7 @@ fn validate_peppol_german_domestic_rules(
             || child(root, "PayeeParty").is_some_and(has_peppol_sepa_party_identifier);
         if !has_creditor_identifier {
             errors.push(
-                "DE-R-030: при прямом списании требуется идентификатор кредитора SEPA (BT-90) у продавца или получателя платежа"
+                "DE-R-030: direct debit requires the SEPA creditor identifier (BT-90) on the seller or payee"
                     .to_string(),
             );
         }
@@ -4766,7 +4738,7 @@ fn validate_peppol_german_domestic_rules(
         });
         if !has_debited_account_identifier {
             errors.push(
-                "DE-R-031: при прямом списании требуется идентификатор списываемого счёта (BT-91)"
+                "DE-R-031: direct debit requires the debited account identifier (BT-91)"
                     .to_string(),
             );
         }
@@ -4891,14 +4863,14 @@ fn validate_peppol_swedish_rules(root: Node, profile: &ProfileDetection, errors:
 
             if normalize_xml_space(&value).chars().count() != 14 {
                 errors.push(
-                    "SE-R-001: шведский VAT-номер поставщика должен содержать 14 символов"
+                    "SE-R-001: the Swedish supplier VAT number must contain 14 characters"
                         .to_string(),
                 );
             }
             let trailing_twelve: String = value.chars().skip(2).take(12).collect();
             if !is_xpath_numeric_value(&trailing_twelve) {
                 errors.push(
-                    "SE-R-002: последние 12 символов шведского VAT-номера должны быть числовыми"
+                    "SE-R-002: the last 12 characters of a Swedish VAT number must be numeric"
                         .to_string(),
                 );
             }
@@ -4916,19 +4888,19 @@ fn validate_peppol_swedish_rules(root: Node, profile: &ProfileDetection, errors:
             let value = xml_node_string_value(company_id);
             if !is_xpath_numeric_value(&value) {
                 errors.push(
-                    "SE-R-003: шведский регистрационный номер организации должен быть числовым"
+                    "SE-R-003: the Swedish organisation registration number must be numeric"
                         .to_string(),
                 );
             }
             if normalize_xml_space(&value).chars().count() != 10 {
                 errors.push(
-                    "SE-R-004: шведский регистрационный номер организации должен содержать 10 символов"
+                    "SE-R-004: the Swedish organisation registration number must contain 10 characters"
                         .to_string(),
                 );
             }
             if !is_valid_swedish_organisation_number(&normalize_xml_space(&value)) {
                 errors.push(
-                    "SE-R-013: контрольная цифра шведского регистрационного номера организации не соответствует алгоритму Luhn"
+                    "SE-R-013: the check digit of the Swedish organisation registration number fails the Luhn algorithm"
                         .to_string(),
                 );
             }
@@ -4960,7 +4932,7 @@ fn validate_peppol_swedish_rules(root: Node, profile: &ProfileDetection, errors:
                         normalize_xml_space(&xml_node_string_value(company_id)).to_uppercase();
                     if value != "GODKÄND FÖR F-SKATT" {
                         errors.push(
-                            "SE-R-005: для шведского поставщика в Seller tax registration identifier требуется GODKÄND FÖR F-SKATT"
+                            "SE-R-005: a Swedish supplier requires GODKÄND FÖR F-SKATT in the Seller tax registration identifier"
                                 .to_string(),
                         );
                     }
@@ -5009,7 +4981,7 @@ fn validate_peppol_swedish_rules(root: Node, profile: &ProfileDetection, errors:
                 });
             if !valid_rate {
                 errors.push(
-                    "SE-R-006: для стандартной категории VAT S в шведской внутренней операции ставка должна быть 6, 12 или 25"
+                    "SE-R-006: for standard VAT category S in a Swedish domestic transaction the rate must be 6, 12 or 25"
                         .to_string(),
                 );
             }
@@ -5058,8 +5030,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
         .unwrap_or_default();
     if danish_supplier && seller_cvr.is_empty() {
         errors.push(
-            "DK-R-002: для датского поставщика требуется CVR в PartyLegalEntity/CompanyID"
-                .to_string(),
+            "DK-R-002: a Danish supplier requires CVR in PartyLegalEntity/CompanyID".to_string(),
         );
     }
 
@@ -5076,7 +5047,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 .unwrap_or_default();
             if scheme_id != "0184" {
                 errors.push(
-                    "DK-R-014: CompanyID датского поставщика должен иметь schemeID=0184"
+                    "DK-R-014: the CompanyID of a Danish supplier must have schemeID=0184"
                         .to_string(),
                 );
             }
@@ -5106,7 +5077,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 .unwrap_or_default();
             if xpath_number_sign(&payable_amount) == Some(std::cmp::Ordering::Less) {
                 errors.push(
-                    "DK-R-016: датская внутренняя CreditNote не может иметь отрицательный PayableAmount"
+                    "DK-R-016: a Danish domestic CreditNote cannot have a negative PayableAmount"
                         .to_string(),
                 );
             }
@@ -5121,8 +5092,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 .unwrap_or_default();
             if scheme_id != "0184" {
                 errors.push(
-                    "DK-R-017: CompanyID датского покупателя должен иметь schemeID=0184"
-                        .to_string(),
+                    "DK-R-017: the CompanyID of a Danish buyer must have schemeID=0184".to_string(),
                 );
             }
         }
@@ -5142,7 +5112,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                         .unwrap_or_default();
                     if scheme_id.is_empty() {
                         errors.push(
-                            "DK-R-013: PartyIdentification/ID в датском внутреннем документе должен иметь непустой schemeID"
+                            "DK-R-013: PartyIdentification/ID in a Danish domestic document must have a non-empty schemeID"
                                 .to_string(),
                         );
                     }
@@ -5182,7 +5152,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
             });
             if has_tst && !has_allowed_version {
                 errors.push(
-                    "DK-R-003: классификация UNSPSC с listID=TST должна использовать listVersionID 19.05.01 или 26.08.01"
+                    "DK-R-003: UNSPSC classification with listID=TST must use listVersionID 19.05.01 or 26.08.01"
                         .to_string(),
                 );
             }
@@ -5213,7 +5183,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                 reason.contains('#') && !reason.starts_with('#') && !reason.ends_with('#');
             if !four_digit_tax_category && !delimited_reason {
                 errors.push(
-                    "DK-R-004: при AllowanceChargeReasonCode=ZZZ требуется четырёхзначная категория налога или текст с # не в начале и не в конце"
+                    "DK-R-004: AllowanceChargeReasonCode=ZZZ requires a four-digit tax category or text with # neither at the start nor at the end"
                         .to_string(),
                 );
             }
@@ -5236,7 +5206,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                     .unwrap_or_default();
                 if !ALLOWED_PAYMENT_CODES.contains(&code.as_str()) {
                     errors.push(format!(
-                        "DK-R-005: код PaymentMeansCode {code:?} не входит в допустимый датский список"
+                        "DK-R-005: PaymentMeansCode {code:?} is not in the allowed Danish list"
                     ));
                 }
 
@@ -5255,7 +5225,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                     && (account_id.is_empty() || registration_id.is_empty())
                 {
                     errors.push(
-                        "DK-R-006: для PaymentMeansCode 31 или 42 требуются банковский счёт и регистрационный номер банка"
+                        "DK-R-006: PaymentMeansCode 31 or 42 requires the bank account and bank registration number"
                             .to_string(),
                     );
                 }
@@ -5276,7 +5246,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                     .unwrap_or_default();
                     if mandate_id.is_empty() || payer_account_id.is_empty() {
                         errors.push(
-                            "DK-R-007: при PaymentMeansCode 49 требуются ID мандата и ID счёта плательщика"
+                            "DK-R-007: PaymentMeansCode 49 requires the mandate ID and payer account ID"
                                 .to_string(),
                         );
                     }
@@ -5296,7 +5266,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                         && payee_account_id.bytes().all(|byte| byte.is_ascii_digit());
                     if !valid_giro_prefix || !valid_giro_account {
                         errors.push(
-                            "DK-R-008: при PaymentMeansCode 50 требуется PaymentID с префиксом 01#, 04# или 15# и 7–8-значный Giro-счёт"
+                            "DK-R-008: PaymentMeansCode 50 requires a PaymentID with prefix 01#, 04# or 15# and a 7–8 digit Giro account"
                                 .to_string(),
                         );
                     }
@@ -5307,7 +5277,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                         && payment_id.chars().count() != 19
                     {
                         errors.push(
-                            "DK-R-009: при префиксе 04# или 15# в PaymentID требуется ровно 16 символов instruction ID"
+                            "DK-R-009: prefix 04# or 15# in PaymentID requires an instruction ID of exactly 16 characters"
                                 .to_string(),
                         );
                     }
@@ -5321,7 +5291,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                         .any(|prefix| payment_id.starts_with(prefix));
                     if !valid_fik_prefix || payee_account_id.chars().count() != 8 {
                         errors.push(
-                            "DK-R-010: при PaymentMeansCode 93 требуется PaymentID с префиксом 71#, 73# или 75# и восьмисимвольный счёт"
+                            "DK-R-010: PaymentMeansCode 93 requires a PaymentID with prefix 71#, 73# or 75# and an eight-character account"
                                 .to_string(),
                         );
                     }
@@ -5332,7 +5302,7 @@ fn validate_peppol_danish_rules(root: Node, profile: &ProfileDetection, errors: 
                         && !matches!(payment_id.chars().count(), 18 | 19)
                     {
                         errors.push(
-                            "DK-R-011: при префиксе 71# или 75# длина PaymentID должна быть 18 или 19 символов"
+                            "DK-R-011: with prefix 71# or 75# the PaymentID length must be 18 or 19 characters"
                                 .to_string(),
                         );
                     }
@@ -5353,26 +5323,22 @@ fn validate_peppol_german_party_address_rules(
     // general Peppol postal-address cardinality rules.
     if let Some(address) = child(supplier, "PostalAddress") {
         for (element, code, label) in [
-            ("CityName", "DE-R-003", "город продавца (BT-37)"),
-            ("PostalZone", "DE-R-004", "почтовый индекс продавца (BT-38)"),
+            ("CityName", "DE-R-003", "seller city (BT-37)"),
+            ("PostalZone", "DE-R-004", "seller post code (BT-38)"),
         ] {
             if !has_text(address, &[element]) {
-                errors.push(format!("{code}: требуется {label}"));
+                errors.push(format!("{code}: {label} is required"));
             }
         }
     }
 
     if let Some(address) = child(customer, "PostalAddress") {
         for (element, code, label) in [
-            ("CityName", "DE-R-008", "город покупателя (BT-52)"),
-            (
-                "PostalZone",
-                "DE-R-009",
-                "почтовый индекс покупателя (BT-53)",
-            ),
+            ("CityName", "DE-R-008", "buyer city (BT-52)"),
+            ("PostalZone", "DE-R-009", "buyer post code (BT-53)"),
         ] {
             if !has_text(address, &[element]) {
-                errors.push(format!("{code}: требуется {label}"));
+                errors.push(format!("{code}: {label} is required"));
             }
         }
     }
@@ -5393,11 +5359,11 @@ fn validate_peppol_german_party_address_rules(
             continue;
         };
         for (element, code, label) in [
-            ("CityName", "DE-R-010", "город доставки (BT-77)"),
-            ("PostalZone", "DE-R-011", "почтовый индекс доставки (BT-78)"),
+            ("CityName", "DE-R-010", "deliver to city (BT-77)"),
+            ("PostalZone", "DE-R-011", "deliver to post code (BT-78)"),
         ] {
             if !has_text(address, &[element]) {
-                errors.push(format!("{code}: требуется {label}"));
+                errors.push(format!("{code}: {label} is required"));
             }
         }
     }
@@ -5421,7 +5387,7 @@ fn validate_party_identification_cardinality(
     if let Some(max_groups) = max_groups {
         if groups.len() > max_groups {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyIdentification допускается не более {max_groups} групп; найдено {}",
+                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyIdentification allows at most {max_groups} groups; found {}",
                 groups.len()
             ));
         }
@@ -5438,7 +5404,7 @@ fn validate_party_identification_cardinality(
             .count();
         if ids != 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyIdentification #{} должен содержать ровно один cbc:ID; найдено {ids}",
+                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyIdentification #{} must contain exactly one cbc:ID; found {ids}",
                 index + 1
             ));
         }
@@ -5639,7 +5605,7 @@ fn validate_ubl_address_type_cardinality(address: Node, context: &str, errors: &
             .count();
         if count > 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: {context} допускает не более одного cbc:{element}; найдено {count}"
+                "UBL-STRUCTURE-CARDINALITY: {context} allows at most one cbc:{element}; found {count}"
             ));
         }
     }
@@ -5681,7 +5647,7 @@ fn validate_ubl_location_coordinate_cardinality(
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: {context}/cac:LocationCoordinate #{} допускает не более одного cbc:{element}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: {context}/cac:LocationCoordinate #{} allows at most one cbc:{element}; found {count}",
                     coordinate_index + 1
                 ));
             }
@@ -5728,7 +5694,7 @@ fn validate_ubl_country_type_cardinality(root: Node, errors: &mut Vec<String>) {
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{parent_name}/cac:{country_name} #{} допускает не более одного cbc:{element}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{parent_name}/cac:{country_name} #{} allows at most one cbc:{element}; found {count}",
                     country_index + 1
                 ));
             }
@@ -5797,7 +5763,7 @@ fn validate_party_postal_address_cardinality(
                     ));
                 } else {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress/cac:AddressLine #{} должен содержать ровно один cbc:Line; найдено {lines}",
+                        "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PostalAddress/cac:AddressLine #{} must contain exactly one cbc:Line; found {lines}",
                         line_index + 1
                     ));
                 }
@@ -5949,7 +5915,7 @@ fn validate_ubl_party_type_optional_singletons(root: Node, errors: &mut Vec<Stri
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{} допускает не более одного {}{}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{} allows at most one {}{}; found {count}",
                     party.tag_name().name(),
                     if namespace == CBC_NS { "cbc:" } else { "cac:" },
                     element
@@ -6022,7 +5988,7 @@ fn validate_ubl_party_wrapper_and_signature_types_cardinality(
             let count = count_direct(node, field, namespace);
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{name} допускает не более одного {}{field}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{name} allows at most one {}{field}; found {count}",
                     if *namespace == CBC_NS { "cbc:" } else { "cac:" }
                 ));
             }
@@ -6038,7 +6004,7 @@ fn validate_ubl_party_wrapper_and_signature_types_cardinality(
         let party_count = count_direct(provider, "Party", CAC_NS);
         if party_count != 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:ServiceProviderParty должен содержать ровно один cac:Party; найдено {party_count}"
+                "UBL-STRUCTURE-CARDINALITY: cac:ServiceProviderParty must contain exactly one cac:Party; found {party_count}"
             ));
         }
         for (field, namespace) in [
@@ -6049,7 +6015,7 @@ fn validate_ubl_party_wrapper_and_signature_types_cardinality(
             let count = count_direct(provider, field, namespace);
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:ServiceProviderParty допускает не более одного {}{field}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:ServiceProviderParty allows at most one {}{field}; found {count}",
                     if namespace == CBC_NS { "cbc:" } else { "cac:" }
                 ));
             }
@@ -6067,7 +6033,7 @@ fn validate_ubl_party_wrapper_and_signature_types_cardinality(
             let count = count_direct(shareholder, field, namespace);
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:ShareholderParty допускает не более одного {}{field}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:ShareholderParty allows at most one {}{field}; found {count}",
                     if namespace == CBC_NS { "cbc:" } else { "cac:" }
                 ));
             }
@@ -6084,7 +6050,7 @@ fn validate_ubl_party_wrapper_and_signature_types_cardinality(
         let agents = count_direct(power, "AgentParty", CAC_NS);
         if agents != 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:PowerOfAttorney должен содержать ровно один cac:AgentParty; найдено {agents}"
+                "UBL-STRUCTURE-CARDINALITY: cac:PowerOfAttorney must contain exactly one cac:AgentParty; found {agents}"
             ));
         }
         for (field, namespace) in [
@@ -6096,7 +6062,7 @@ fn validate_ubl_party_wrapper_and_signature_types_cardinality(
             let count = count_direct(power, field, namespace);
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:PowerOfAttorney допускает не более одного {}{field}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:PowerOfAttorney allows at most one {}{field}; found {count}",
                     if namespace == CBC_NS { "cbc:" } else { "cac:" }
                 ));
             }
@@ -6113,7 +6079,7 @@ fn validate_ubl_party_wrapper_and_signature_types_cardinality(
         let ids = count_direct(signature, "ID", CBC_NS);
         if ids != 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:Signature должен содержать ровно один cbc:ID; найдено {ids}"
+                "UBL-STRUCTURE-CARDINALITY: cac:Signature must contain exactly one cbc:ID; found {ids}"
             ));
         }
         for (field, namespace) in [
@@ -6129,7 +6095,7 @@ fn validate_ubl_party_wrapper_and_signature_types_cardinality(
             let count = count_direct(signature, field, namespace);
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:Signature допускает не более одного {}{field}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:Signature allows at most one {}{field}; found {count}",
                     if namespace == CBC_NS { "cbc:" } else { "cac:" }
                 ));
             }
@@ -6168,7 +6134,7 @@ fn validate_ubl_contact_type_optional_singletons(root: Node, errors: &mut Vec<St
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} allows at most one element; found {count}",
                     contact.tag_name().name()
                 ));
             }
@@ -6195,7 +6161,7 @@ fn validate_ubl_party_identity_related_types_cardinality(root: Node, errors: &mu
                 .count();
             if count != 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{group_name} должен содержать ровно один cbc:{child_name}; найдено {count}"
+                    "UBL-STRUCTURE-CARDINALITY: cac:{group_name} must contain exactly one cbc:{child_name}; found {count}"
                 ));
             }
         }
@@ -6220,7 +6186,7 @@ fn validate_ubl_language_type_cardinality(root: Node, errors: &mut Vec<String>) 
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} allows at most one element; found {count}",
                     node.tag_name().name()
                 ));
             }
@@ -6269,7 +6235,7 @@ fn validate_ubl_location_type_cardinality(root: Node, errors: &mut Vec<String>) 
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} allows at most one element; found {count}",
                     node.tag_name().name()
                 ));
             }
@@ -6285,7 +6251,7 @@ fn validate_ubl_location_type_cardinality(root: Node, errors: &mut Vec<String>) 
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} allows at most one element; found {count}",
                     node.tag_name().name()
                 ));
             }
@@ -6321,7 +6287,7 @@ fn validate_ubl_person_type_cardinality(root: Node, errors: &mut Vec<String>) {
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} allows at most one element; found {count}",
                     person.tag_name().name()
                 ));
             }
@@ -6337,7 +6303,7 @@ fn validate_ubl_person_type_cardinality(root: Node, errors: &mut Vec<String>) {
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} allows at most one element; found {count}",
                     person.tag_name().name()
                 ));
             }
@@ -6365,7 +6331,7 @@ fn validate_ubl_corporate_registration_scheme_type_cardinality(
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:CorporateRegistrationScheme/cbc:{field} допускается не более одного элемента; найдено {count}"
+                    "UBL-STRUCTURE-CARDINALITY: cac:CorporateRegistrationScheme/cbc:{field} allows at most one element; found {count}"
                 ));
             }
         }
@@ -6392,7 +6358,7 @@ fn validate_ubl_branch_type_cardinality(root: Node, errors: &mut Vec<String>) {
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} allows at most one element; found {count}",
                     branch.tag_name().name()
                 ));
             }
@@ -6408,7 +6374,7 @@ fn validate_ubl_branch_type_cardinality(root: Node, errors: &mut Vec<String>) {
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:{field} allows at most one element; found {count}",
                     branch.tag_name().name()
                 ));
             }
@@ -6521,12 +6487,12 @@ fn validate_ubl_commercial_terms_types_cardinality(root: Node, errors: &mut Vec<
                 if (*required && count != 1) || (!*required && count > 1) {
                     let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
                     let expectation = if *required {
-                        "должен содержать ровно один"
+                        "must contain exactly one"
                     } else {
-                        "допускается не более одного"
+                        "allows at most one"
                     };
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} элемент; найдено {count}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} element; found {count}",
                         parent.tag_name().name(),
                         prefix
                     ));
@@ -6599,12 +6565,12 @@ fn validate_ubl_transport_mode_types_cardinality(root: Node, errors: &mut Vec<St
                 if (*required && count != 1) || (!*required && count > 1) {
                     let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
                     let expectation = if *required {
-                        "должен содержать ровно один"
+                        "must contain exactly one"
                     } else {
-                        "допускается не более одного"
+                        "allows at most one"
                     };
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} элемент; найдено {count}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} element; found {count}",
                         parent.tag_name().name(),
                         prefix
                     ));
@@ -6948,12 +6914,12 @@ fn validate_ubl_transport_logistics_types_cardinality(root: Node, errors: &mut V
                 if (*required && count != 1) || (!*required && count > 1) {
                     let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
                     let expectation = if *required {
-                        "должен содержать ровно один"
+                        "must contain exactly one"
                     } else {
-                        "допускается не более одного"
+                        "allows at most one"
                     };
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} элемент; найдено {count}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} {expectation} element; found {count}",
                         parent.tag_name().name(),
                         prefix
                     ));
@@ -6992,7 +6958,7 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
             if count > 1 {
                 let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} allows at most one element; found {count}",
                     parent.tag_name().name(),
                     prefix
                 ));
@@ -7013,7 +6979,7 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
             if count != 1 {
                 let prefix = if namespace == CBC_NS { "cbc" } else { "cac" };
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} должен содержать ровно один элемент; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} must contain exactly one element; found {count}",
                     line.tag_name().name(),
                     prefix
                 ));
@@ -7022,7 +6988,7 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
         let order_references = count_direct(line, "OrderLineReference", CAC_NS);
         if order_references == 0 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:OrderLineReference должен содержать не менее одного элемента; найдено 0",
+                "UBL-STRUCTURE-CARDINALITY: cac:{}/cac:OrderLineReference must contain at least one element; found 0",
                 line.tag_name().name()
             ));
         }
@@ -7106,7 +7072,7 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
         let ids = count_direct(line, "ID", CBC_NS);
         if ids != 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:ID должен содержать ровно один элемент; найдено {ids}",
+                "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:ID must contain exactly one element; found {ids}",
                 line.tag_name().name()
             ));
         }
@@ -7173,7 +7139,7 @@ fn validate_ubl_despatch_receipt_status_temperature_types_cardinality(
             let count = count_direct(temperature, field, CBC_NS);
             if count != 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} должен содержать ровно один элемент; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} must contain exactly one element; found {count}",
                     temperature.tag_name().name()
                 ));
             }
@@ -7202,7 +7168,7 @@ fn validate_ubl_emissions_responses_hazards_and_frequency_types_cardinality(
             if count > 1 {
                 let prefix = if *namespace == CBC_NS { "cbc" } else { "cac" };
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}:{field} allows at most one element; found {count}",
                     parent.tag_name().name(),
                     prefix
                 ));
@@ -7239,7 +7205,7 @@ fn validate_ubl_emissions_responses_hazards_and_frequency_types_cardinality(
             let count = count_direct(emission, field, CBC_NS);
             if count != 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:EnvironmentalEmission/cbc:{field} должен содержать ровно один элемент; найдено {count}"
+                    "UBL-STRUCTURE-CARDINALITY: cac:EnvironmentalEmission/cbc:{field} must contain exactly one element; found {count}"
                 ));
             }
         }
@@ -7313,7 +7279,7 @@ fn validate_ubl_emissions_responses_hazards_and_frequency_types_cardinality(
         let count = count_direct(frequency, "WeekDayCode", CBC_NS);
         if count != 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:ServiceFrequency/cbc:WeekDayCode должен содержать ровно один элемент; найдено {count}"
+                "UBL-STRUCTURE-CARDINALITY: cac:ServiceFrequency/cbc:WeekDayCode must contain exactly one element; found {count}"
             ));
         }
     }
@@ -7375,7 +7341,7 @@ fn validate_ubl_payment_terms_type_optional_singletons(root: Node, errors: &mut 
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}{} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}{} allows at most one element; found {count}",
                     payment_terms.tag_name().name(),
                     if namespace == CBC_NS { "cbc:" } else { "cac:" },
                     element
@@ -7425,7 +7391,7 @@ fn validate_ubl_payment_means_type_optional_singletons(root: Node, errors: &mut 
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:PaymentMeans/{}{} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:PaymentMeans/{}{} allows at most one element; found {count}",
                     if namespace == CBC_NS { "cbc:" } else { "cac:" },
                     element
                 ));
@@ -7502,7 +7468,7 @@ fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<S
                     .count();
                 if count > 1 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} допускается не более одного элемента; найдено {count}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} allows at most one element; found {count}",
                         if namespace == CBC_NS { "cbc:" } else { "cac:" },
                         field
                     ));
@@ -7524,7 +7490,7 @@ fn validate_ubl_payment_related_types_cardinality(root: Node, errors: &mut Vec<S
                     .count();
                 if count == 0 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} должен содержать обязательный {}{}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} must contain the required {}{}",
                         if namespace == CBC_NS { "cbc:" } else { "cac:" },
                         field
                     ));
@@ -7673,7 +7639,7 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
                     .count();
                 if count > 1 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} допускается не более одного элемента; найдено {count}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} allows at most one element; found {count}",
                         if namespace == CBC_NS { "cbc:" } else { "cac:" },
                         field
                     ));
@@ -7691,7 +7657,7 @@ fn validate_ubl_item_related_types_cardinality(root: Node, errors: &mut Vec<Stri
                     .count();
                 if count == 0 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} должен содержать обязательный cbc:{field}"
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} must contain the required cbc:{field}"
                     ));
                 }
             }
@@ -7891,7 +7857,7 @@ fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mu
                     .count();
                 if count > 1 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} допускается не более одного элемента; найдено {count}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} allows at most one element; found {count}",
                         if namespace == CBC_NS { "cbc:" } else { "cac:" },
                         field
                     ));
@@ -7909,7 +7875,7 @@ fn validate_ubl_product_characteristic_types_cardinality(root: Node, errors: &mu
                     .count();
                 if count == 0 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} должен содержать обязательный cbc:{field}"
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} must contain the required cbc:{field}"
                     ));
                 }
             }
@@ -8794,7 +8760,7 @@ fn validate_ubl_price_reference_period_types_cardinality(root: Node, errors: &mu
                     .count();
                 if count > 1 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} допускается не более одного элемента; найдено {count}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name}/{}{} allows at most one element; found {count}",
                         if namespace == CBC_NS { "cbc:" } else { "cac:" },
                         field
                     ));
@@ -8812,7 +8778,7 @@ fn validate_ubl_price_reference_period_types_cardinality(root: Node, errors: &mu
                     .count();
                 if count == 0 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} должен содержать обязательный cbc:{field}"
+                        "UBL-STRUCTURE-CARDINALITY: cac:{context_name} must contain the required cbc:{field}"
                     ));
                 }
             }
@@ -8865,14 +8831,14 @@ fn validate_ubl_exchange_rate_type_cardinality(root: Node, errors: &mut Vec<Stri
 
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}{} допускается не более одного элемента; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/{}{} allows at most one element; found {count}",
                     exchange_rate.tag_name().name(),
                     if namespace == CBC_NS { "cbc:" } else { "cac:" },
                     field
                 ));
             } else if count == 0 && matches!(field, "SourceCurrencyCode" | "TargetCurrencyCode") {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} является обязательным элементом",
+                    "UBL-STRUCTURE-CARDINALITY: cac:{}/cbc:{field} is a required element",
                     exchange_rate.tag_name().name()
                 ));
             }
@@ -8901,7 +8867,7 @@ fn validate_ubl_monetary_total_type_cardinality(root: Node, errors: &mut Vec<Str
 
         if payable_amount_count == 0 {
             errors.push(
-                "UBL-STRUCTURE-CARDINALITY: cac:LegalMonetaryTotal должен содержать обязательный cbc:PayableAmount"
+                "UBL-STRUCTURE-CARDINALITY: cac:LegalMonetaryTotal must contain the required cbc:PayableAmount"
                     .to_string(),
             );
         }
@@ -8920,7 +8886,7 @@ fn validate_party_contact_cardinality(party: Node, party_label: &str, errors: &m
 
     if contacts.len() > 1 {
         errors.push(format!(
-            "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:Contact допускается не более одной группы; найдено {}",
+            "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:Contact allows at most one group; found {}",
             contacts.len()
         ));
     }
@@ -8938,7 +8904,7 @@ fn validate_party_name_cardinality(party: Node, party_label: &str, errors: &mut 
 
     if groups.len() > 1 {
         errors.push(format!(
-            "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyName допускается не более одной группы; найдено {}",
+            "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyName allows at most one group; found {}",
             groups.len()
         ));
     }
@@ -8954,7 +8920,7 @@ fn validate_party_name_cardinality(party: Node, party_label: &str, errors: &mut 
             .count();
         if names != 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyName #{} должен содержать ровно один cbc:Name; найдено {names}",
+                "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyName #{} must contain exactly one cbc:Name; found {names}",
                 index + 1
             ));
         }
@@ -9062,7 +9028,7 @@ fn validate_party_legal_entity_cardinality(
                 .count();
             if count > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyLegalEntity #{} допускает не более одного {element}; найдено {count}",
+                    "UBL-STRUCTURE-CARDINALITY: {party_label}/cac:PartyLegalEntity #{} allows at most one {element}; found {count}",
                     index + 1
                 ));
             }
@@ -9104,7 +9070,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             && !(parent_is_cac && matches!(parent_name, "Party" | "TaxRepresentativeParty"))
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:PartyTaxScheme должен быть непосредственным дочерним элементом cac:Party или cac:TaxRepresentativeParty".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:PartyTaxScheme must be a direct child of cac:Party or cac:TaxRepresentativeParty".to_string(),
             );
         }
 
@@ -9113,7 +9079,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             && parent != Some(root)
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:TaxRepresentativeParty должен быть непосредственным дочерним элементом корня Invoice/CreditNote".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:TaxRepresentativeParty must be a direct child of the root Invoice/CreditNote".to_string(),
             );
         }
 
@@ -9127,7 +9093,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                     )))
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:Delivery должен быть дочерним элементом корня Invoice/CreditNote или строки документа".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:Delivery must be a child of the Invoice/CreditNote root or a document line".to_string(),
             );
         }
 
@@ -9146,7 +9112,8 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                     )))
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:TaxTotal имеет недопустимый родительский контекст UBL 2.1".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:TaxTotal has an invalid parent context in UBL 2.1"
+                    .to_string(),
             );
         }
 
@@ -9156,7 +9123,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                 || (parent_is_cac && matches!(parent_name, "InvoiceLine" | "SubInvoiceLine")))
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:WithholdingTaxTotal имеет недопустимый родительский контекст UBL 2.1".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:WithholdingTaxTotal has an invalid parent context in UBL 2.1".to_string(),
             );
         }
 
@@ -9165,7 +9132,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             && !(parent_is_cac && matches!(parent_name, "TaxTotal" | "WithholdingTaxTotal"))
         {
             errors.push(
-                "UBL-STRUCTURE-PARENT: cac:TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal или cac:WithholdingTaxTotal".to_string(),
+                "UBL-STRUCTURE-PARENT: cac:TaxSubtotal must be a direct child of cac:TaxTotal or cac:WithholdingTaxTotal".to_string(),
             );
         }
     }
@@ -9182,7 +9149,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
         let tax_amounts = count_direct(total, "TaxAmount", CBC_NS);
         if tax_amounts != 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:TaxTotal должен содержать ровно один cbc:TaxAmount; найдено {tax_amounts}"
+                "UBL-STRUCTURE-CARDINALITY: cac:TaxTotal must contain exactly one cbc:TaxAmount; found {tax_amounts}"
             ));
         }
 
@@ -9194,7 +9161,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             let subtotal_tax_amounts = count_direct(subtotal, "TaxAmount", CBC_NS);
             if subtotal_tax_amounts != 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:TaxSubtotal должен содержать ровно один cbc:TaxAmount; найдено {subtotal_tax_amounts}"
+                    "UBL-STRUCTURE-CARDINALITY: cac:TaxSubtotal must contain exactly one cbc:TaxAmount; found {subtotal_tax_amounts}"
                 ));
             }
 
@@ -9208,7 +9175,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                 .collect();
             if categories.len() != 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:TaxSubtotal должен содержать ровно один cac:TaxCategory; найдено {}",
+                    "UBL-STRUCTURE-CARDINALITY: cac:TaxSubtotal must contain exactly one cac:TaxCategory; found {}",
                     categories.len()
                 ));
             }
@@ -9218,7 +9185,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                     let count = count_direct(category, element, CBC_NS);
                     if count > 1 {
                         errors.push(format!(
-                            "UBL-STRUCTURE-CARDINALITY: cac:TaxCategory допускает не более одного {label}; найдено {count}"
+                            "UBL-STRUCTURE-CARDINALITY: cac:TaxCategory allows at most one {label}; found {count}"
                         ));
                     }
                 }
@@ -9233,7 +9200,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                     .collect();
                 if schemes.len() != 1 {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:TaxCategory должен содержать ровно один cac:TaxScheme; найдено {}",
+                        "UBL-STRUCTURE-CARDINALITY: cac:TaxCategory must contain exactly one cac:TaxScheme; found {}",
                         schemes.len()
                     ));
                 }
@@ -9241,7 +9208,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
                     let ids = count_direct(scheme, "ID", CBC_NS);
                     if ids > 1 {
                         errors.push(format!(
-                            "UBL-STRUCTURE-CARDINALITY: cac:TaxScheme допускает не более одного cbc:ID; найдено {ids}"
+                            "UBL-STRUCTURE-CARDINALITY: cac:TaxScheme allows at most one cbc:ID; found {ids}"
                         ));
                     }
                 }
@@ -9267,7 +9234,7 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             .collect();
         if locations.len() > 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:Delivery допускает не более одного cac:DeliveryLocation; найдено {}",
+                "UBL-STRUCTURE-CARDINALITY: cac:Delivery allows at most one cac:DeliveryLocation; found {}",
                 locations.len()
             ));
         }
@@ -9275,13 +9242,13 @@ fn validate_tax_and_delivery_structure(root: Node, errors: &mut Vec<String>) {
             let location_ids = count_direct(location, "ID", CBC_NS);
             if location_ids > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:DeliveryLocation допускает не более одного cbc:ID; найдено {location_ids}"
+                    "UBL-STRUCTURE-CARDINALITY: cac:DeliveryLocation allows at most one cbc:ID; found {location_ids}"
                 ));
             }
             let addresses = count_direct(location, "Address", CAC_NS);
             if addresses > 1 {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: cac:DeliveryLocation допускает не более одного cac:Address; найдено {addresses}"
+                    "UBL-STRUCTURE-CARDINALITY: cac:DeliveryLocation allows at most one cac:Address; found {addresses}"
                 ));
             }
         }
@@ -9311,7 +9278,7 @@ fn validate_peppol_delivery_address_cardinality(
             .collect();
         if delivery_parties.len() > 1 {
             errors.push(format!(
-                "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery допускает не более одного cac:DeliveryParty; найдено {}",
+                "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery allows at most one cac:DeliveryParty; found {}",
                 delivery_parties.len()
             ));
         }
@@ -9326,7 +9293,7 @@ fn validate_peppol_delivery_address_cardinality(
                 .count();
             if party_names != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{delivery_party_rule}: cac:Delivery/cac:DeliveryParty должен содержать ровно один cac:PartyName; найдено {party_names}"
+                    "PEPPOL-EN16931-{delivery_party_rule}: cac:Delivery/cac:DeliveryParty must contain exactly one cac:PartyName; found {party_names}"
                 ));
             }
         }
@@ -9371,7 +9338,7 @@ fn validate_peppol_delivery_address_cardinality(
                         .count();
                     if line_count != 1 {
                         errors.push(format!(
-                            "PEPPOL-STRUCTURE-CARDINALITY: Delivery Address/cac:AddressLine должен содержать ровно один cbc:Line; найдено {line_count}"
+                            "PEPPOL-STRUCTURE-CARDINALITY: Delivery Address/cac:AddressLine must contain exactly one cbc:Line; found {line_count}"
                         ));
                     }
                 }
@@ -9386,7 +9353,7 @@ fn validate_peppol_delivery_address_cardinality(
                     .collect();
                 if countries.len() != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{country_rule}: cac:Delivery/cac:DeliveryLocation/cac:Address должен содержать ровно один cac:Country; найдено {}",
+                        "PEPPOL-EN16931-{country_rule}: cac:Delivery/cac:DeliveryLocation/cac:Address must contain exactly one cac:Country; found {}",
                         countries.len()
                     ));
                 } else {
@@ -9400,7 +9367,7 @@ fn validate_peppol_delivery_address_cardinality(
                         .count();
                     if codes != 1 {
                         errors.push(format!(
-                            "PEPPOL-EN16931-{country_code_rule}: Delivery Address/cac:Country должен содержать ровно один cbc:IdentificationCode; найдено {codes}"
+                            "PEPPOL-EN16931-{country_code_rule}: Delivery Address/cac:Country must contain exactly one cbc:IdentificationCode; found {codes}"
                         ));
                     }
                 }
@@ -9465,12 +9432,12 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
         if items.len() != 1 {
             if let Some(rule) = item_rule {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{rule}: {line_element} должен содержать ровно один cac:Item; найдено {}",
+                    "PEPPOL-EN16931-{rule}: {line_element} must contain exactly one cac:Item; found {}",
                     items.len()
                 ));
             } else {
                 errors.push(format!(
-                    "UBL-STRUCTURE-CARDINALITY: InvoiceLine должен содержать ровно один cac:Item; найдено {}",
+                    "UBL-STRUCTURE-CARDINALITY: InvoiceLine must contain exactly one cac:Item; found {}",
                     items.len()
                 ));
             }
@@ -9487,7 +9454,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
                 .count();
             if item_names != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{item_name_rule}: строка {} Item должен содержать ровно один cbc:Name; найдено {item_names}",
+                    "PEPPOL-EN16931-{item_name_rule}: line {} Item must contain exactly one cbc:Name; found {item_names}",
                     line_index + 1
                 ));
             }
@@ -9507,7 +9474,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
                     .count();
                 if values != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{property_value_rule}: строка {} AdditionalItemProperty должен содержать ровно один cbc:Value; найдено {values}",
+                        "PEPPOL-EN16931-{property_value_rule}: line {} AdditionalItemProperty must contain exactly one cbc:Value; found {values}",
                         line_index + 1
                     ));
                 }
@@ -9523,7 +9490,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
                 .collect();
             if classified_categories.len() != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{classified_category_rule}: строка {} Item должен содержать ровно один cac:ClassifiedTaxCategory; найдено {}",
+                    "PEPPOL-EN16931-{classified_category_rule}: line {} Item must contain exactly one cac:ClassifiedTaxCategory; found {}",
                     line_index + 1,
                     classified_categories.len()
                 ));
@@ -9539,7 +9506,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
                     .count();
                 if category_ids != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{category_id_rule}: строка {} ClassifiedTaxCategory должен содержать ровно один cbc:ID; найдено {category_ids}",
+                        "PEPPOL-EN16931-{category_id_rule}: line {} ClassifiedTaxCategory must contain exactly one cbc:ID; found {category_ids}",
                         line_index + 1
                     ));
                 }
@@ -9559,7 +9526,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
                         .count();
                     if scheme_ids != 1 {
                         errors.push(format!(
-                            "PEPPOL-EN16931-{tax_scheme_id_rule}: строка {} ClassifiedTaxCategory/TaxScheme должен содержать ровно один cbc:ID; найдено {scheme_ids}",
+                            "PEPPOL-EN16931-{tax_scheme_id_rule}: line {} ClassifiedTaxCategory/TaxScheme must contain exactly one cbc:ID; found {scheme_ids}",
                             line_index + 1
                         ));
                     }
@@ -9581,7 +9548,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
                     .count();
                 if codes != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{classification_code_rule}: строка {} CommodityClassification должен содержать ровно один cbc:ItemClassificationCode; найдено {codes}",
+                        "PEPPOL-EN16931-{classification_code_rule}: line {} CommodityClassification must contain exactly one cbc:ItemClassificationCode; found {codes}",
                         line_index + 1
                     ));
                 }
@@ -9602,7 +9569,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
                     .count();
                 if codes != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{origin_country_code_rule}: строка {} OriginCountry должен содержать ровно один cbc:IdentificationCode; найдено {codes}",
+                        "PEPPOL-EN16931-{origin_country_code_rule}: line {} OriginCountry must contain exactly one cbc:IdentificationCode; found {codes}",
                         line_index + 1
                     ));
                 }
@@ -9619,7 +9586,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
             .count();
         if prices != 1 {
             errors.push(format!(
-                "PEPPOL-EN16931-{price_rule}: {line_element} должен содержать ровно один cac:Price; найдено {prices}"
+                "PEPPOL-EN16931-{price_rule}: {line_element} must contain exactly one cac:Price; found {prices}"
             ));
         }
 
@@ -9638,7 +9605,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
             .count();
         if quantities != 1 {
             errors.push(format!(
-                "PEPPOL-EN16931-{quantity_rule}: {line_element} должен содержать ровно один cbc:{quantity_element}; найдено {quantities}"
+                "PEPPOL-EN16931-{quantity_rule}: {line_element} must contain exactly one cbc:{quantity_element}; found {quantities}"
             ));
         }
 
@@ -9653,7 +9620,7 @@ fn validate_peppol_line_cardinality(root: Node, is_credit_note: bool, errors: &m
                 .count();
             if line_extension_amounts != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-R179: CreditNoteLine должен содержать ровно один cbc:LineExtensionAmount; найдено {line_extension_amounts}"
+                    "PEPPOL-EN16931-R179: CreditNoteLine must contain exactly one cbc:LineExtensionAmount; found {line_extension_amounts}"
                 ));
             }
         }
@@ -9686,7 +9653,7 @@ fn validate_peppol_allowance_tax_cardinality(
             .collect();
         if categories.len() != 1 {
             errors.push(format!(
-                "PEPPOL-EN16931-{category_rule}: cac:AllowanceCharge должен содержать ровно один cac:TaxCategory; найдено {}",
+                "PEPPOL-EN16931-{category_rule}: cac:AllowanceCharge must contain exactly one cac:TaxCategory; found {}",
                 categories.len()
             ));
         }
@@ -9702,7 +9669,7 @@ fn validate_peppol_allowance_tax_cardinality(
                 .count();
             if category_ids != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{category_id_rule}: cac:AllowanceCharge/cac:TaxCategory должен содержать ровно один cbc:ID; найдено {category_ids}"
+                    "PEPPOL-EN16931-{category_id_rule}: cac:AllowanceCharge/cac:TaxCategory must contain exactly one cbc:ID; found {category_ids}"
                 ));
             }
 
@@ -9721,7 +9688,7 @@ fn validate_peppol_allowance_tax_cardinality(
                     .count();
                 if scheme_ids != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{scheme_id_rule}: cac:AllowanceCharge/cac:TaxCategory/cac:TaxScheme должен содержать ровно один cbc:ID; найдено {scheme_ids}"
+                        "PEPPOL-EN16931-{scheme_id_rule}: cac:AllowanceCharge/cac:TaxCategory/cac:TaxScheme must contain exactly one cbc:ID; found {scheme_ids}"
                     ));
                 }
             }
@@ -9760,7 +9727,7 @@ fn validate_peppol_tax_subtotal_cardinality(
                 .count();
             if taxable_amounts != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{taxable_amount_rule}: cac:TaxSubtotal должен содержать ровно один cbc:TaxableAmount; найдено {taxable_amounts}"
+                    "PEPPOL-EN16931-{taxable_amount_rule}: cac:TaxSubtotal must contain exactly one cbc:TaxableAmount; found {taxable_amounts}"
                 ));
             }
 
@@ -9779,7 +9746,7 @@ fn validate_peppol_tax_subtotal_cardinality(
                     .count();
                 if category_ids != 1 {
                     errors.push(format!(
-                        "PEPPOL-EN16931-{category_id_rule}: cac:TaxSubtotal/cac:TaxCategory должен содержать ровно один cbc:ID; найдено {category_ids}"
+                        "PEPPOL-EN16931-{category_id_rule}: cac:TaxSubtotal/cac:TaxCategory must contain exactly one cbc:ID; found {category_ids}"
                     ));
                 }
 
@@ -9798,7 +9765,7 @@ fn validate_peppol_tax_subtotal_cardinality(
                         .count();
                     if scheme_ids != 1 {
                         errors.push(format!(
-                            "PEPPOL-EN16931-{scheme_id_rule}: cac:TaxSubtotal/cac:TaxCategory/cac:TaxScheme должен содержать ровно один cbc:ID; найдено {scheme_ids}"
+                            "PEPPOL-EN16931-{scheme_id_rule}: cac:TaxSubtotal/cac:TaxCategory/cac:TaxScheme must contain exactly one cbc:ID; found {scheme_ids}"
                         ));
                     }
                 }
@@ -9844,7 +9811,7 @@ fn validate_peppol_legal_monetary_total_cardinality(
                 .count();
             if count != 1 {
                 errors.push(format!(
-                    "PEPPOL-EN16931-{rule}: cac:LegalMonetaryTotal должен содержать ровно один cbc:{element}; найдено {count}"
+                    "PEPPOL-EN16931-{rule}: cac:LegalMonetaryTotal must contain exactly one cbc:{element}; found {count}"
                 ));
             }
         }
@@ -9858,12 +9825,10 @@ fn validate_document(root: Node) -> Vec<String> {
         && root.tag_name().namespace() == Some(CREDIT_NOTE_NS);
     if !is_invoice && !is_credit_note {
         let message = match root.tag_name().name() {
-            "Invoice" => "Корневой элемент должен быть Invoice в пространстве имён UBL Invoice-2",
-            "CreditNote" => {
-                "Корневой элемент должен быть CreditNote в пространстве имён UBL CreditNote-2"
-            }
+            "Invoice" => "The root element must be Invoice in the UBL Invoice-2 namespace",
+            "CreditNote" => "The root element must be CreditNote in the UBL CreditNote-2 namespace",
             _ => {
-                "Корневой элемент должен быть Invoice (UBL Invoice-2) или CreditNote (UBL CreditNote-2)"
+                "The root element must be Invoice (UBL Invoice-2) or CreditNote (UBL CreditNote-2)"
             }
         };
         return vec![message.to_string()];
@@ -9906,7 +9871,7 @@ fn validate_document(root: Node) -> Vec<String> {
         let count = root_cac_count(name);
         if count > 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:{name} должен встречаться ровно один раз; найдено {count}"
+                "UBL-STRUCTURE-CARDINALITY: cac:{name} must occur exactly once; found {count}"
             ));
         }
     }
@@ -9919,7 +9884,7 @@ fn validate_document(root: Node) -> Vec<String> {
         let count = root_cac_count(name);
         if count > 1 {
             errors.push(format!(
-                "UBL-STRUCTURE-CARDINALITY: cac:{name} может встречаться не более одного раза; найдено {count}"
+                "UBL-STRUCTURE-CARDINALITY: cac:{name} may occur at most once; found {count}"
             ));
         }
     }
@@ -9958,7 +9923,7 @@ fn validate_document(root: Node) -> Vec<String> {
                     ));
                 } else {
                     errors.push(format!(
-                        "UBL-STRUCTURE-CARDINALITY: cac:{account_name} должен содержать ровно один cac:Party; найдено {party_count}"
+                        "UBL-STRUCTURE-CARDINALITY: cac:{account_name} must contain exactly one cac:Party; found {party_count}"
                     ));
                 }
             }
@@ -10027,7 +9992,7 @@ fn validate_document(root: Node) -> Vec<String> {
                     .count();
                 if line_deliveries > 0 {
                     errors.push(format!(
-                        "UBL-CR-550: cac:{line_name}/cac:Delivery не допускается профилем Peppol; найдено {line_deliveries}"
+                        "UBL-CR-550: cac:{line_name}/cac:Delivery is not allowed by the Peppol profile; found {line_deliveries}"
                     ));
                 }
             }
@@ -10035,7 +10000,7 @@ fn validate_document(root: Node) -> Vec<String> {
         let delivery_count = root_cac_count("Delivery");
         if delivery_count > 1 {
             errors.push(format!(
-                "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery допускается не более одной группы; найдено {delivery_count}"
+                "PEPPOL-STRUCTURE-CARDINALITY: cac:Delivery allows at most one group; found {delivery_count}"
             ));
         }
         validate_peppol_delivery_address_cardinality(root, is_credit_note, &mut errors);
@@ -10157,19 +10122,20 @@ fn validate_document(root: Node) -> Vec<String> {
 
     match &profile {
         ProfileDetection::Detected(_) => {}
-        ProfileDetection::MissingCustomizationId => errors
-            .push("Не хватает идентификатора спецификации CustomizationID (BT-24)".to_string()),
+        ProfileDetection::MissingCustomizationId => {
+            errors.push("Specification identifier CustomizationID (BT-24) is missing".to_string())
+        }
         ProfileDetection::MissingProfileId => {
-            errors.push("Не хватает идентификатора бизнес-процесса ProfileID (BT-23)".to_string())
+            errors.push("Business process identifier ProfileID (BT-23) is missing".to_string())
         }
         ProfileDetection::UnsupportedCustomizationId(value) => {
-            errors.push(format!("Неподдерживаемый CustomizationID (BT-24): {value}"))
+            errors.push(format!("Unsupported CustomizationID (BT-24): {value}"))
         }
         ProfileDetection::DuplicateCustomizationId => {
-            errors.push("CustomizationID (BT-24) не должен повторяться".to_string())
+            errors.push("CustomizationID (BT-24) must not be repeated".to_string())
         }
         ProfileDetection::DuplicateProfileId => {
-            errors.push("ProfileID (BT-23) не должен повторяться".to_string())
+            errors.push("ProfileID (BT-23) must not be repeated".to_string())
         }
         ProfileDetection::MismatchedIdentifiers
             if customization_id.as_deref().map(str::trim) == Some(PEPPOL_CUSTOMIZATION_ID) =>
@@ -10180,18 +10146,18 @@ fn validate_document(root: Node) -> Vec<String> {
             )
         }
         ProfileDetection::MismatchedIdentifiers => errors.push(
-            "CustomizationID и ProfileID не образуют поддерживаемую комбинацию профиля".to_string(),
+            "CustomizationID and ProfileID do not form a supported profile combination".to_string(),
         ),
     }
 
-    // 1. Обязательные поля
+    // 1. Required fields
     let checks: Vec<(&str, Vec<&str>)> = vec![
-        ("Номер счёта (BT-1)", vec!["ID"]),
-        ("Дата выставления (BT-2)", vec!["IssueDate"]),
-        ("Код типа документа (BT-3)", vec![type_code_element]),
-        ("Валюта (BT-5)", vec!["DocumentCurrencyCode"]),
+        ("Invoice number (BT-1)", vec!["ID"]),
+        ("Issue date (BT-2)", vec!["IssueDate"]),
+        ("Document type code (BT-3)", vec![type_code_element]),
+        ("Currency (BT-5)", vec!["DocumentCurrencyCode"]),
         (
-            "Название продавца (BT-27)",
+            "Seller name (BT-27)",
             vec![
                 "AccountingSupplierParty",
                 "Party",
@@ -10200,7 +10166,7 @@ fn validate_document(root: Node) -> Vec<String> {
             ],
         ),
         (
-            "Название покупателя (BT-44)",
+            "Buyer name (BT-44)",
             vec![
                 "AccountingCustomerParty",
                 "Party",
@@ -10211,7 +10177,7 @@ fn validate_document(root: Node) -> Vec<String> {
     ];
     for (label, p) in &checks {
         if !has_text(root, p) {
-            errors.push(format!("Не хватает: {label}"));
+            errors.push(format!("Missing: {label}"));
         }
     }
     if is_credit_note {
@@ -10249,9 +10215,9 @@ fn validate_document(root: Node) -> Vec<String> {
         .collect();
     if lines.is_empty() {
         if is_credit_note {
-            errors.push("Не хватает: хотя бы одной строки документа (CreditNoteLine)".to_string());
+            errors.push("Missing: at least one document line (CreditNoteLine)".to_string());
         } else {
-            errors.push("Не хватает: хотя бы одной строки счёта (InvoiceLine)".to_string());
+            errors.push("Missing: at least one invoice line (InvoiceLine)".to_string());
         }
     }
     if is_credit_note
@@ -10261,7 +10227,7 @@ fn validate_document(root: Node) -> Vec<String> {
         )
     {
         errors.push(
-            "XRechnung Extension 3.0 не поддерживает UBL CreditNote; используйте профиль XRechnung Standard".to_string(),
+            "XRechnung Extension 3.0 does not support UBL CreditNote; use the XRechnung Standard profile".to_string(),
         );
     }
     validate_xrechnung_mandatory_fields(root, &lines, &profile, &mut errors);
@@ -10277,22 +10243,19 @@ fn validate_document(root: Node) -> Vec<String> {
                 Some(sum) => lines_sum = sum,
                 None => {
                     errors.push(
-                        "Переполнение при суммировании LineExtensionAmount строк счёта".to_string(),
+                        "Overflow while summing invoice line LineExtensionAmount".to_string(),
                     );
                     lines_ok = false;
                 }
             },
             None => {
-                errors.push(format!(
-                    "Строка {}: нет корректной суммы LineExtensionAmount",
-                    i + 1
-                ));
+                errors.push(format!("Line {}: no valid LineExtensionAmount", i + 1));
                 lines_ok = false;
             }
         }
     }
 
-    // 3. Итоги документа
+    // 3. Document totals
     let line_total = cents(root, &["LegalMonetaryTotal", "LineExtensionAmount"]);
     let net = cents(root, &["LegalMonetaryTotal", "TaxExclusiveAmount"]);
     let gross = cents(root, &["LegalMonetaryTotal", "TaxInclusiveAmount"]);
@@ -10301,7 +10264,7 @@ fn validate_document(root: Node) -> Vec<String> {
     for (i, total) in tax_totals.iter().enumerate() {
         if total.tax_amount.is_none() {
             errors.push(format!(
-                "TaxTotal {}: отсутствует или некорректен TaxAmount",
+                "TaxTotal {}: TaxAmount is missing or invalid",
                 i + 1
             ));
         }
@@ -10311,7 +10274,7 @@ fn validate_document(root: Node) -> Vec<String> {
         for (j, subtotal) in total.subtotals.iter().enumerate() {
             if subtotal.taxable_amount.is_none() {
                 errors.push(format!(
-                    "TaxTotal {}, TaxSubtotal {}: отсутствует или некорректен TaxableAmount",
+                    "TaxTotal {}, TaxSubtotal {}: TaxableAmount is missing or invalid",
                     i + 1,
                     j + 1
                 ));
@@ -10322,7 +10285,7 @@ fn validate_document(root: Node) -> Vec<String> {
                     Some(sum) => subtotal_tax_sum = sum,
                     None => {
                         errors.push(format!(
-                            "TaxTotal {}: переполнение при суммировании TaxSubtotal TaxAmount",
+                            "TaxTotal {}: overflow while summing TaxSubtotal TaxAmount",
                             i + 1
                         ));
                         subtotal_amounts_valid = false;
@@ -10330,7 +10293,7 @@ fn validate_document(root: Node) -> Vec<String> {
                 },
                 None => {
                     errors.push(format!(
-                        "TaxTotal {}, TaxSubtotal {}: отсутствует или некорректен TaxAmount",
+                        "TaxTotal {}, TaxSubtotal {}: TaxAmount is missing or invalid",
                         i + 1,
                         j + 1
                     ));
@@ -10350,8 +10313,8 @@ fn validate_document(root: Node) -> Vec<String> {
             );
         }
 
-        // Не сравниваем суммы, пока валюты не совпадают. Полная диагностика
-        // currencyID выполняется отдельно на подэтапе 4.3.
+        // Do not compare amounts while the currencies differ. Full currencyID
+        // diagnostics are performed separately in sub-step 4.3.
         let subtotal_currencies_match = total
             .tax_amount
             .as_ref()
@@ -10369,7 +10332,7 @@ fn validate_document(root: Node) -> Vec<String> {
             if let Some(total_amount) = total.tax_amount.as_ref() {
                 if subtotal_tax_sum != total_amount.amount_cents {
                     errors.push(format!(
-                        "TaxTotal {}: сумма TaxSubtotal TaxAmount ({}) не равна TaxTotal TaxAmount ({})",
+                        "TaxTotal {}: sum of TaxSubtotal TaxAmount ({}) does not equal TaxTotal TaxAmount ({})",
                         i + 1,
                         fmt(subtotal_tax_sum),
                         fmt(total_amount.amount_cents)
@@ -10410,12 +10373,12 @@ fn validate_document(root: Node) -> Vec<String> {
                 );
             } else {
                 errors.push(format!(
-                    "{line_label} {}: отсутствует Item/ClassifiedTaxCategory",
+                    "{line_label} {}: missing Item/ClassifiedTaxCategory",
                     i + 1
                 ));
             }
         } else {
-            errors.push(format!("{line_label} {}: отсутствует Item", i + 1));
+            errors.push(format!("{line_label} {}: missing Item", i + 1));
         }
     }
 
@@ -10438,7 +10401,7 @@ fn validate_document(root: Node) -> Vec<String> {
             );
         } else {
             errors.push(format!(
-                "Document AllowanceCharge {}: отсутствует TaxCategory",
+                "Document AllowanceCharge {}: missing TaxCategory",
                 i + 1
             ));
         }
@@ -10455,7 +10418,7 @@ fn validate_document(root: Node) -> Vec<String> {
         .map(xml_node_string_value)
         .map(|value| value.trim().to_owned());
     if tax_currency_node.is_some() && tax_currency.as_deref().is_none_or(str::is_empty) {
-        errors.push("TaxCurrencyCode присутствует, но пуст".to_string());
+        errors.push("TaxCurrencyCode is present but empty".to_string());
     }
     let tax_currency = tax_currency.filter(|value| !value.is_empty());
     validate_currency_attributes(
@@ -10542,12 +10505,12 @@ fn validate_document(root: Node) -> Vec<String> {
                 Ok(Some(v)) => match third_party.checked_add(v) {
                     Some(sum) => third_party = sum,
                     None => {
-                        errors.push("Переполнение при суммировании сторонних платежей".to_string());
+                        errors.push("Overflow while summing third-party payments".to_string());
                         third_party_ok = false;
                     }
                 },
                 Ok(None) => {
-                    errors.push("PrepaidPayment: отсутствует обязательный PaidAmount".to_string());
+                    errors.push("PrepaidPayment: required PaidAmount is missing".to_string());
                     third_party_ok = false;
                 }
                 Err(()) => third_party_ok = false,
@@ -10557,31 +10520,31 @@ fn validate_document(root: Node) -> Vec<String> {
 
     require(
         line_total,
-        "Сумма строк LineExtensionAmount (BT-106)",
+        "Sum of line amounts, LineExtensionAmount (BT-106)",
         &mut errors,
     );
     require(
         net,
-        "Сумма без налога TaxExclusiveAmount (BT-109)",
+        "Amount without tax, TaxExclusiveAmount (BT-109)",
         &mut errors,
     );
     require(
         gross,
-        "Сумма с налогом TaxInclusiveAmount (BT-112)",
+        "Amount with tax, TaxInclusiveAmount (BT-112)",
         &mut errors,
     );
     require(
         payable,
-        "Сумма к оплате PayableAmount (BT-115)",
+        "Payable amount, PayableAmount (BT-115)",
         &mut errors,
     );
-    require(tax, "Сумма налога TaxTotal/TaxAmount (BT-110)", &mut errors);
+    require(tax, "Tax amount, TaxTotal/TaxAmount (BT-110)", &mut errors);
 
     if lines_ok {
         if let Some(t) = line_total {
             if t != lines_sum {
                 errors.push(format!(
-                    "Сумма строк ({}) не равна LineExtensionAmount ({})",
+                    "Sum of lines ({}) does not equal LineExtensionAmount ({})",
                     fmt(lines_sum),
                     fmt(t)
                 ));
@@ -10594,14 +10557,14 @@ fn validate_document(root: Node) -> Vec<String> {
             Some(expected) => {
                 if b != expected {
                     errors.push(format!(
-                        "TaxExclusiveAmount ({}) не сходится: ожидалось {}",
+                        "TaxExclusiveAmount ({}) does not match: expected {}",
                         fmt(b),
                         fmt(expected)
                     ));
                 }
             }
             None => errors.push(
-                "Переполнение при расчёте TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
+                "Overflow while calculating TaxExclusiveAmount (LineExtensionAmount - AllowanceTotalAmount + ChargeTotalAmount)".to_string(),
             ),
         }
         }
@@ -10612,14 +10575,14 @@ fn validate_document(root: Node) -> Vec<String> {
             Some(expected) => {
                 if g != expected {
                     errors.push(format!(
-                        "TaxInclusiveAmount ({}) не равна сумме без налога + налог ({})",
+                        "TaxInclusiveAmount ({}) does not equal amount without tax + tax ({})",
                         fmt(g),
                         fmt(expected)
                     ));
                 }
             }
             None => errors.push(
-                "Переполнение при расчёте TaxInclusiveAmount (TaxExclusiveAmount + TaxAmount)"
+                "Overflow while calculating TaxInclusiveAmount (TaxExclusiveAmount + TaxAmount)"
                     .to_string(),
             ),
         }
@@ -10633,14 +10596,14 @@ fn validate_document(root: Node) -> Vec<String> {
                 Some(expected) => {
                     if p != expected {
                         errors.push(format!(
-                            "Сумма к оплате ({}) не сходится: ожидалось {}",
+                            "Payable amount ({}) does not match: expected {}",
                             fmt(p),
                             fmt(expected)
                         ));
                     }
                 }
                 None => errors.push(
-                    "Переполнение при расчёте PayableAmount (TaxInclusiveAmount - PrepaidAmount + PayableRoundingAmount + сторонние платежи)".to_string(),
+                    "Overflow while calculating PayableAmount (TaxInclusiveAmount - PrepaidAmount + PayableRoundingAmount + third-party payments)".to_string(),
                 ),
             }
         }
@@ -11549,7 +11512,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R050".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R050: австралийский ABN {value:?} должен содержать ровно 11 цифр и иметь корректную контрольную сумму MOD-89"
+                    "PEPPOL-COMMON-R050: Australian ABN {value:?} must contain exactly 11 digits and have a valid MOD-89 checksum"
                 ),
             });
         }
@@ -11569,7 +11532,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R052".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R052: датский номер торговой палаты (P) {value:?} должен содержать ровно 10 цифр без пробелов"
+                    "PEPPOL-COMMON-R052: Danish chamber of commerce number (P) {value:?} must contain exactly 10 digits without spaces"
                 ),
             });
         }
@@ -11591,7 +11554,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R053".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R053: датский номер ERSTORG (SE) {value:?} должен иметь формат DK и 8 цифр без пробелов"
+                    "PEPPOL-COMMON-R053: Danish ERSTORG number (SE) {value:?} must be DK followed by 8 digits without spaces"
                 ),
             });
         }
@@ -11610,7 +11573,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R054".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R054: номер KVK {value:?} должен содержать ровно 8 цифр"
+                    "PEPPOL-COMMON-R054: KVK number {value:?} must contain exactly 8 digits"
                 ),
             });
         }
@@ -11629,7 +11592,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R055".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R055: нидерландский идентификационный номер организации OIN {value:?} должен содержать ровно 20 цифр"
+                    "PEPPOL-COMMON-R055: Dutch organisation identification number OIN {value:?} must contain exactly 20 digits"
                 ),
             });
         }
@@ -11653,7 +11616,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R056-1".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R056-1: нидерландский VAT number {value:?} должен иметь формат NL и 9 цифр, B и 2 цифры"
+                    "PEPPOL-COMMON-R056-1: Dutch VAT number {value:?} must have the format NL, 9 digits, B and 2 digits"
                 ),
             });
         }
@@ -11677,7 +11640,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R056-2".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R056-2: нидерландский VAT number {value:?} должен иметь формат NL и 9 цифр, B и 2 цифры"
+                    "PEPPOL-COMMON-R056-2: Dutch VAT number {value:?} must have the format NL, 9 digits, B and 2 digits"
                 ),
             });
         }
@@ -11718,7 +11681,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R049".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R049: шведский организационный номер {value:?} должен содержать ровно 10 цифр и иметь корректную контрольную цифру Luhn"
+                    "PEPPOL-COMMON-R049: Swedish organisation number {value:?} must contain exactly 10 digits and have a valid Luhn check digit"
                 ),
             });
         }
@@ -11734,7 +11697,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R043".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R043: бельгийский enterprise number {value:?} должен содержать 10 цифр, начинаться с 0 или 1 и иметь корректную контрольную цифру MOD-97"
+                    "PEPPOL-COMMON-R043: Belgian enterprise number {value:?} must contain 10 digits, start with 0 or 1 and have a valid MOD-97 check digit"
                 ),
             });
         }
@@ -11752,7 +11715,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R042".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R042: датский CVR {value:?} должен быть DK и 8 цифр либо ровно 8 цифр"
+                    "PEPPOL-COMMON-R042: Danish CVR {value:?} must be DK followed by 8 digits, or exactly 8 digits"
                 ),
             });
         }
@@ -11768,7 +11731,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R041".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R041: норвежский организационный номер {value:?} должен содержать 9 цифр и иметь корректную контрольную цифру MOD-11"
+                    "PEPPOL-COMMON-R041: Norwegian organisation number {value:?} must contain 9 digits and have a valid MOD-11 check digit"
                 ),
             });
         }
@@ -11784,7 +11747,7 @@ fn collect_peppol_common_errors(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Error,
                 code: Some("PEPPOL-COMMON-R040".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R040: GLN {value:?} должен содержать 13 цифр и иметь корректную контрольную цифру GS1"
+                    "PEPPOL-COMMON-R040: GLN {value:?} must contain 13 digits and have a valid GS1 check digit"
                 ),
             });
         }
@@ -11828,7 +11791,7 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Warning,
                 code: Some("PEPPOL-COMMON-R044".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R044: IPA Code {value:?} должен содержать ровно 6 ASCII букв или цифр"
+                    "PEPPOL-COMMON-R044: IPA Code {value:?} must contain exactly 6 ASCII letters or digits"
                 ),
             });
         }
@@ -11846,7 +11809,7 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Warning,
                 code: Some("PEPPOL-COMMON-R045".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R045: Codice Fiscale {value:?} не соответствует формату u:checkCF"
+                    "PEPPOL-COMMON-R045: Codice Fiscale {value:?} does not match the u:checkCF format"
                 ),
             });
         }
@@ -11864,7 +11827,7 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Warning,
                 code: Some("PEPPOL-COMMON-R046".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R046: Codice Fiscale {value:?} не соответствует формату u:checkCF"
+                    "PEPPOL-COMMON-R046: Codice Fiscale {value:?} does not match the u:checkCF format"
                 ),
             });
         }
@@ -11883,7 +11846,7 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Warning,
                 code: Some("PEPPOL-COMMON-R047".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R047: Italian VAT Code {value:?} не соответствует формату u:checkPIVAseIT"
+                    "PEPPOL-COMMON-R047: Italian VAT Code {value:?} does not match the u:checkPIVAseIT format"
                 ),
             });
         }
@@ -11936,7 +11899,7 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                     severity: ValidationSeverity::Warning,
                     code: Some("PEPPOL-COMMON-R058".to_string()),
                     message: format!(
-                        "PEPPOL-COMMON-R058: люксембургский VAT identifier {value:?} должен иметь формат LU и 8 цифр с контрольным числом mod 89"
+                        "PEPPOL-COMMON-R058: Luxembourg VAT identifier {value:?} must be LU followed by 8 digits with a mod 89 check number"
                     ),
                 });
             }
@@ -11956,7 +11919,7 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                 severity: ValidationSeverity::Warning,
                 code: Some("PEPPOL-COMMON-R059".to_string()),
                 message: format!(
-                    "PEPPOL-COMMON-R059: люксембургский Matricule {value:?} должен содержать 11 цифр, код правовой формы 20–99 и контрольную цифру MOD-11"
+                    "PEPPOL-COMMON-R059: Luxembourg Matricule {value:?} must contain 11 digits, a legal form code 20–99 and a MOD-11 check digit"
                 ),
             });
         }
@@ -11988,7 +11951,7 @@ fn collect_peppol_common_warnings(root: Node) -> Vec<ValidationIssue> {
                     severity: ValidationSeverity::Warning,
                     code: Some("PEPPOL-COMMON-R062".to_string()),
                     message: format!(
-                        "PEPPOL-COMMON-R062: бельгийский VAT identifier {value:?} должен иметь формат BE0/1 и ещё 9 цифр с контрольным числом MOD-97"
+                        "PEPPOL-COMMON-R062: Belgian VAT identifier {value:?} must be BE0/1 followed by 9 more digits with a MOD-97 check number"
                     ),
                 });
             }
@@ -12047,7 +12010,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             warnings.push(ValidationIssue {
                 severity: ValidationSeverity::Warning,
                 code: Some("NO-R-002".to_string()),
-                message: "NO-R-002: для норвежского поставщика рекомендуется указать Foretaksregisteret в PartyTaxScheme с TaxScheme/ID TAX".to_string(),
+                message: "NO-R-002: a Norwegian supplier is recommended to state Foretaksregisteret in PartyTaxScheme with TaxScheme/ID TAX".to_string(),
             });
         }
     }
@@ -12090,7 +12053,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             warnings.push(ValidationIssue {
                 severity: ValidationSeverity::Warning,
                 code: Some("GR-S-011".to_string()),
-                message: "GR-S-011: греческому поставщику рекомендуется указать ровно один действительный Seller Tax Registration Number с префиксом EL".to_string(),
+                message: "GR-S-011: a Greek supplier is recommended to state exactly one valid Seller Tax Registration Number with the EL prefix".to_string(),
             });
         }
     }
@@ -12112,7 +12075,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
             warnings.push(ValidationIssue {
                 severity: ValidationSeverity::Warning,
                 code: Some("GR-S-008-1".to_string()),
-                message: "GR-S-008-1: греческому поставщику рекомендуется предоставить ровно одну ссылку ##INVOICE|URL##".to_string(),
+                message: "GR-S-008-1: a Greek supplier is recommended to provide exactly one ##INVOICE|URL## reference".to_string(),
             });
         }
     }
@@ -12189,7 +12152,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                         severity: ValidationSeverity::Warning,
                         code: Some(numeric_code.to_string()),
                         message: format!(
-                            "{numeric_code}: {label} Account ID в PaymentMeans {} рекомендуется указывать числом",
+                            "{numeric_code}: the {label} Account ID in PaymentMeans {} should be numeric",
                             index + 1
                         ),
                     });
@@ -12199,7 +12162,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                         severity: ValidationSeverity::Warning,
                         code: Some(length_code.to_string()),
                         message: format!(
-                            "{length_code}: {label} Account ID в PaymentMeans {} рекомендуется указывать требуемой длины",
+                            "{length_code}: the {label} Account ID in PaymentMeans {} should have the required length",
                             index + 1
                         ),
                     });
@@ -12253,7 +12216,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                         severity: ValidationSeverity::Warning,
                         code: Some(code.to_string()),
                         message: format!(
-                            "{code}: для внутренней словацкой операции рекомендуется указать {label} ({account_path})"
+                            "{code}: for a domestic Slovak transaction it is recommended to state {label} ({account_path})"
                         ),
                     });
                 }
@@ -12280,7 +12243,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                 severity: ValidationSeverity::Warning,
                 code: Some("DE-R-017".to_string()),
                 message: format!(
-                    "DE-R-017: тип немецкого внутреннего документа {type_code:?} не входит в рекомендуемый список UNTDID 1001"
+                    "DE-R-017: domestic German document type {type_code:?} is not in the recommended UNTDID 1001 list"
                 ),
             });
         }
@@ -12306,7 +12269,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                         severity: ValidationSeverity::Warning,
                         code: Some("DE-R-019".to_string()),
                         message: format!(
-                            "DE-R-019: PaymentMeans {} с кодом 58 рекомендуется снабдить корректным IBAN в PayeeFinancialAccount/ID (BT-84)",
+                            "DE-R-019: PaymentMeans {} with code 58 should have a valid IBAN in PayeeFinancialAccount/ID (BT-84)",
                             index + 1
                         ),
                     });
@@ -12321,7 +12284,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                         severity: ValidationSeverity::Warning,
                         code: Some("DE-R-020".to_string()),
                         message: format!(
-                            "DE-R-020: PaymentMeans {} с кодом 59 рекомендуется снабдить корректным IBAN в PaymentMandate/PayerFinancialAccount/ID (BT-91)",
+                            "DE-R-020: PaymentMeans {} with code 59 should have a valid IBAN in PaymentMandate/PayerFinancialAccount/ID (BT-91)",
                             index + 1
                         ),
                     });
@@ -12341,7 +12304,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                 warnings.push(ValidationIssue {
                     severity: ValidationSeverity::Warning,
                     code: Some("DE-R-027".to_string()),
-                    message: "DE-R-027: телефон продавца (BT-42) рекомендуется указывать минимум с тремя цифрами".to_string(),
+                    message: "DE-R-027: the seller telephone (BT-42) should contain at least three digits".to_string(),
                 });
             }
 
@@ -12352,7 +12315,9 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
                 warnings.push(ValidationIssue {
                     severity: ValidationSeverity::Warning,
                     code: Some("DE-R-028".to_string()),
-                    message: "DE-R-028: адрес электронной почты продавца (BT-43) рекомендуется привести к формату Peppol".to_string(),
+                    message:
+                        "DE-R-028: the seller email address (BT-43) should follow the Peppol format"
+                            .to_string(),
                 });
             }
         }
@@ -12386,7 +12351,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
         warnings.push(ValidationIssue {
             severity: ValidationSeverity::Warning,
             code: Some("DE-R-026".to_string()),
-            message: "DE-R-026: для внутреннего исправленного документа типа 384 рекомендуется указать InvoiceDocumentReference в BillingReference (BG-3)".to_string(),
+            message: "DE-R-026: a domestic corrected document of type 384 should state InvoiceDocumentReference in BillingReference (BG-3)".to_string(),
         });
     }
 
@@ -12400,7 +12365,7 @@ fn collect_peppol_billing_reference_warnings(root: Node) -> Vec<ValidationIssue>
         warnings.push(ValidationIssue {
             severity: ValidationSeverity::Warning,
             code: Some("SK-R-001".to_string()),
-            message: "SK-R-001: для внутреннего исправленного счёта типа 384 рекомендуется указать предыдущий счёт в BillingReference (BG-3)".to_string(),
+            message: "SK-R-001: a domestic corrected invoice of type 384 should state the preceding invoice in BillingReference (BG-3)".to_string(),
         });
     }
 
@@ -12439,7 +12404,7 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
             warnings.push(ValidationIssue {
                 severity: ValidationSeverity::Warning,
                 code: Some("BR-DE-26".to_string()),
-                message: "InvoiceTypeCode 384 (Corrected invoice): рекомендуется указать исходный документ в BillingReference (BG-3)".to_string(),
+                message: "InvoiceTypeCode 384 (Corrected invoice): state the original document in BillingReference (BG-3)".to_string(),
             });
         }
     }
@@ -12499,7 +12464,7 @@ fn collect_xrechnung_warnings(root: Node) -> Vec<ValidationIssue> {
                     severity: ValidationSeverity::Warning,
                     code: Some("BR-DEX-02".to_string()),
                     message: format!(
-                        "Сумма LineExtensionAmount родительской строки{identifier} ({}) не равна сумме непосредственных SubInvoiceLine ({})",
+                        "The parent line LineExtensionAmount{identifier} ({}) does not equal the sum of its direct SubInvoiceLine amounts ({})",
                         fmt(parent_amount),
                         fmt(child_sum)
                     ),
@@ -12545,16 +12510,16 @@ pub fn validate_detailed(text: &str) -> Result<ValidationReport, String> {
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn validate_js(text: &str) -> String {
     match validate_detailed(text) {
-        Err(error) => format!("Ошибка: {error}"),
-        Ok(report) if report.issues.is_empty() => "OK: поля и суммы в порядке".to_string(),
+        Err(error) => format!("Error: {error}"),
+        Ok(report) if report.issues.is_empty() => "OK: no validation issues found".to_string(),
         Ok(report) => {
             let mut lines: Vec<String> = report
                 .issues
                 .iter()
                 .map(|issue| {
                     let severity = match issue.severity {
-                        ValidationSeverity::Error => "ОШИБКА",
-                        ValidationSeverity::Warning => "ПРЕДУПРЕЖДЕНИЕ",
+                        ValidationSeverity::Error => "ERROR",
+                        ValidationSeverity::Warning => "WARNING",
                     };
                     let code = issue
                         .code
@@ -12565,7 +12530,7 @@ pub fn validate_js(text: &str) -> String {
                 })
                 .collect();
             lines.push(format!(
-                "Ошибок: {}; предупреждений: {}",
+                "Errors: {}; Warnings: {}",
                 report.error_count(),
                 report.warning_count()
             ));
@@ -13979,13 +13944,13 @@ mod tests {
         let oversized = format!("<root>{}</root>", " ".repeat(MAX_XML_SIZE_BYTES));
 
         let legacy_error = validate(&oversized).unwrap_err();
-        assert!(legacy_error.contains("допустимый предел"));
+        assert!(legacy_error.contains("maximum allowed"));
 
         let detailed_error = validate_detailed(&oversized).unwrap_err();
-        assert!(detailed_error.contains("допустимый предел"));
+        assert!(detailed_error.contains("maximum allowed"));
 
         let wasm_output = validate_js(&oversized);
-        assert!(wasm_output.contains("допустимый предел"));
+        assert!(wasm_output.contains("maximum allowed"));
     }
 
     #[test]
@@ -14840,8 +14805,8 @@ mod tests {
         let invoice = peppol_invoice_with_endpoint_ids(true, true);
 
         for (account_name, label, rule) in [
-            ("AccountingSupplierParty", "продавца", "R220"),
-            ("AccountingCustomerParty", "покупателя", "R210"),
+            ("AccountingSupplierParty", "seller", "R220"),
+            ("AccountingCustomerParty", "buyer", "R210"),
         ] {
             let duplicate = invoice.replacen(
                 &format!("</cac:{account_name}>"),
@@ -15398,8 +15363,8 @@ mod tests {
                     errors.iter().any(|error| {
                         error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                             && error.contains(&format!("{party_label}/cac:PartyName"))
-                            && error.contains("не более одной группы")
-                            && error.contains("найдено 2")
+                            && error.contains("at most one group")
+                            && error.contains("found 2")
                     }),
                     "{document_kind} {party_label} duplicate PartyName must be rejected: {errors:?}"
                 );
@@ -15411,8 +15376,8 @@ mod tests {
                     errors.iter().any(|error| {
                         error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                             && error.contains(&format!("{party_label}/cac:PartyName #1"))
-                            && error.contains("ровно один cbc:Name")
-                            && error.contains("найдено 0")
+                            && error.contains("exactly one cbc:Name")
+                            && error.contains("found 0")
                     }),
                     "{document_kind} {party_label} PartyName without Name must be rejected: {errors:?}"
                 );
@@ -15426,8 +15391,8 @@ mod tests {
                     errors.iter().any(|error| {
                         error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                             && error.contains(&format!("{party_label}/cac:PartyName #1"))
-                            && error.contains("ровно один cbc:Name")
-                            && error.contains("найдено 2")
+                            && error.contains("exactly one cbc:Name")
+                            && error.contains("found 2")
                     }),
                     "{document_kind} {party_label} duplicate Name must be rejected: {errors:?}"
                 );
@@ -15442,7 +15407,7 @@ mod tests {
                     errors.iter().any(|error| {
                         error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                             && error.contains(&format!("{party_label}/cac:PartyName #1"))
-                            && error.contains("найдено 0")
+                            && error.contains("found 0")
                     }),
                     "{document_kind} {party_label} extension/nested Name must not satisfy direct Name cardinality: {errors:?}"
                 );
@@ -15534,8 +15499,8 @@ mod tests {
                     errors.iter().any(|error| {
                         error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                             && error.contains(&format!("{party_label}/cac:Contact"))
-                            && error.contains("не более одной группы")
-                            && error.contains("найдено 2")
+                            && error.contains("at most one group")
+                            && error.contains("found 2")
                     }),
                     "{document_kind} {party_label} duplicate Contact must be rejected: {errors:?}"
                 );
@@ -15552,8 +15517,8 @@ mod tests {
                         errors.iter().any(|error| {
                             error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                                 && error.contains(&format!("cac:Contact/cbc:{element}"))
-                                && error.contains("не более одного")
-                                && error.contains("найдено 2")
+                                && error.contains("at most one")
+                                && error.contains("found 2")
                         }),
                         "{document_kind} {party_label} duplicate Contact/{element} must be rejected: {errors:?}"
                     );
@@ -15587,8 +15552,8 @@ mod tests {
                     errors.iter().any(|error| {
                         error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                             && error.contains(&format!("{party_label}/cac:Contact"))
-                            && error.contains("не более одной группы")
-                            && error.contains("найдено 2")
+                            && error.contains("at most one group")
+                            && error.contains("found 2")
                     }),
                     "{document_kind} {party_label} duplicate direct Contact groups must be rejected regardless of nested children: {errors:?}"
                 );
@@ -15827,7 +15792,7 @@ mod tests {
                 error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("AccountingCustomerParty")
                     && error.contains("PartyIdentification")
-                    && error.contains("не более 1")
+                    && error.contains("at most 1")
             }),
             "multiple Buyer PartyIdentification groups must be rejected: {errors:?}"
         );
@@ -15845,7 +15810,7 @@ mod tests {
                 error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("PayeeParty")
                     && error.contains("PartyIdentification")
-                    && error.contains("не более 1")
+                    && error.contains("at most 1")
             }),
             "multiple Payee PartyIdentification groups must be rejected: {errors:?}"
         );
@@ -15861,7 +15826,7 @@ mod tests {
             errors.iter().any(|error| {
                 error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("PartyIdentification #1")
-                    && error.contains("ровно один cbc:ID")
+                    && error.contains("exactly one cbc:ID")
             }),
             "PartyIdentification without ID must be rejected: {errors:?}"
         );
@@ -15876,7 +15841,7 @@ mod tests {
             errors.iter().any(|error| {
                 error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("PartyIdentification #1")
-                    && error.contains("найдено 2")
+                    && error.contains("found 2")
             }),
             "PartyIdentification with multiple IDs must be rejected: {errors:?}"
         );
@@ -15976,7 +15941,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
-                    && error.contains("TaxScheme/ID должен быть VAT")
+                    && error.contains("TaxScheme/ID must be VAT")
             }),
             "Invoice Buyer with an empty TaxScheme/ID must be rejected: {errors:?}"
         );
@@ -16000,7 +15965,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
-                    && error.contains("TaxScheme/ID должен быть VAT")
+                    && error.contains("TaxScheme/ID must be VAT")
             }),
             "CreditNote Buyer with an empty TaxScheme/ID must be rejected: {errors:?}"
         );
@@ -16016,7 +15981,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
-                    && error.contains("ровно один VAT identifier")
+                    && error.contains("exactly one VAT identifier")
             }),
             "Seller's empty second TaxScheme/ID must not count as a non-VAT registration: {errors:?}"
         );
@@ -16122,7 +16087,7 @@ mod tests {
                 error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("AccountingSupplierParty")
                     && error.contains("PartyTaxScheme")
-                    && error.contains("не более 2")
+                    && error.contains("at most 2")
             }),
             "more than two seller PartyTaxScheme groups must be rejected: {errors:?}"
         );
@@ -16141,7 +16106,7 @@ mod tests {
                 error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("AccountingCustomerParty")
                     && error.contains("PartyTaxScheme")
-                    && error.contains("не более 1")
+                    && error.contains("at most 1")
             }),
             "more than one buyer PartyTaxScheme group must be rejected: {errors:?}"
         );
@@ -16159,7 +16124,7 @@ mod tests {
                 error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("AccountingSupplierParty")
                     && error.contains("PartyTaxScheme")
-                    && error.contains("не более 2")
+                    && error.contains("at most 2")
             }),
             "CreditNote must enforce the seller PartyTaxScheme limit: {errors:?}"
         );
@@ -16183,7 +16148,7 @@ mod tests {
                 error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                     && error.contains("AccountingCustomerParty")
                     && error.contains("PartyTaxScheme")
-                    && error.contains("не более 1")
+                    && error.contains("at most 1")
             }),
             "CreditNote Buyer must reject more than one PartyTaxScheme group: {errors:?}"
         );
@@ -16208,7 +16173,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| {
                     error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
-                        && error.contains("две группы Seller PartyTaxScheme")
+                        && error.contains("two Seller PartyTaxScheme groups")
                 }),
                 "{document_kind}: two Seller VAT groups must be rejected: {errors:?}"
             );
@@ -16224,7 +16189,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| {
                     error.starts_with("PEPPOL-STRUCTURE-SEMANTICS:")
-                        && error.contains("две группы Seller PartyTaxScheme")
+                        && error.contains("two Seller PartyTaxScheme groups")
                 }),
                 "{document_kind}: two Seller non-VAT groups must be rejected: {errors:?}"
             );
@@ -16239,7 +16204,7 @@ mod tests {
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{company_rule}"))
                         && error.contains("PartyTaxScheme #2")
-                        && error.contains("найдено 0")
+                        && error.contains("found 0")
                 }),
                 "{document_kind}: missing CompanyID in Seller group #2 must trigger {company_rule}: {errors:?}"
             );
@@ -16254,7 +16219,7 @@ mod tests {
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{company_rule}"))
                         && error.contains("PartyTaxScheme #2")
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "{document_kind}: duplicate CompanyID in Seller group #2 must trigger {company_rule}: {errors:?}"
             );
@@ -16273,7 +16238,7 @@ mod tests {
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                         && error
-                            .contains("PartyTaxScheme #1 должен содержать ровно один cac:TaxScheme")
+                            .contains("PartyTaxScheme #1 must contain exactly one cac:TaxScheme")
                 }),
                 "{document_kind}: multiple TaxScheme children must be rejected by UBL structure validation: {errors:?}"
             );
@@ -16292,7 +16257,7 @@ mod tests {
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))
                         && error.contains("PartyTaxScheme #1")
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "{document_kind}: duplicate TaxScheme ID must trigger {scheme_rule}: {errors:?}"
             );
@@ -16357,7 +16322,7 @@ mod tests {
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{company_rule}"))
                         && error.contains("PartyTaxScheme #1")
-                        && error.contains("найдено 0")
+                        && error.contains("found 0")
                 }),
                 "{document_kind}: missing Buyer CompanyID must trigger {company_rule}: {errors:?}"
             );
@@ -16374,7 +16339,7 @@ mod tests {
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{company_rule}"))
                         && error.contains("PartyTaxScheme #1")
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "{document_kind}: duplicate Buyer CompanyID must trigger {company_rule}: {errors:?}"
             );
@@ -16386,7 +16351,7 @@ mod tests {
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))
                         && error.contains("PartyTaxScheme #1")
-                        && error.contains("найдено 0")
+                        && error.contains("found 0")
                 }),
                 "{document_kind}: missing Buyer TaxScheme ID must trigger {scheme_rule}: {errors:?}"
             );
@@ -16401,7 +16366,7 @@ mod tests {
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{scheme_rule}"))
                         && error.contains("PartyTaxScheme #1")
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "{document_kind}: duplicate Buyer TaxScheme ID must trigger {scheme_rule}: {errors:?}"
             );
@@ -16432,7 +16397,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.contains("TaxRepresentativeParty #1/cac:PartyName")
-                    && error.contains("ровно один cbc:Name")
+                    && error.contains("exactly one cbc:Name")
             }),
             "TaxRepresentativeParty PartyName must contain exactly one Name: {errors:?}"
         );
@@ -16445,7 +16410,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.contains("TaxRepresentativeParty #1/cac:PartyName")
-                    && error.contains("ровно один cbc:Name")
+                    && error.contains("exactly one cbc:Name")
             }),
             "TaxRepresentativeParty must reject duplicate PartyName/Name: {errors:?}"
         );
@@ -16995,7 +16960,7 @@ mod tests {
             assert!(
                 errors.iter().any(|error| {
                     error.contains(&format!("PEPPOL-EN16931-{company_id_rule}"))
-                        && error.contains("найдено 0")
+                        && error.contains("found 0")
                 }),
                 "the second {account_name}/Party without CompanyID must trigger {company_id_rule}: {errors:?}"
             );
@@ -17333,7 +17298,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("BR-04") && error.contains("ровно один раз"))
+                .any(|error| error.contains("BR-04") && error.contains("exactly once"))
         );
     }
 
@@ -17408,10 +17373,10 @@ mod tests {
         );
 
         let rendered = validate_js(&xml);
-        assert!(rendered.contains("ОШИБКА:"));
-        assert!(rendered.contains("ПРЕДУПРЕЖДЕНИЕ: [BR-DE-26]"));
-        assert!(rendered.contains("Ошибок:"));
-        assert!(rendered.contains("предупреждений: 1"));
+        assert!(rendered.contains("ERROR:"));
+        assert!(rendered.contains("WARNING: [BR-DE-26]"));
+        assert!(rendered.contains("Errors:"));
+        assert!(rendered.contains("Warnings: 1"));
     }
 
     #[test]
@@ -17494,7 +17459,7 @@ mod tests {
             "",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("Валюта")));
+        assert!(errors.iter().any(|e| e.contains("Currency")));
     }
 
     #[test]
@@ -17504,7 +17469,7 @@ mod tests {
             "<cbc:PayableAmount currencyID=\"EUR\">120.00",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("Сумма к оплате")));
+        assert!(errors.iter().any(|e| e.contains("Payable amount")));
     }
 
     #[test]
@@ -17519,11 +17484,7 @@ mod tests {
                 "<cac:InvoiceLine><cbc:ID>2</cbc:ID><cbc:LineExtensionAmount currencyID=\"EUR\">92233720368547758.07</cbc:LineExtensionAmount></cac:InvoiceLine></Invoice>",
             );
         let errors = validate(&xml).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|e| e.contains("Переполнение при суммировании"))
-        );
+        assert!(errors.iter().any(|e| e.contains("Overflow while summing")));
     }
 
     #[test]
@@ -17539,7 +17500,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.contains("Переполнение при суммировании сторонних платежей"))
+                .any(|e| e.contains("Overflow while summing third-party payments"))
         );
     }
 
@@ -17559,7 +17520,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.contains("Переполнение при расчёте TaxExclusiveAmount"))
+                .any(|e| e.contains("Overflow while calculating TaxExclusiveAmount"))
         );
     }
 
@@ -17578,7 +17539,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.contains("Переполнение при расчёте TaxInclusiveAmount"))
+                .any(|e| e.contains("Overflow while calculating TaxInclusiveAmount"))
         );
     }
 
@@ -17597,7 +17558,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.contains("Переполнение при расчёте PayableAmount"))
+                .any(|e| e.contains("Overflow while calculating PayableAmount"))
         );
     }
 
@@ -17617,27 +17578,29 @@ mod tests {
             errors
                 .iter()
                 .any(|error| error.contains("AllowanceTotalAmount")
-                    && error.contains("некорректную денежную сумму"))
+                    && error.contains("invalid monetary amount"))
         );
         assert!(
             errors
                 .iter()
                 .any(|error| error.contains("ChargeTotalAmount")
-                    && error.contains("некорректную денежную сумму"))
+                    && error.contains("invalid monetary amount"))
         );
-        assert!(errors.iter().any(|error| error.contains("PrepaidAmount")
-            && error.contains("некорректную денежную сумму")));
+        assert!(
+            errors.iter().any(|error| error.contains("PrepaidAmount")
+                && error.contains("invalid monetary amount"))
+        );
         assert!(
             errors
                 .iter()
                 .any(|error| error.contains("PayableRoundingAmount")
-                    && error.contains("некорректную денежную сумму"))
+                    && error.contains("invalid monetary amount"))
         );
         assert!(
             !errors
                 .iter()
                 .any(|error| error.contains("TaxExclusiveAmount (")
-                    || error.contains("Сумма к оплате ("))
+                    || error.contains("Payable amount ("))
         );
     }
 
@@ -17657,7 +17620,7 @@ mod tests {
             errors
                 .iter()
                 .any(|error| error.contains("PrepaidPayment/PaidAmount")
-                    && error.contains("некорректную денежную сумму"))
+                    && error.contains("invalid monetary amount"))
         );
     }
 
@@ -17676,7 +17639,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("отсутствует обязательный PaidAmount"))
+                .any(|error| error.contains("required PaidAmount is missing"))
         );
     }
 
@@ -17687,11 +17650,7 @@ mod tests {
             "urn:example:wrong-invoice",
         );
         let errors = validate(&xml).unwrap();
-        assert!(
-            errors
-                .iter()
-                .any(|e| e.contains("пространстве имён UBL Invoice-2"))
-        );
+        assert!(errors.iter().any(|e| e.contains("UBL Invoice-2 namespace")));
     }
 
     #[test]
@@ -17701,8 +17660,8 @@ mod tests {
             "xmlns:cbc=\"urn:example:wrong-cbc\"",
         );
         let errors = validate(&xml).unwrap();
-        assert!(errors.iter().any(|e| e.contains("Валюта")));
-        assert!(errors.iter().any(|e| e.contains("Номер счёта")));
+        assert!(errors.iter().any(|e| e.contains("Currency")));
+        assert!(errors.iter().any(|e| e.contains("Invoice number")));
     }
 
     #[test]
@@ -17716,7 +17675,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.contains("хотя бы одной строки счёта"))
+                .any(|e| e.contains("at least one invoice line"))
         );
     }
 
@@ -17776,7 +17735,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("отсутствует обязательный атрибут currencyID"))
+                .any(|error| error.contains("required currencyID attribute is missing"))
         );
     }
 
@@ -17805,7 +17764,7 @@ mod tests {
         assert!(
             !errors
                 .iter()
-                .any(|error| error.contains("отсутствует обязательный атрибут currencyID")),
+                .any(|error| error.contains("required currencyID attribute is missing")),
             "foreign extension Amount elements must not be treated as UBL monetary amounts: {errors:?}"
         );
     }
@@ -17836,7 +17795,7 @@ mod tests {
         assert!(
             !errors
                 .iter()
-                .any(|error| error.contains("повторяется денежный элемент CustomAmount")),
+                .any(|error| error.contains("duplicate monetary element CustomAmount")),
             "foreign extension amounts must not be included in UBL duplicate checks: {errors:?}"
         );
     }
@@ -17947,7 +17906,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("некорректный код валюты"))
+                .any(|error| error.contains("invalid currency code"))
         );
     }
 
@@ -17961,7 +17920,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("TaxCurrencyCode присутствует, но пуст"))
+                .any(|error| error.contains("TaxCurrencyCode is present but empty"))
         );
     }
 
@@ -18099,7 +18058,7 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(errors.iter().any(|error| {
-            error.contains("LegalMonetaryTotal: повторяется денежный элемент PayableAmount")
+            error.contains("LegalMonetaryTotal: duplicate monetary element PayableAmount")
         }));
     }
 
@@ -18113,7 +18072,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("TaxTotal: повторяется денежный элемент TaxAmount"))
+                .any(|error| error.contains("TaxTotal: duplicate monetary element TaxAmount"))
         );
     }
 
@@ -18130,10 +18089,10 @@ mod tests {
             report.issues.iter().any(|issue| {
                 issue
                     .message
-                    .contains("CustomizationID (BT-24) не должен повторяться")
+                    .contains("CustomizationID (BT-24) must not be repeated")
                     || issue
                         .message
-                        .contains("ProfileID (BT-23) не должен повторяться")
+                        .contains("ProfileID (BT-23) must not be repeated")
             }),
             "the duplicate identifier must still be reported: {:#?}",
             report.issues
@@ -18184,7 +18143,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("CustomizationID (BT-24) не должен повторяться"))
+                .any(|error| error.contains("CustomizationID (BT-24) must not be repeated"))
         );
     }
 
@@ -18198,7 +18157,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("ProfileID (BT-23) не должен повторяться"))
+                .any(|error| error.contains("ProfileID (BT-23) must not be repeated"))
         );
     }
 
@@ -18212,7 +18171,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("DocumentCurrencyCode: элемент не должен повторяться"))
+                .any(|error| error.contains("DocumentCurrencyCode: element must not be repeated"))
         );
     }
 
@@ -18226,7 +18185,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("TaxCurrencyCode должен отличаться"))
+                .any(|error| error.contains("TaxCurrencyCode must differ"))
         );
     }
 
@@ -18240,7 +18199,7 @@ mod tests {
         assert!(
             !errors
                 .iter()
-                .any(|error| error.contains("сумма TaxSubtotal TaxAmount"))
+                .any(|error| error.contains("sum of TaxSubtotal TaxAmount"))
         );
     }
 
@@ -18282,7 +18241,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("повторяется VAT breakdown"))
+                .any(|error| error.contains("duplicate VAT breakdown"))
         );
     }
 
@@ -18515,7 +18474,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("не соответствует расчёту VAT"))
+                .any(|error| error.contains("does not match the VAT calculation"))
         );
     }
 
@@ -18529,7 +18488,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("не совпадает с рассчитанной налоговой базой"))
+                .any(|error| error.contains("does not match the calculated taxable base"))
         );
     }
 
@@ -18616,7 +18575,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("неподдерживаемая VAT-категория: X"))
+                .any(|error| error.contains("unsupported VAT category: X"))
         );
     }
 
@@ -18628,9 +18587,9 @@ mod tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("для VAT-категории S ставка должна быть больше нуля"))
+            errors.iter().any(
+                |error| error.contains("for VAT category S the rate must be greater than zero")
+            )
         );
     }
 
@@ -18646,7 +18605,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("для VAT-категории Z ставка должна быть равна нулю"))
+                .any(|error| error.contains("for VAT category Z the rate must be zero"))
         );
     }
 
@@ -18657,7 +18616,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("для VAT-категории O ставка Percent не допускается"))
+                .any(|error| error.contains("for VAT category O a Percent rate is not allowed"))
         );
     }
 
@@ -18668,7 +18627,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("отсутствует ставка Percent"))
+                .any(|error| error.contains("Percent rate is missing"))
         );
     }
 
@@ -18679,7 +18638,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("TaxScheme/ID должен быть VAT"))
+                .any(|error| error.contains("TaxScheme/ID must be VAT"))
         );
     }
 
@@ -18693,7 +18652,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("отсутствует Item/ClassifiedTaxCategory"))
+                .any(|error| error.contains("missing Item/ClassifiedTaxCategory"))
         );
     }
 
@@ -18707,7 +18666,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("Document AllowanceCharge 1: отсутствует TaxCategory"))
+                .any(|error| error.contains("Document AllowanceCharge 1: missing TaxCategory"))
         );
     }
 
@@ -18744,7 +18703,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("ставка VAT не может быть отрицательной"))
+                .any(|error| error.contains("VAT rate cannot be negative"))
         );
     }
 
@@ -18802,7 +18761,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("неподдерживаемая VAT-категория: B"))
+                .any(|error| error.contains("unsupported VAT category: B"))
         );
     }
 
@@ -18816,7 +18775,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("сумма TaxSubtotal TaxAmount"))
+                .any(|error| error.contains("sum of TaxSubtotal TaxAmount"))
         );
     }
 
@@ -18830,14 +18789,10 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("отсутствует код VAT TaxCategory/ID"))
+                .any(|error| error.contains("missing VAT TaxCategory/ID code"))
         );
         assert!(errors.iter().any(|error| error.contains("TaxScheme/ID")));
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("некорректная ставка"))
-        );
+        assert!(errors.iter().any(|error| error.contains("invalid rate")));
     }
 
     #[test]
@@ -18850,7 +18805,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("переполнение при суммировании TaxSubtotal"))
+                .any(|error| error.contains("overflow while summing TaxSubtotal"))
         );
     }
 
@@ -19170,8 +19125,8 @@ mod tests {
         let errors = validate(&missing).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("TaxSubtotal должен содержать ровно один cac:TaxCategory")
-                    && error.contains("найдено 0")
+                error.contains("TaxSubtotal must contain exactly one cac:TaxCategory")
+                    && error.contains("found 0")
             }),
             "missing TaxCategory must be rejected: {errors:?}"
         );
@@ -19183,8 +19138,8 @@ mod tests {
         let errors = validate(&duplicate).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("TaxSubtotal должен содержать ровно один cac:TaxCategory")
-                    && error.contains("найдено 2")
+                error.contains("TaxSubtotal must contain exactly one cac:TaxCategory")
+                    && error.contains("found 2")
             }),
             "duplicate TaxCategory must be rejected: {errors:?}"
         );
@@ -19200,8 +19155,8 @@ mod tests {
         let errors = validate(&duplicate_scheme).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("TaxCategory должен содержать ровно один cac:TaxScheme")
-                    && error.contains("найдено 2")
+                error.contains("TaxCategory must contain exactly one cac:TaxScheme")
+                    && error.contains("found 2")
             }),
             "duplicate TaxScheme must be rejected: {errors:?}"
         );
@@ -19210,9 +19165,9 @@ mod tests {
             base.replace("<cbc:ID>S</cbc:ID>", "<cbc:ID>S</cbc:ID><cbc:ID>S</cbc:ID>");
         let errors = validate(&duplicate_category_id).unwrap();
         assert!(
-            errors.iter().any(|error| {
-                error.contains("TaxCategory допускает не более одного cbc:ID")
-            }),
+            errors
+                .iter()
+                .any(|error| { error.contains("TaxCategory allows at most one cbc:ID") }),
             "duplicate TaxCategory/ID must be rejected: {errors:?}"
         );
 
@@ -19222,9 +19177,9 @@ mod tests {
         );
         let errors = validate(&duplicate_scheme_id).unwrap();
         assert!(
-            errors.iter().any(|error| {
-                error.contains("TaxScheme допускает не более одного cbc:ID")
-            }),
+            errors
+                .iter()
+                .any(|error| { error.contains("TaxScheme allows at most one cbc:ID") }),
             "duplicate TaxScheme/ID must be rejected: {errors:?}"
         );
     }
@@ -19484,7 +19439,7 @@ mod tests {
             errors.iter().any(|error| {
                 error.contains("PEPPOL-STRUCTURE-CARDINALITY")
                     && error.contains("cac:Delivery")
-                    && error.contains("найдено 2")
+                    && error.contains("found 2")
             }),
             "Peppol Invoice must reject repeated Delivery groups: {errors:?}"
         );
@@ -19508,7 +19463,7 @@ mod tests {
             errors.iter().any(|error| {
                 error.contains("PEPPOL-STRUCTURE-CARDINALITY")
                     && error.contains("cac:Delivery")
-                    && error.contains("найдено 2")
+                    && error.contains("found 2")
             }),
             "Peppol CreditNote must reject repeated Delivery groups: {errors:?}"
         );
@@ -19520,7 +19475,7 @@ mod tests {
         let errors = validate(&duplicate_location).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("Delivery допускает не более одного cac:DeliveryLocation")
+                error.contains("Delivery allows at most one cac:DeliveryLocation")
             }),
             "duplicate DeliveryLocation must be rejected: {errors:?}"
         );
@@ -19531,9 +19486,9 @@ mod tests {
         );
         let errors = validate(&duplicate_address).unwrap();
         assert!(
-            errors.iter().any(|error| {
-                error.contains("DeliveryLocation допускает не более одного cac:Address")
-            }),
+            errors
+                .iter()
+                .any(|error| { error.contains("DeliveryLocation allows at most one cac:Address") }),
             "duplicate DeliveryLocation/Address must be rejected: {errors:?}"
         );
     }
@@ -19664,7 +19619,7 @@ mod tests {
         let errors = validate(&duplicate_location_id).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("DeliveryLocation") && error.contains("не более одного cbc:ID")
+                error.contains("DeliveryLocation") && error.contains("at most one cbc:ID")
             }),
             "DeliveryLocation must not repeat ID: {errors:?}"
         );
@@ -19687,7 +19642,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.contains("Delivery Address/cac:AddressLine")
-                    && error.contains("ровно один cbc:Line")
+                    && error.contains("exactly one cbc:Line")
             }),
             "Delivery AddressLine must not repeat Line: {errors:?}"
         );
@@ -19700,7 +19655,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.contains("Delivery Address/cac:AddressLine")
-                    && error.contains("ровно один cbc:Line")
+                    && error.contains("exactly one cbc:Line")
             }),
             "AddressLine must contain exactly one Line: {errors:?}"
         );
@@ -19913,7 +19868,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.contains(
-                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal или cac:WithholdingTaxTotal",
+                    "TaxSubtotal must be a direct child of cac:TaxTotal or cac:WithholdingTaxTotal",
                 )
             }),
             "TaxSubtotal outside TaxTotal must be rejected: {errors:?}"
@@ -19925,9 +19880,9 @@ mod tests {
         );
         let errors = validate(&misplaced_party_tax_scheme).unwrap();
         assert!(
-            errors.iter().any(|error| {
-                error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
-            }),
+            errors
+                .iter()
+                .any(|error| { error.contains("PartyTaxScheme must be a direct child") }),
             "PartyTaxScheme outside Party context must be rejected: {errors:?}"
         );
 
@@ -19939,7 +19894,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| {
                 error.contains(
-                    "TaxSubtotal должен быть непосредственным дочерним элементом cac:TaxTotal или cac:WithholdingTaxTotal",
+                    "TaxSubtotal must be a direct child of cac:TaxTotal or cac:WithholdingTaxTotal",
                 )
             }),
             "TaxSubtotal under a same-local-name parent in a foreign namespace must be rejected: {errors:?}"
@@ -19951,9 +19906,9 @@ mod tests {
         );
         let errors = validate(&wrong_namespace_party_parent).unwrap();
         assert!(
-            errors.iter().any(|error| {
-                error.contains("PartyTaxScheme должен быть непосредственным дочерним элементом")
-            }),
+            errors
+                .iter()
+                .any(|error| { error.contains("PartyTaxScheme must be a direct child") }),
             "PartyTaxScheme under a same-local-name Party in a foreign namespace must be rejected: {errors:?}"
         );
 
@@ -19963,7 +19918,7 @@ mod tests {
         assert!(
             !errors
                 .iter()
-                .any(|error| error.contains("cac:Delivery должен быть дочерним элементом")),
+                .any(|error| error.contains("cac:Delivery must be a child")),
             "UBL InvoiceLine may contain Delivery groups: {errors:?}"
         );
 
@@ -19974,9 +19929,9 @@ mod tests {
         );
         let errors = validate(&credit_line_tax_total).unwrap();
         assert!(
-            !errors.iter().any(
-                |error| error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
-            ),
+            !errors
+                .iter()
+                .any(|error| error.contains("cac:TaxTotal has an invalid parent context")),
             "UBL CreditNoteLine may contain TaxTotal: {errors:?}"
         );
 
@@ -20001,7 +19956,7 @@ mod tests {
         let errors = validate(&credit_line_withholding).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:WithholdingTaxTotal имеет недопустимый родительский контекст")
+                error.contains("cac:WithholdingTaxTotal has an invalid parent context")
             }),
             "UBL 2.1 CreditNoteLine does not define WithholdingTaxTotal: {errors:?}"
         );
@@ -20013,9 +19968,9 @@ mod tests {
         );
         let errors = validate(&line_level_tax_total).unwrap();
         assert!(
-            !errors.iter().any(|error| {
-                error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
-            }),
+            !errors
+                .iter()
+                .any(|error| { error.contains("cac:TaxTotal has an invalid parent context") }),
             "InvoiceLine may contain a TaxTotal in UBL 2.1: {errors:?}"
         );
 
@@ -20026,9 +19981,9 @@ mod tests {
         );
         let errors = validate(&item_price_extension_tax_total).unwrap();
         assert!(
-            !errors.iter().any(|error| {
-                error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
-            }),
+            !errors
+                .iter()
+                .any(|error| { error.contains("cac:TaxTotal has an invalid parent context") }),
             "UBL ItemPriceExtension may contain a TaxTotal: {errors:?}"
         );
 
@@ -20038,9 +19993,9 @@ mod tests {
         );
         let errors = validate(&allowance_tax_total).unwrap();
         assert!(
-            !errors.iter().any(|error| {
-                error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
-            }),
+            !errors
+                .iter()
+                .any(|error| { error.contains("cac:TaxTotal has an invalid parent context") }),
             "UBL AllowanceCharge may contain a TaxTotal: {errors:?}"
         );
 
@@ -20070,9 +20025,9 @@ mod tests {
         );
         let errors = validate(&misplaced_tax_total).unwrap();
         assert!(
-            errors.iter().any(|error| {
-                error.contains("cac:TaxTotal имеет недопустимый родительский контекст")
-            }),
+            errors
+                .iter()
+                .any(|error| { error.contains("cac:TaxTotal has an invalid parent context") }),
             "TaxTotal nested under Party must be rejected: {errors:?}"
         );
 
@@ -20080,7 +20035,7 @@ mod tests {
         let errors = validate(&misplaced_delivery).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:Delivery должен быть дочерним элементом корня Invoice/CreditNote или строки документа")
+                error.contains("cac:Delivery must be a child of the Invoice/CreditNote root or a document line")
             }),
             "Delivery nested under Party must be rejected: {errors:?}"
         );
@@ -20091,7 +20046,7 @@ mod tests {
         let errors = validate(&misplaced_credit_note_delivery).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains("cac:Delivery должен быть дочерним элементом корня Invoice/CreditNote или строки документа")
+                error.contains("cac:Delivery must be a child of the Invoice/CreditNote root or a document line")
             }),
             "CreditNote Delivery nested under Party must be rejected: {errors:?}"
         );
@@ -20101,9 +20056,7 @@ mod tests {
         let errors = validate(&misplaced_representative).unwrap();
         assert!(
             errors.iter().any(|error| {
-                error.contains(
-                    "TaxRepresentativeParty должен быть непосредственным дочерним элементом корня",
-                )
+                error.contains("TaxRepresentativeParty must be a direct child of the root")
             }),
             "TaxRepresentativeParty outside document root must be rejected: {errors:?}"
         );
@@ -21708,7 +21661,7 @@ mod xrechnung_extension_fields_tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.contains("PaidAmount") && e.contains("некорректную денежную сумму"))
+                .any(|e| e.contains("PaidAmount") && e.contains("invalid monetary amount"))
         );
     }
 
@@ -21749,7 +21702,7 @@ mod xrechnung_extension_fields_tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.starts_with("BR-DEX-03:") && e.contains("найдено: 2"))
+                .any(|e| e.starts_with("BR-DEX-03:") && e.contains("found: 2"))
         );
     }
 
@@ -22522,9 +22475,10 @@ mod credit_note_tests {
         );
         let errors = validate(&xml).unwrap();
         assert!(
-            errors.iter().any(
-                |error| error.contains("does not support") || error.contains("не поддерживает")
-            )
+            errors
+                .iter()
+                .any(|error| error.contains("does not support")
+                    || error.contains("does not support"))
         );
         assert!(!errors.iter().any(|error| error.starts_with("BR-DEX-")));
     }
@@ -26149,11 +26103,11 @@ mod peppol_common_rule_tests {
 
         let wasm_output = validate_js(&xml);
         assert!(
-            wasm_output.contains("ОШИБКА: [PEPPOL-COMMON-R050]"),
+            wasm_output.contains("ERROR: [PEPPOL-COMMON-R050]"),
             "the WASM text API must render the same blocking common-rule finding: {wasm_output}"
         );
         assert!(
-            wasm_output.contains(&format!("Ошибок: {}", report.error_count())),
+            wasm_output.contains(&format!("Errors: {}", report.error_count())),
             "the WASM text API error count must match the detailed report: {wasm_output}"
         );
     }
@@ -28201,7 +28155,7 @@ mod peppol_common_rule_tests {
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
                         && error.contains(element)
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "duplicate optional singleton {namespace}:{element} must be rejected: {errors:?}"
             );
@@ -28839,8 +28793,8 @@ mod peppol_common_rule_tests {
             assert!(
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains("ровно один cbc:Line")
-                        && error.contains("найдено 0")
+                        && error.contains("exactly one cbc:Line")
+                        && error.contains("found 0")
                 }),
                 "AddressLine without Line must be reported as UBL structure cardinality: {errors:?}"
             );
@@ -28855,8 +28809,8 @@ mod peppol_common_rule_tests {
             assert!(
                 errors.iter().any(|error| {
                     error.starts_with("UBL-STRUCTURE-CARDINALITY:")
-                        && error.contains("ровно один cbc:Line")
-                        && error.contains("найдено 2")
+                        && error.contains("exactly one cbc:Line")
+                        && error.contains("found 2")
                 }),
                 "duplicate Line children must be reported as UBL structure cardinality: {errors:?}"
             );
@@ -28899,7 +28853,7 @@ mod peppol_common_rule_tests {
             errors.iter().any(|error| {
                 error.contains("cac:PostalAddress/cac:Country")
                     && error.contains("cbc:IdentificationCode")
-                    && error.contains("найдено 2")
+                    && error.contains("found 2")
             }),
             "duplicate Country IdentificationCode must be rejected: {errors:?}"
         );
@@ -28913,7 +28867,7 @@ mod peppol_common_rule_tests {
             errors.iter().any(|error| {
                 error.contains("cac:PostalAddress/cac:Country")
                     && error.contains("cbc:Name")
-                    && error.contains("найдено 2")
+                    && error.contains("found 2")
             }),
             "duplicate Country Name must be rejected: {errors:?}"
         );
@@ -28927,7 +28881,7 @@ mod peppol_common_rule_tests {
             errors.iter().any(|error| {
                 error.contains("cac:Invoice/cac:OriginCountry")
                     && error.contains("cbc:Name")
-                    && error.contains("найдено 2")
+                    && error.contains("found 2")
             }),
             "CountryType cardinality must be checked outside PostalAddress: {errors:?}"
         );
@@ -28967,13 +28921,13 @@ mod peppol_common_rule_tests {
         assert!(
             errors.iter().any(|e| e.contains("PartyIdentification")
                 && e.contains("cbc:ID")
-                && e.contains("найдено 0")),
+                && e.contains("found 0")),
             "{errors:?}"
         );
         assert!(
             errors.iter().any(|e| e.contains("PartyName")
                 && e.contains("cbc:Name")
-                && e.contains("найдено 0")),
+                && e.contains("found 0")),
             "{errors:?}"
         );
 
@@ -28989,7 +28943,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors
                     .iter()
-                    .any(|e| e.contains(expected) && e.contains("найдено 2")),
+                    .any(|e| e.contains(expected) && e.contains("found 2")),
                 "missing duplicate diagnostic for {expected}: {errors:?}"
             );
         }
@@ -29046,7 +29000,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains(&format!("cbc:{required_field}"))
-                            && error.contains("найдено 0")
+                            && error.contains("found 0")
                     }),
                     "{context} must require cbc:{required_field} for {root_name}: {errors:?}"
                 );
@@ -29067,7 +29021,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{alias}"))
                             && error.contains("cbc:ID")
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate contract ID must be rejected for {alias} in {root_name}: {errors:?}"
                 );
@@ -29099,7 +29053,7 @@ mod peppol_common_rule_tests {
                         .iter()
                         .any(|error| error.contains(&format!("cac:{alias}"))
                             && error.contains(field.0)
-                            && error.contains("найдено 2")),
+                            && error.contains("found 2")),
                     "duplicate {} must be rejected for {alias} in {root_name}: {errors:?}",
                     field.0
                 );
@@ -29145,7 +29099,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors
                     .iter()
-                    .any(|error| error.contains(expected) && error.contains("найдено 0")),
+                    .any(|error| error.contains(expected) && error.contains("found 0")),
                 "missing required transport identifier for {expected}: {errors:?}"
             );
         }
@@ -29163,7 +29117,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors
                     .iter()
-                    .any(|error| error.contains(expected) && error.contains("найдено 2")),
+                    .any(|error| error.contains(expected) && error.contains("found 2")),
                 "missing duplicate singleton diagnostic for {expected}: {errors:?}"
             );
         }
@@ -29194,7 +29148,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors
                     .iter()
-                    .any(|error| error.contains(expected) && error.contains("найдено 0")),
+                    .any(|error| error.contains(expected) && error.contains("found 0")),
                 "missing required identifier for {expected}: {errors:?}"
             );
         }
@@ -29221,7 +29175,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors
                     .iter()
-                    .any(|error| error.contains(expected) && error.contains("найдено 2")),
+                    .any(|error| error.contains(expected) && error.contains("found 2")),
                 "duplicate singleton must be rejected for {expected}: {errors:?}"
             );
         }
@@ -29321,7 +29275,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors
                     .iter()
-                    .any(|error| error.contains(alias) && error.contains("найдено 2")),
+                    .any(|error| error.contains(alias) && error.contains("found 2")),
                 "duplicate singleton must be rejected for alias {alias}: {errors:?}"
             );
         }
@@ -29375,7 +29329,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(element)
                             && error.contains(field)
-                            && error.contains("найдено 0")
+                            && error.contains("found 0")
                     }),
                     "missing required {field} for {element} in {root_name}: {errors:?}"
                 );
@@ -29402,7 +29356,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors
                     .iter()
-                    .any(|error| error.contains(expected) && error.contains("найдено 2")),
+                    .any(|error| error.contains(expected) && error.contains("found 2")),
                 "duplicate singleton must be rejected for {expected}: {errors:?}"
             );
         }
@@ -29446,7 +29400,7 @@ mod peppol_common_rule_tests {
             assert!(
                 errors
                     .iter()
-                    .any(|error| error.contains(alias) && error.contains("найдено 2")),
+                    .any(|error| error.contains(alias) && error.contains("found 2")),
                 "duplicate singleton must be rejected for alias {alias}: {errors:?}"
             );
         }
@@ -29497,7 +29451,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(element)
                             && error.contains(field)
-                            && error.contains("найдено 0")
+                            && error.contains("found 0")
                     }),
                     "missing required {field} for {element} in {root_name}: {errors:?}"
                 );
@@ -29524,9 +29478,9 @@ mod peppol_common_rule_tests {
             "ServiceFrequency",
         ] {
             assert!(
-                errors.iter().any(|error| {
-                    error.contains(expected) && error.contains("найдено 2")
-                }),
+                errors
+                    .iter()
+                    .any(|error| { error.contains(expected) && error.contains("found 2") }),
                 "duplicate singleton must be rejected for {expected}: {errors:?}"
             );
         }
@@ -29577,7 +29531,7 @@ mod peppol_common_rule_tests {
                 assert!(
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}/cbc:{field}"))
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate {field} must be rejected in {context}: {errors:?}"
                 );
@@ -29632,7 +29586,7 @@ mod peppol_common_rule_tests {
                 errors.iter().any(|error| {
                     error.contains("cac:Party")
                         && error.contains(&format!("{prefix}:{element}"))
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "duplicate PartyType singleton {element} must be rejected: {errors:?}"
             );
@@ -29704,24 +29658,24 @@ mod peppol_common_rule_tests {
                     "<cac:AccountingSupplierParty><cbc:DataSendingCapability>a</cbc:DataSendingCapability><cbc:DataSendingCapability>b</cbc:DataSendingCapability></cac:AccountingSupplierParty>",
                     "DataSendingCapability",
                 ),
-                ("<cac:ServiceProviderParty/>", "ровно один cac:Party"),
+                ("<cac:ServiceProviderParty/>", "exactly one cac:Party"),
                 (
                     "<cac:ServiceProviderParty><cac:Party/><cac:Party/></cac:ServiceProviderParty>",
-                    "ровно один cac:Party",
+                    "exactly one cac:Party",
                 ),
                 (
                     "<cac:ShareholderParty><cac:Party/><cac:Party/></cac:ShareholderParty>",
                     "ShareholderParty",
                 ),
-                ("<cac:PowerOfAttorney/>", "ровно один cac:AgentParty"),
+                ("<cac:PowerOfAttorney/>", "exactly one cac:AgentParty"),
                 (
                     "<cac:PowerOfAttorney><cac:AgentParty/><cac:AgentParty/></cac:PowerOfAttorney>",
-                    "ровно один cac:AgentParty",
+                    "exactly one cac:AgentParty",
                 ),
-                ("<cac:Signature/>", "ровно один cbc:ID"),
+                ("<cac:Signature/>", "exactly one cbc:ID"),
                 (
                     "<cac:Signature><cbc:ID>a</cbc:ID><cbc:ID>b</cbc:ID></cac:Signature>",
-                    "ровно один cbc:ID",
+                    "exactly one cbc:ID",
                 ),
             ];
             for (xml, expected) in invalid_cases {
@@ -29787,7 +29741,7 @@ mod peppol_common_rule_tests {
                 errors.iter().any(|error| {
                     error.contains("cac:PaymentMeans")
                         && error.contains(&format!("{prefix}:{field}"))
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "duplicate {field} must be rejected in PaymentMeans: {errors:?}"
             );
@@ -29974,7 +29928,7 @@ mod peppol_common_rule_tests {
                         .iter()
                         .any(|error| error.contains(&format!("cac:{context}"))
                             && error.contains(&format!("{prefix}:{field}"))
-                            && error.contains("найдено 2")),
+                            && error.contains("found 2")),
                     "duplicate {prefix}:{field} must be rejected in {context}: {errors:?}"
                 );
             }
@@ -30091,7 +30045,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains("cac:Item")
                             && error.contains(&format!("cbc:{field}"))
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate Item cbc:{field} must be rejected: {errors:?}"
                 );
@@ -30104,7 +30058,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains("cac:Item")
                             && error.contains(&format!("cac:{field}"))
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate Item cac:{field} must be rejected: {errors:?}"
                 );
@@ -30126,7 +30080,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains("cbc:ID")
-                            && error.contains("обязательный")
+                            && error.contains("required")
                     }),
                     "{context} must require cbc:ID: {errors:?}"
                 );
@@ -30147,7 +30101,7 @@ mod peppol_common_rule_tests {
                         errors.iter().any(|error| {
                             error.contains(&format!("cac:{context}"))
                                 && error.contains(&format!("cbc:{field}"))
-                                && error.contains("найдено 2")
+                                && error.contains("found 2")
                         }),
                         "duplicate {context}/cbc:{field} must be rejected: {errors:?}"
                     );
@@ -30161,7 +30115,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains("cac:IssuerParty")
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate {context}/cac:IssuerParty must be rejected: {errors:?}"
                 );
@@ -30176,7 +30130,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains("cac:ItemInstance")
                             && error.contains(&format!("cbc:{field}"))
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate ItemInstance cbc:{field} must be rejected: {errors:?}"
                 );
@@ -30188,7 +30142,7 @@ mod peppol_common_rule_tests {
                 errors.iter().any(|error| {
                     error.contains("cac:ItemInstance")
                         && error.contains("cac:LotIdentification")
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "duplicate ItemInstance/cac:LotIdentification must be rejected: {errors:?}"
             );
@@ -30209,7 +30163,7 @@ mod peppol_common_rule_tests {
                         errors.iter().any(|error| {
                             error.contains(&format!("cac:{context}"))
                                 && error.contains(&format!("cbc:{field}"))
-                                && error.contains("найдено 2")
+                                && error.contains("found 2")
                         }),
                         "duplicate {context}/cbc:{field} must be rejected: {errors:?}"
                     );
@@ -30340,7 +30294,7 @@ mod peppol_common_rule_tests {
                         errors.iter().any(|error| {
                             error.contains(&format!("cac:{context}"))
                                 && error.contains(&format!("cbc:{field}"))
-                                && error.contains("найдено 2")
+                                && error.contains("found 2")
                         }),
                         "duplicate {field} must be rejected in {context}: {errors:?}"
                     );
@@ -30382,7 +30336,7 @@ mod peppol_common_rule_tests {
                 errors.iter().any(|error| {
                     error.contains(&format!("cac:{context}"))
                         && error.contains("cac:ForeignExchangeContract")
-                        && error.contains("найдено 2")
+                        && error.contains("found 2")
                 }),
                 "duplicate ForeignExchangeContract must be rejected in {context}: {errors:?}"
             );
@@ -30456,7 +30410,7 @@ mod peppol_common_rule_tests {
                 let errors = validate(&xml);
                 assert!(
                     errors.iter().any(|error| {
-                        error.contains(field) && error.contains("повторяется денежный элемент")
+                        error.contains(field) && error.contains("duplicate monetary element")
                     }),
                     "duplicate cbc:{field} must be rejected for {root_name}: {errors:?}"
                 );
@@ -30529,7 +30483,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains(&format!("{prefix}:{field}"))
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate {field} must be rejected in {context}: {errors:?}"
                 );
@@ -30583,7 +30537,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains(&format!("{prefix}:{field}"))
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
                 );
@@ -30691,7 +30645,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains("cbc:BatchQuantity")
-                            && error.contains("обязательный")
+                            && error.contains("required")
                     }),
                     "{context} must require cbc:BatchQuantity: {errors:?}"
                 );
@@ -30727,7 +30681,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains("cbc:ID")
-                            && error.contains("обязательный")
+                            && error.contains("required")
                     }),
                     "{context} must require cbc:ID for {root_name}: {errors:?}"
                 );
@@ -30801,7 +30755,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains(&format!("{prefix}:{field}"))
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
                 );
@@ -30859,7 +30813,7 @@ mod peppol_common_rule_tests {
                     missing.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains("cbc:AttributeID")
-                            && error.contains("обязательный")
+                            && error.contains("required")
                     }),
                     "{context} must require cbc:AttributeID for {root_name}: {missing:?}"
                 );
@@ -30880,7 +30834,7 @@ mod peppol_common_rule_tests {
                 missing_group_id.iter().any(|error| {
                     error.contains("cac:ItemPropertyGroup")
                         && error.contains("cbc:ID")
-                        && error.contains("обязательный")
+                        && error.contains("required")
                 }),
                 "ItemPropertyGroup must require cbc:ID for {root_name}: {missing_group_id:?}"
             );
@@ -30897,7 +30851,7 @@ mod peppol_common_rule_tests {
                     missing_name.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains("cbc:Name")
-                            && error.contains("обязательный")
+                            && error.contains("required")
                     }),
                     "{context} must require cbc:Name for {root_name}: {missing_name:?}"
                 );
@@ -30909,7 +30863,7 @@ mod peppol_common_rule_tests {
                 missing_attribute.iter().any(|error| {
                     error.contains("cac:PhysicalAttribute")
                         && error.contains("cbc:AttributeID")
-                        && error.contains("обязательный")
+                        && error.contains("required")
                 }),
                 "PhysicalAttribute must require cbc:AttributeID for {root_name}: {missing_attribute:?}"
             );
@@ -31013,7 +30967,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains(&format!("cbc:{field}"))
-                            && error.contains("обязательный")
+                            && error.contains("required")
                     }),
                     "{context} must require cbc:{field} for {root_name}: {errors:?}"
                 );
@@ -31093,7 +31047,7 @@ mod peppol_common_rule_tests {
                     errors.iter().any(|error| {
                         error.contains(&format!("cac:{context}"))
                             && error.contains(&format!("{prefix}:{field}"))
-                            && error.contains("найдено 2")
+                            && error.contains("found 2")
                     }),
                     "duplicate {prefix}:{field} must be rejected in {context} for {root_name}: {errors:?}"
                 );

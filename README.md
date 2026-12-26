@@ -95,8 +95,7 @@ With Rust 1.85 or newer installed, run the validator from the repository root:
 cargo run -- path/to/invoice.xml
 ```
 
-The CLI uses English output by default; Russian output is available with
-`--lang ru`. Blocking errors and non-blocking warnings are printed separately.
+All CLI output and validation messages are in English. Blocking errors and non-blocking warnings are printed separately.
 
 | Exit code | Meaning |
 | --- | --- |
